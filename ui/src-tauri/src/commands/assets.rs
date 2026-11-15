@@ -13,7 +13,7 @@ fn graph_asset_path(state: &State<AppState>, path: &str) -> Result<PathBuf, Stri
     graph_asset_path_in(&graph.root_dir, path)
 }
 
-fn graph_asset_path_in(root: &Path, path: &str) -> Result<PathBuf, String> {
+pub(super) fn graph_asset_path_in(root: &Path, path: &str) -> Result<PathBuf, String> {
     let rel = path.trim_start_matches('/');
     if rel.is_empty() || rel.split('/').any(|c| c == "..") {
         return Err("invalid asset path".into());

@@ -1,6 +1,7 @@
 pub mod build_info;
 mod commands;
 mod index_activity;
+mod loudness;
 mod private_reader;
 mod private_voice;
 #[cfg(any(test, target_os = "android"))]
@@ -1502,6 +1503,11 @@ pub fn run() {
             commands::assets::save_system_clipboard_image,
             commands::assets::list_assets,
             commands::assets::read_asset_data_url,
+            commands::loudness::loudness_asset_status,
+            commands::loudness::loudness_analyze_asset,
+            commands::loudness::loudness_apply_asset,
+            commands::loudness::loudness_library_status,
+            commands::loudness::loudness_analyze_library,
             commands::assets::resolve_asset_file_path,
             commands::assets::save_image_to_path,
             commands::assets::find_orphaned_assets,

@@ -99,7 +99,7 @@
     <p role="alert">Local video playback is not supported on Android yet. Your Library history is retained; play this source on desktop.</p>
   {:else if started}
     {#key playerKey}<LibrarySourcePlayer bind:this={foregroundPlayer} {item} {autoplay} helpContext="library"
-      resolveMedia={book.sourceUrl ? undefined : mediaURL} onProgress={progress} onPlayback={playback} />{/key}
+      resolveMedia={book.sourceUrl ? undefined : mediaURL} loudnessTarget={book.sourceUrl ? undefined : { kind: "library", bookId: book.id, trackId: initial?.trackId ?? book.tracks[0]?.id ?? "" }} onProgress={progress} onPlayback={playback} />{/key}
     <p class="status">{book.kind === "audio" ? "Network audio on Android stops when you leave this player." : "Video and YouTube stop when you leave this player."}</p>
   {:else}
     <button disabled={opening || !book.available} onclick={() => start()}>{opening ? "Opening…" : book.position ? "Resume playback" : "Play"}</button>

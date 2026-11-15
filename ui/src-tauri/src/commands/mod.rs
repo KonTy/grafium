@@ -14,6 +14,7 @@ pub mod knowledge;
 pub mod layout;
 pub mod library_index;
 pub mod links;
+pub mod loudness;
 pub mod media;
 pub mod model_library;
 pub mod pages;

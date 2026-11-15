@@ -1,6 +1,6 @@
 [package]
 name = "grafium"
-version = "0.0.202"
+version = "0.0.203"
 license = "AGPL-3.0-only"
 edition = "2021"
 
@@ -24,6 +24,9 @@ tiny_http = "0.12"
 sha2 = "0.10"
 cap-std = "3"
 cap-fs-ext = "3"
+# EBU R128 loudness measurement (pure Rust, builds for Android too).
+symphonia = { version = "0.5", default-features = false, features = ["mp3", "aac", "isomp4", "flac", "vorbis", "ogg", "wav", "pcm", "alac", "mkv", "adpcm"] }
+ebur128 = "0.1"
 
 [target.'cfg(unix)'.dependencies]
 libc = "0.2"
