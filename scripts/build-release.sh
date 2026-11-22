@@ -56,6 +56,9 @@ build_linux() {
   need cargo-tauri
   echo "==> Building Linux bundles"
   cd "$repo_root"
+  # llama-cpp-sys-2 hard-links its shared libraries into this directory
+  # while its build script runs, but assumes Cargo created it already.
+  mkdir -p "$repo_root/target/release/build/deps"
   NO_STRIP=1 \
     LD_LIBRARY_PATH="$repo_root/target/release${LD_LIBRARY_PATH:+:$LD_LIBRARY_PATH}" \
     cargo tauri build --no-bundle
@@ -66,9 +69,6 @@ build_linux() {
   NO_STRIP=1 \
     LD_LIBRARY_PATH="$repo_root/target/release/bundled-libs${LD_LIBRARY_PATH:+:$LD_LIBRARY_PATH}" \
     cargo tauri build
-  python3 "$repo_root/scripts/linux-private-libs.py" validate \
-    "$repo_root/target/release/grafium" \
-    "$repo_root/target/release/bundled-libs"
   echo "==> Linux bundles in $repo_root/target/release/bundle"
 }
 

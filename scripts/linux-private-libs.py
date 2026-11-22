@@ -13,8 +13,9 @@ import tempfile
 
 
 LDD_ENTRY = re.compile(r"^\s*(\S+)\s+=>\s+(\S+)\s+\(0x[0-9a-fA-F]+\)$")
+DIRECT_LDD_ENTRY = re.compile(r"^\s*(/\S+)\s+\(0x[0-9a-fA-F]+\)$")
 SONAME_ENTRY = re.compile(r"\(SONAME\).*\[([^\]]+)\]")
-RPATH_ENTRY = re.compile(r"\((?:RPATH|RUNPATH)\).*\[([^\]]*)\]")
+RPATH_ENTRY = re.compile(r"\(RPATH\).*\[([^\]]*)\]")
 
 # These are platform contracts supplied by the Linux distribution. A custom
 # copy of one of them beside Grafium would replace the loader, C/C++ runtime,
@@ -70,10 +71,14 @@ def run(*args: str, env: dict[str, str] | None = None) -> str:
     return result.stdout
 
 
-def loader_environment(library_dirs: list[Path], base: dict[str, str] | None = None) -> dict[str, str]:
+def loader_environment(
+    library_dirs: list[Path],
+    base: dict[str, str] | None = None,
+    preserve_library_path: bool = True,
+) -> dict[str, str]:
     env = dict(os.environ if base is None else base)
     paths = [str(path.resolve()) for path in library_dirs]
-    if env.get("LD_LIBRARY_PATH"):
+    if preserve_library_path and env.get("LD_LIBRARY_PATH"):
         paths.append(env["LD_LIBRARY_PATH"])
     if paths:
         env["LD_LIBRARY_PATH"] = ":".join(paths)
@@ -95,8 +100,16 @@ def forbidden(name: str) -> bool:
     return any(name.startswith(prefix) for prefix in FORBIDDEN_PRIVATE)
 
 
-def ldd_map(elf: Path, library_dirs: list[Path]) -> dict[str, Path]:
-    output = run("ldd", str(elf), env=loader_environment(library_dirs))
+def ldd_map(
+    elf: Path,
+    library_dirs: list[Path],
+    preserve_library_path: bool = True,
+) -> dict[str, Path]:
+    output = run(
+        "ldd",
+        str(elf),
+        env=loader_environment(library_dirs, preserve_library_path=preserve_library_path),
+    )
     unresolved = [
         line.strip()
         for line in output.splitlines()
@@ -111,6 +124,11 @@ def ldd_map(elf: Path, library_dirs: list[Path]) -> dict[str, Path]:
         match = LDD_ENTRY.match(line)
         if match:
             dependencies[match.group(1)] = Path(match.group(2)).resolve()
+            continue
+        match = DIRECT_LDD_ENTRY.match(line)
+        if match:
+            resolved = Path(match.group(1)).resolve()
+            dependencies[soname(resolved)] = resolved
     return dependencies
 
 
@@ -207,11 +225,21 @@ def collect(binary: Path, destination: Path, extra_paths: list[Path]) -> list[st
         # override LD_LIBRARY_PATH and make the check inspect its old files.
         staged_binary = staging / binary.name
         shutil.copy2(binary, staged_binary)
-        validate_files(staged_binary, staging, [staging, *source_paths])
+        validate_files(staged_binary, staging)
         staged_binary.unlink()
         if destination.exists():
-            shutil.rmtree(destination)
-        os.replace(staging, destination)
+            previous = destination.with_name(f".{destination.name}.previous")
+            if previous.exists():
+                shutil.rmtree(previous)
+            os.replace(destination, previous)
+            try:
+                os.replace(staging, destination)
+            except BaseException:
+                os.replace(previous, destination)
+                raise
+            shutil.rmtree(previous)
+        else:
+            os.replace(staging, destination)
         staging = None
     finally:
         if staging is not None and staging.exists():
@@ -222,7 +250,7 @@ def collect(binary: Path, destination: Path, extra_paths: list[Path]) -> list[st
     return sorted(copied)
 
 
-def validate_files(binary: Path, private_dir: Path, search_paths: list[Path]) -> None:
+def validate_files(binary: Path, private_dir: Path) -> None:
     binary = binary.resolve()
     private_dir = private_dir.resolve()
     if not private_dir.is_dir():
@@ -244,7 +272,7 @@ def validate_files(binary: Path, private_dir: Path, search_paths: list[Path]) ->
             raise ValidationError(f"forbidden platform library in private bundle: {expected}")
 
     private_names = {path.name for path in private_files}
-    dependencies = ldd_map(binary, search_paths)
+    dependencies = ldd_map(binary, [], preserve_library_path=False)
     for name, resolved in sorted(dependencies.items()):
         should_be_private = (
             name.startswith(("libggml", "libllama"))
@@ -264,8 +292,21 @@ def validate_files(binary: Path, private_dir: Path, search_paths: list[Path]) ->
                 f"private dependency {name} resolved outside the bundle: {resolved}"
             ) from error
 
+    jxl_siblings: set[str] = set()
+    for name in dependencies:
+        if name.startswith("libjxl.so."):
+            suffix = name.removeprefix("libjxl.so.")
+            jxl_siblings.update(
+                f"lib{family}.so.{suffix}"
+                for family in ("jxl_threads", "jxl_cms")
+            )
+    stale = private_names.difference(dependencies).difference(jxl_siblings)
+    if stale:
+        raise ValidationError("stale or unrelated private libraries: " + ", ".join(sorted(stale)))
+
+
 def validate(binary: Path, private_dir: Path) -> None:
-    validate_files(binary, private_dir, [private_dir])
+    validate_files(binary, private_dir)
     print(f"validated {binary} against {private_dir}")
 
 

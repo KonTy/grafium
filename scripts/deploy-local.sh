@@ -171,8 +171,11 @@ if [[ ! "$keep_builds" =~ ^[1-9][0-9]*$ ]]; then
   keep_builds=1
 fi
 build_in_use() {
-  # A process's maps list its executable as well as its shared libraries.
-  grep -qsF -- "$1/" /proc/[0-9]*/maps
+  # A process's maps list resolved paths, including when the install path
+  # itself traverses a symlink.
+  local canonical
+  canonical="$(readlink -f "$1")"
+  grep -qsF -- "$canonical/" /proc/[0-9]*/maps
 }
 generation=0
 removed_builds=0
