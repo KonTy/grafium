@@ -31,6 +31,12 @@ class DeploymentTest(unittest.TestCase):
     def build(self, name):
         build = self.home / name
         build.mkdir()
+        (build / "jxl.c").write_text("int jxl_fixture(void) { return 0; }\n")
+        for library in ("libjxl", "libjxl_threads", "libjxl_cms"):
+            subprocess.run([
+                "cc", "-shared", "-fPIC", f"-Wl,-soname,{library}.so.0.13",
+                str(build / "jxl.c"), "-o", str(build / f"{library}.so.0.13"),
+            ], check=True, capture_output=True)
         (build / "library.c").write_text("int deployment_fixture(void) { return 0; }\n")
         subprocess.run([
             "cc", "-shared", "-fPIC", "-Wl,-soname,libggml.so.0",
@@ -45,12 +51,16 @@ class DeploymentTest(unittest.TestCase):
         (build / "main.c").write_text(
             '#include <stdio.h>\n#include <string.h>\n#include <unistd.h>\n'
             'extern int deployment_fixture(void);\n'
+            'extern int jxl_fixture(void);\n'
             'int main(int argc, char **argv) {\n'
             '  if (argc > 1 && strcmp(argv[1], "--hold") == 0) { sleep(60); return 0; }\n'
-            f'  puts("Grafium {name} (commit {self.sha})"); return deployment_fixture();\n}}\n'
+            f'  puts("Grafium {name} (commit {self.sha})");\n'
+            '  return deployment_fixture() + jxl_fixture();\n}\n'
         )
         subprocess.run([
             "cc", str(build / "main.c"), "-L", str(build), "-lggml",
+            "-Wl,--no-as-needed", f"-Wl,-l:libjxl.so.0.13",
+            "-Wl,--disable-new-dtags", "-Wl,-rpath,$ORIGIN",
             "-o", str(build / "grafium"),
         ], check=True, capture_output=True)
         return build
@@ -73,18 +83,17 @@ class DeploymentTest(unittest.TestCase):
                                        env={**self.env, "LD_LIBRARY_PATH": str(build)},
                                        text=True).split()[1]
 
-    def test_only_the_newest_builds_and_backups_that_restore_them_are_kept(self):
+    def test_only_the_newest_builds_are_kept_without_binary_backups(self):
         self.env["GRAFIUM_KEEP_BUILDS"] = "2"
         for name in ("first", "second", "third", "fourth"):
             result = self.deploy(self.build(name))
         self.assertIn("fourth", self.installed())
         self.assertIn("removed 1 older build(s); keeping the newest 2", result.stdout)
         self.assertEqual({self.build_name(build) for build in self.builds()}, {"third", "fourth"})
-        launchers = [path.read_text() for path in
-                     (self.home / ".local/lib/grafium").glob("backup.*/grafium")]
-        self.assertEqual(len(launchers), 1)
-        self.assertIn(str(next(b for b in self.builds() if self.build_name(b) == "third")),
-                      launchers[0])
+        self.assertEqual(list((self.home / ".local/lib/grafium").glob("backup.*")), [])
+        receipt = (self.home / ".local/lib/grafium/PREVIOUS_SHA256SUMS")
+        self.assertTrue(receipt.is_file())
+        self.assertEqual(len(receipt.read_text().splitlines()), 2)
 
     def test_a_build_that_is_still_running_is_never_removed(self):
         self.env["GRAFIUM_KEEP_BUILDS"] = "1"
@@ -114,8 +123,8 @@ class DeploymentTest(unittest.TestCase):
         self.assertIn("three", self.installed())
         self.assertIn("removed 1 older build(s); keeping the newest 1", result.stdout)
         self.assertEqual([self.build_name(build) for build in self.builds()], ["three"])
-        # The launcher backups could only restore deleted builds, so they go too.
-        self.assertEqual(list((self.home / ".local/lib/grafium").glob("backup.*/grafium")), [])
+        self.assertFalse((self.home / ".local/bin/grafium-bin").exists())
+        self.assertTrue((self.home / ".local/lib/grafium/PREVIOUS_SHA256SUMS").is_file())
 
     def test_an_invalid_keep_count_keeps_one_build(self):
         self.env["GRAFIUM_KEEP_BUILDS"] = "none"
@@ -145,11 +154,9 @@ class DeploymentTest(unittest.TestCase):
             if path.is_symlink():
                 self.assertFalse(path.readlink().is_absolute())
                 self.assertEqual(path.resolve().parent, path.parent.resolve())
-        backups = list((self.home / ".local/lib/grafium").glob("backup.*/grafium"))
-        self.assertTrue(any(path.read_bytes() == old_launcher for path in backups))
-        for manifest in (self.home / ".local/lib/grafium").glob("backup.*/SHA256SUMS"):
-            subprocess.run(["sha256sum", "--check", "--quiet", manifest.name],
-                           cwd=manifest.parent, check=True)
+        self.assertNotEqual((self.home / ".local/bin/grafium").read_bytes(), old_launcher)
+        receipt = (self.home / ".local/lib/grafium/PREVIOUS_SHA256SUMS").read_text()
+        self.assertEqual(len(receipt.splitlines()), 2)
 
     def test_missing_libraries_leave_current_installation_unchanged(self):
         self.deploy(self.build("first"))
@@ -163,13 +170,13 @@ class DeploymentTest(unittest.TestCase):
     def test_one_library_is_installed_once_however_many_names_it_has(self):
         self.deploy(self.build("first"))
         build, = self.builds()
-        real = build / "libggml.so.0"
-        self.assertTrue(real.is_file() and not real.is_symlink())
-        for name in ("libggml.so", "libggml.so.0.19.0"):
-            link = build / name
-            self.assertTrue(link.is_symlink(), f"{name} should be a link, not a copy")
-            self.assertEqual(link.readlink().as_posix(), real.name,
-                             f"{name} must link within the build, not out of it")
+        self.assertTrue((build / "libggml.so.0").is_file())
+        self.assertFalse((build / "libggml.so.0").is_symlink())
+        self.assertFalse((build / "libggml.so").exists())
+        self.assertFalse((build / "libggml.so.0.19.0").exists())
+        for name in ("libjxl.so.0.13", "libjxl_threads.so.0.13", "libjxl_cms.so.0.13"):
+            self.assertTrue((build / name).is_file())
+        self.assertNotIn("LD_LIBRARY_PATH", (self.home / ".local/bin/grafium").read_text())
         self.assertIn("first", self.installed())
 
     def test_desktop_identity_and_all_icon_sizes_are_installed_consistently(self):
@@ -208,11 +215,7 @@ class DeploymentTest(unittest.TestCase):
                 )
             else:
                 self.assertFalse((icons / f"scalable/apps/{name}.svg").exists())
-        backups = list((self.home / ".local/lib/grafium").glob("backup.*/desktop"))
-        self.assertTrue(any((b / "applications/grafium.desktop").read_bytes() == old_desktop
-                            for b in backups))
-        self.assertTrue(any((b / "icons/hicolor/48x48/apps/grafium-local.png").read_bytes() == b"stale icon"
-                            for b in backups))
+        self.assertEqual(list((self.home / ".local/lib/grafium").glob("transition.*")), [])
 
     def test_optional_cache_failure_is_reported_without_discarding_installed_icons(self):
         tools = self.home / "tools"
@@ -256,10 +259,7 @@ class DeploymentTest(unittest.TestCase):
         self.assertIn("X-Keep-Custom-Field=yes\n", legacy.read_text())
         self.assertEqual(cache.read_text(), "Grafium;grafium;office;grafium-local-icon\n")
         self.assertEqual(pins.read_text(), f"keep-another-app\n\"{self.home}/.local/bin/grafium\"\n\"{self.home}/.local/bin/grafium\"\n")
-        backups = list((self.home / ".local/lib/grafium").glob("backup.*/desktop/smplos-app_index"))
-        self.assertTrue(any(path.read_text() == "Grafium;grafium;office;grafium\n" for path in backups))
-        pin_backups = list((self.home / ".local/lib/grafium").glob("backup.*/desktop/smplos-pinned-apps.txt"))
-        self.assertTrue(any(path.read_text() == original_pins for path in pin_backups))
+        self.assertEqual(list((self.home / ".local/lib/grafium").glob("transition.*")), [])
 
     def test_smplos_cache_refresh_retries_a_concurrent_writer_failure(self):
         tools = self.home / "tools"

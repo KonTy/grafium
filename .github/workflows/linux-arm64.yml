@@ -107,6 +107,12 @@ jobs:
         # finishes. A second Cargo pass refreshes the watched bundled-libs directory.
         run: npx tauri build --no-bundle --verbose
 
+      - name: Collect private Linux ABI dependencies
+        run: |
+          python3 scripts/linux-private-libs.py collect \
+            target/release/grafium target/release/bundled-libs \
+            --library-path target/release
+
       - name: Build Debian package
         working-directory: ui
         run: npx tauri build --bundles deb --verbose
@@ -132,12 +138,10 @@ jobs:
           for LIB in target/release/bundled-libs/*.so*; do
             cmp "$LIB" "$ROOT/usr/lib/Grafium/${LIB##*/}"
           done
-          # Do not let the build's library directory hide missing packaged libraries.
-          env -u LD_LIBRARY_PATH ldd "$ROOT/usr/bin/grafium" | tee target/deb-ldd.log
-          if grep -q 'not found' target/deb-ldd.log; then
-            echo "::error::Debian package has unresolved runtime libraries"
-            exit 1
-          fi
+          env -u LD_LIBRARY_PATH python3 scripts/linux-private-libs.py validate \
+            "$ROOT/usr/bin/grafium" "$ROOT/usr/lib/Grafium" |
+            tee target/deb-ldd.log
+          env -u LD_LIBRARY_PATH ldd "$ROOT/usr/bin/grafium" >> target/deb-ldd.log
           mkdir -p target/linux-arm64-artifacts
           cp "$DEB" target/linux-arm64-artifacts/
 
