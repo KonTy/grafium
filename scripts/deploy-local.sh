@@ -72,7 +72,7 @@ if git -C "$repo_root" rev-parse --git-dir >/dev/null 2>&1; then
 
   # A binary built before stamping existed does not understand `--version`
   # and would try to open its GUI instead, so cap how long this can block.
-  runner=(env "LD_LIBRARY_PATH=$build_dir${LD_LIBRARY_PATH:+:$LD_LIBRARY_PATH}")
+  runner=(env "LD_LIBRARY_PATH=$build_dir:$build_dir/bundled-libs${LD_LIBRARY_PATH:+:$LD_LIBRARY_PATH}")
   command -v timeout >/dev/null 2>&1 && runner=(timeout 20s "${runner[@]}")
   version_line="$("${runner[@]}" "$binary" --version 2>/dev/null </dev/null || true)"
   built_sha="$(sed -n 's/.*commit \([0-9a-f]\{7,\}\).*/\1/p' <<<"$version_line")"

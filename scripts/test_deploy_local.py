@@ -63,6 +63,10 @@ class DeploymentTest(unittest.TestCase):
             "-Wl,--disable-new-dtags", "-Wl,-rpath,$ORIGIN",
             "-o", str(build / "grafium"),
         ], check=True, capture_output=True)
+        bundled = build / "bundled-libs"
+        bundled.mkdir()
+        for library in build.glob("*.so*"):
+            library.rename(bundled / library.name)
         return build
 
     def deploy(self, build, succeeds=True):
@@ -80,7 +84,8 @@ class DeploymentTest(unittest.TestCase):
 
     def build_name(self, build):
         return subprocess.check_output([str(build / "grafium"), "--version"],
-                                       env={**self.env, "LD_LIBRARY_PATH": str(build)},
+                                       env={**self.env, "LD_LIBRARY_PATH":
+                                            f"{build}:{build / 'bundled-libs'}"},
                                        text=True).split()[1]
 
     def test_only_the_newest_builds_are_kept_without_binary_backups(self):
@@ -138,7 +143,8 @@ class DeploymentTest(unittest.TestCase):
         legacy = self.home / ".local/lib/libggml.so.0"
         legacy.parent.mkdir(parents=True)
         legacy.write_bytes(b"legacy library must remain untouched")
-        self.deploy(self.build("first"))
+        result = self.deploy(self.build("first"))
+        self.assertNotIn("does not report a revision", result.stderr)
         old_launcher = (self.home / ".local/bin/grafium").read_bytes()
         old_files = {path: path.read_bytes() for path in
                      (self.home / ".local/lib/grafium").glob("build.*/*")}
@@ -163,7 +169,7 @@ class DeploymentTest(unittest.TestCase):
         broken = self.build("broken")
         # The build-script race leaves the soname links pointing at a file that
         # was never emitted; installing that would ship an unloadable build.
-        (broken / "libggml.so.0").unlink()
+        (broken / "bundled-libs/libggml.so.0").unlink()
         self.deploy(broken, succeeds=False)
         self.assertIn("first", self.installed())
 
