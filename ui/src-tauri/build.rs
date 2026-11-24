@@ -215,10 +215,15 @@ fn copy_native_libs() {
     // `build_dir` is `<target-dir>/<profile>/build`, where every crate's
     // build-script output for this profile lives, including
     // `llama-cpp-sys-2-<hash>/out/...`.
-    let Some(build_dir) = out_dir.ancestors().nth(2) else {
+    // Newer Cargo nests this as `build/<crate>/<hash>/out`, so locate the
+    // `build` directory by name rather than by depth.
+    let Some(build_dir) = out_dir
+        .ancestors()
+        .find(|p| p.file_name().is_some_and(|n| n == "build"))
+    else {
         return;
     };
-    let Some(profile_dir) = out_dir.ancestors().nth(3) else {
+    let Some(profile_dir) = build_dir.parent() else {
         return;
     };
     let dest = profile_dir.join("bundled-libs");
@@ -236,16 +241,17 @@ fn copy_native_libs() {
     let Ok(entries) = fs::read_dir(build_dir) else {
         return;
     };
-    let sys_crate_dirs: Vec<PathBuf> = entries
-        .flatten()
-        .map(|e| e.path())
-        .filter(|p| {
-            p.file_name()
-                .and_then(|n| n.to_str())
-                .map(|n| n.starts_with("llama-cpp-sys-2-"))
-                .unwrap_or(false)
-        })
-        .collect();
+    let mut sys_crate_dirs: Vec<PathBuf> = Vec::new();
+    for path in entries.flatten().map(|e| e.path()) {
+        let name = path.file_name().and_then(|n| n.to_str()).unwrap_or("");
+        if name.starts_with("llama-cpp-sys-2-") {
+            sys_crate_dirs.push(path);
+        } else if name == "llama-cpp-sys-2" {
+            if let Ok(hashes) = fs::read_dir(&path) {
+                sys_crate_dirs.extend(hashes.flatten().map(|e| e.path()));
+            }
+        }
+    }
 
     let is_windows = env::var("CARGO_CFG_TARGET_OS").as_deref() == Ok("windows");
     let mut copied_any = false;

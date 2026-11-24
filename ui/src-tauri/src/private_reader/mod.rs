@@ -164,6 +164,18 @@ impl ReaderState {
         runtime.server.as_ref().unwrap().url(book_id, track_id)
     }
 
+    pub fn media_file(
+        &self,
+        directory: PathBuf,
+        book_id: &str,
+        track_id: &str,
+    ) -> ReaderResult<(std::fs::File, String)> {
+        self.with_store(directory, |store| {
+            let source = store.media_source(book_id, Some(track_id))?;
+            Ok((source.open()?, source.path().to_string()))
+        })
+    }
+
     pub fn revoke_media(&self) -> ReaderResult<()> {
         let runtime = self
             .runtime

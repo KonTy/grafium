@@ -95,6 +95,16 @@ YouTube uses its embedded player's supported speed controls; Grafium does not
 promise 4× or apply the direct-media preference to an unsupported provider.
 Video and embedded-player behavior depends on the available player/platform;
 do not assume a hidden or unsupported player is still playing.
+
+**Normalize to -16 LUFS** evens out loudness between files without scanning your
+whole collection: each file is measured on its own (EBU R128) and brought to
+-16 LUFS. Press **Analyze loudness** to measure it; this runs in the background
+and playback never waits for it. Only a small result is saved (next to the file
+as `<name>.loudness.json` for graph media, in app data for Library sources), and
+the checkbox applies it during playback with a limiter so boosts cannot clip.
+**Apply to file…** (graph audio/video, desktop, needs ffmpeg) instead re-encodes
+the file itself to -16 LUFS after you confirm. That is lossy and cannot be
+undone. Analysis of Library sources is not yet available on Android.
 Local video is currently supported on desktop, not Android. Online audio/video
 on Android plays only while its Library player is open in the foreground;
 it does not use the native background audiobook service.
