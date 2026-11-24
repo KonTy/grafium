@@ -502,8 +502,11 @@ npm --prefix ui run tauri -- build --no-bundle
 ```
 
 The native executable is under `target/release/`; installers are under
-`target/release/bundle/`. Desktop builds also require their generated native AI
-libraries: distribute the package, not just a bare executable copied elsewhere.
+`target/release/bundle/`. Desktop builds also require a verified private native dependency closure:
+generated llama/GGML libraries and ABI-sensitive non-platform SONAMEs resolved by
+the linker, especially the JXL libraries when the build uses that ABI. Distribution
+platform libraries such as glibc, GTK/WebKit, Vulkan and Mesa remain system-owned.
+Distribute the package, not just a bare executable copied elsewhere.
 Keep `custom-protocol` as a crate feature rather than enabling it directly on the
 `tauri` dependency, so development loads Vite and releases embed the built frontend.
 
@@ -569,10 +572,16 @@ These checks exist because every one of these failures is invisible: the build
 succeeds, the app starts, and it simply is not the code you expected, which
 reads as "my change did nothing" and sends you hunting a bug that is not there.
 
-Local deployment now stages the executable and dereferenced native libraries in
-one immutable build directory. It verifies the staged loader dependencies and
-build identity, saves and verifies the previous entry points, and then switches
-launchers atomically. After that it keeps only the build it installed (set
+`scripts/linux-private-libs.py` is the packaging gate. It copies only exact private
+SONAMEs, rejects unresolved dependencies and platform-runtime copies, and verifies
+that every bundled dependency resolves from `$ORIGIN` rather than an ambient
+`LD_LIBRARY_PATH`.
+
+Local deployment now stages the executable and its minimal private dependency
+closure in one immutable build directory. It verifies staged loader dependencies
+and build identity, records only SHA-256 receipts for displaced entry points, and
+then switches the launcher atomically. After that it keeps only the build it
+installed (set
 `GRAFIUM_KEEP_BUILDS` to keep more) and any build a running Grafium still
 uses. Older builds go, together with the entry-point backups that could only
 restore them, and then the checkout's build cache is cleared. It does not

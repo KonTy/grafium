@@ -194,7 +194,9 @@ fn bundle_native_libs() {
         // needed here. Verified against an actual built `.deb` with `ldd`.
         // Immutable local builds keep their exact library generation beside
         // the executable; packaged .deb/AppImage layouts use the second path.
-        println!("cargo:rustc-link-arg=-Wl,--disable-new-dtags,-rpath,$ORIGIN:$ORIGIN/../lib/Grafium");
+        println!(
+            "cargo:rustc-link-arg=-Wl,--disable-new-dtags,-rpath,$ORIGIN:$ORIGIN/../lib/Grafium"
+        );
     }
 }
 
@@ -211,15 +213,13 @@ fn bundle_native_libs() {
 /// would stay partial until something forced a rebuild.
 fn copy_native_libs() {
     let out_dir = PathBuf::from(env::var("OUT_DIR").expect("OUT_DIR is always set for build.rs"));
-    // OUT_DIR looks like `<target-dir>/<profile>/build/grafium-<hash>/out`;
-    // `build_dir` is `<target-dir>/<profile>/build`, where every crate's
-    // build-script output for this profile lives, including
-    // `llama-cpp-sys-2-<hash>/out/...`.
-    // Newer Cargo nests this as `build/<crate>/<hash>/out`, so locate the
-    // `build` directory by name rather than by depth.
+    // OUT_DIR may be `<profile>/build/grafium-<hash>/out` or
+    // `<profile>/build/grafium/<hash>/out` depending on Cargo's artifact
+    // layout. Locate the profile's shared `build` directory by name rather
+    // than assuming a fixed number of parent directories.
     let Some(build_dir) = out_dir
         .ancestors()
-        .find(|p| p.file_name().is_some_and(|n| n == "build"))
+        .find(|path| path.file_name().and_then(|name| name.to_str()) == Some("build"))
     else {
         return;
     };
@@ -241,22 +241,29 @@ fn copy_native_libs() {
     let Ok(entries) = fs::read_dir(build_dir) else {
         return;
     };
-    let mut sys_crate_dirs: Vec<PathBuf> = Vec::new();
-    for path in entries.flatten().map(|e| e.path()) {
-        let name = path.file_name().and_then(|n| n.to_str()).unwrap_or("");
-        if name.starts_with("llama-cpp-sys-2-") {
-            sys_crate_dirs.push(path);
-        } else if name == "llama-cpp-sys-2" {
-            if let Ok(hashes) = fs::read_dir(&path) {
-                sys_crate_dirs.extend(hashes.flatten().map(|e| e.path()));
-            }
-        }
-    }
+    let sys_crate_dirs: Vec<PathBuf> = entries
+        .flatten()
+        .map(|e| e.path())
+        .filter(|p| {
+            p.file_name()
+                .and_then(|n| n.to_str())
+                .map(|n| n == "llama-cpp-sys-2" || n.starts_with("llama-cpp-sys-2-"))
+                .unwrap_or(false)
+        })
+        .collect();
 
     let is_windows = env::var("CARGO_CFG_TARGET_OS").as_deref() == Ok("windows");
     let mut copied_any = false;
     for sys_dir in &sys_crate_dirs {
-        let search_root = sys_dir.join("out");
+        // Older Cargo artifact layouts have `out/` directly below the
+        // hashed crate directory; newer ones put that directory below a
+        // stable crate-name directory.
+        let direct_out = sys_dir.join("out");
+        let search_root = if direct_out.is_dir() {
+            direct_out
+        } else {
+            sys_dir.clone()
+        };
         // Also track the directory the libraries themselves land in, so a
         // rebuild of llama.cpp alone (same crate dir, new `.so`s) re-copies.
         println!("cargo:rerun-if-changed={}", search_root.display());
@@ -276,6 +283,10 @@ fn copy_native_libs() {
                 if fs::copy(&real_path, dest.join(file_name)).is_ok() {
                     if resource_dest != dest {
                         let _ = fs::copy(&real_path, resource_dest.join(file_name));
+                    }
+                    let _ = fs::remove_file(dest.join("copilot-dev-placeholder"));
+                    if resource_dest != dest {
+                        let _ = fs::remove_file(resource_dest.join("copilot-dev-placeholder"));
                     }
                     copied_any = true;
                 }
@@ -328,10 +339,14 @@ fn find_native_libs(root: &Path, is_windows: bool) -> Vec<PathBuf> {
             let is_native_lib = if is_windows {
                 name.ends_with(".dll")
             } else {
-                // Matches the real SONAME files Linux/macOS actually load at
-                // runtime (e.g. `libggml-base.so.0`), not the unversioned
-                // `.so` dev symlinks used only at link time.
-                name.contains(".so.") || name.ends_with(".dylib")
+                // llama.cpp uses one-component ELF SONAMEs such as
+                // `libggml-base.so.0`. Do not collect its fully versioned
+                // backing files (`libggml-base.so.0.19.0`): they share the
+                // SONAME and would make the package carry duplicate libraries.
+                name.split_once(".so.")
+                    .map(|(_, suffix)| !suffix.contains('.'))
+                    .unwrap_or(false)
+                    || name.ends_with(".dylib")
             };
             if is_native_lib {
                 found.push(path);

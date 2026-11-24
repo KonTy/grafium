@@ -72,7 +72,7 @@ if git -C "$repo_root" rev-parse --git-dir >/dev/null 2>&1; then
 
   # A binary built before stamping existed does not understand `--version`
   # and would try to open its GUI instead, so cap how long this can block.
-  runner=(env "LD_LIBRARY_PATH=$build_dir${LD_LIBRARY_PATH:+:$LD_LIBRARY_PATH}")
+  runner=(env "LD_LIBRARY_PATH=$build_dir:$build_dir/bundled-libs${LD_LIBRARY_PATH:+:$LD_LIBRARY_PATH}")
   command -v timeout >/dev/null 2>&1 && runner=(timeout 20s "${runner[@]}")
   version_line="$("${runner[@]}" "$binary" --version 2>/dev/null </dev/null || true)"
   built_sha="$(sed -n 's/.*commit \([0-9a-f]\{7,\}\).*/\1/p' <<<"$version_line")"
@@ -109,67 +109,18 @@ fi
 stage="$(mktemp -d "$app_lib_dir/build.XXXXXXXX")"
 cp "$binary" "$stage/grafium"
 chmod +x "$stage/grafium"
-shopt -s nullglob
-libs=("$build_dir"/lib{ggml,ggml-base,ggml-cpu,ggml-vulkan,ggml-cuda,llama,llama-common}.so*)
-# Newer Cargo no longer links the libraries next to the binary; build.rs
-# collects them in bundled-libs/ instead.
-if [[ ${#libs[@]} -eq 0 ]]; then
-  libs=("$build_dir"/bundled-libs/lib{ggml,ggml-base,ggml-cpu,ggml-vulkan,ggml-cuda,llama,llama-common}.so*)
-fi
-shopt -u nullglob
-# A soname chain is normally one file wearing three names (libggml-vulkan.so ->
-# libggml-vulkan.so.0 -> libggml-vulkan.so.0.19.0), and the build sometimes emits
-# the versioned names as separate identical files instead of links. Copying every
-# name wrote three 53MB copies of one library, 295MB per deploy. Install one copy
-# of each distinct library and give it its other names as links relative to the
-# staged directory, so the build stays self-contained without the duplication.
-declare -A staged_name=()
-declare -A hash_of=()
-copied=0
-for so in "${libs[@]}"; do
-  real="$(readlink -f "$so")"
-  if [[ ! -f "$real" ]]; then
-    echo "error: $so does not resolve to a file; existing installation is unchanged" >&2
-    echo "       re-run the release build — a partial bundled-libs copy caused by the" >&2
-    echo "       build-script race self-corrects on the next build" >&2
-    exit 1
-  fi
-  hash_of[$so]="$(sha256sum "$real" | cut -d' ' -f1)"
-  if [[ -z "${staged_name[${hash_of[$so]}]:-}" ]]; then
-    staged_name[${hash_of[$so]}]="$(basename "$real")"
-    # Dereference the build cache: an installed build must survive removal of
-    # the source worktree or its target directory.
-    cp "$real" "$stage/${staged_name[${hash_of[$so]}]}"
-  fi
-  copied=$((copied + 1))
-done
-for so in "${libs[@]}"; do
-  name="$(basename "$so")"
-  canonical="${staged_name[${hash_of[$so]}]}"
-  [[ "$name" == "$canonical" ]] && continue
-  ln -sfn "$canonical" "$stage/$name"
-done
-if [[ $copied -eq 0 ]]; then
-  echo "error: no native libraries found; existing installation is unchanged" >&2
+library_stage="$(mktemp -d "$stage/.libs.XXXXXXXX")"
+if ! python3 "$repo_root/scripts/linux-private-libs.py" collect \
+    "$stage/grafium" "$library_stage" \
+    --library-path "$build_dir" \
+    --library-path "$build_dir/bundled-libs"; then
+  echo "error: could not collect the private native dependency closure; existing installation is unchanged" >&2
   exit 1
 fi
-
-if command -v ldd >/dev/null 2>&1; then
-  dependencies="$(LD_LIBRARY_PATH="$stage" ldd "$stage/grafium")"
-  if missing="$(grep "not found" <<<"$dependencies")"; then
-    echo "error: unresolved staged libraries; existing installation is unchanged:" >&2
-    echo "$missing" >&2
-    exit 1
-  fi
-  while IFS= read -r dependency; do
-    if [[ "$dependency" =~ ^[[:space:]]*lib(ggml|llama)[^[:space:]]*[[:space:]] ]]; then
-      if [[ "$dependency" != *"=> $stage/"* ]]; then
-        echo "error: native library resolved outside the staged build: $dependency" >&2
-        exit 1
-      fi
-    fi
-  done <<<"$dependencies"
-fi
+find "$library_stage" -mindepth 1 -maxdepth 1 -type f -exec mv -t "$stage" {} +
+rmdir "$library_stage"
+python3 "$repo_root/scripts/linux-private-libs.py" validate "$stage/grafium" "$stage"
+copied="$(find "$stage" -maxdepth 1 -type f -name '*.so*' | wc -l)"
 
 staged_version="$(timeout 20s env LD_LIBRARY_PATH="$stage" "$stage/grafium" --version </dev/null)"
 if [[ -n "$version_line" && "$staged_version" != "$version_line" ]]; then
@@ -177,37 +128,31 @@ if [[ -n "$version_line" && "$staged_version" != "$version_line" ]]; then
   exit 1
 fi
 
-# Preserve and verify the old launchers/binary until both entry points have
-# switched. Legacy flat libraries remain untouched; older build dirs and this
-# backup are removed only after the switch.
-backup="$(mktemp -d "$app_lib_dir/backup.XXXXXXXX")"
-for name in grafium grafium-bin; do
-  if [[ -e "$bin_dir/$name" || -L "$bin_dir/$name" ]]; then
-    cp -L "$bin_dir/$name" "$backup/$name"
-    cmp -s "$bin_dir/$name" "$backup/$name"
+# Keep a verifiable receipt of the displaced entry points, not a binary copy.
+# An old immutable build is retained only when a live process still maps it.
+transition="$(mktemp -d "$app_lib_dir/transition.XXXXXXXX")"
+receipt="$transition/PREVIOUS_SHA256SUMS"
+if [[ -e "$bin_dir/grafium" || -L "$bin_dir/grafium" ]]; then
+  sha256sum "$bin_dir/grafium" >"$receipt"
+  old_binary="$(sed -n 's/^exec \"\?\([^\" ]*\).*$/\1/p' "$bin_dir/grafium" | head -1)"
+  if [[ -z "$old_binary" || ! -x "$old_binary" ]]; then
+    old_binary="$(readlink -f "$bin_dir/grafium")"
   fi
-done
-(
-  cd "$backup"
-  shopt -s nullglob
-  previous=(*)
-  if [[ ${#previous[@]} -gt 0 ]]; then
-    sha256sum "${previous[@]}" > SHA256SUMS
-    sha256sum --check --quiet SHA256SUMS
+  if [[ -n "$old_binary" && -x "$old_binary" ]]; then
+    sha256sum "$old_binary" >>"$receipt"
   fi
-)
+fi
+[[ -e "$receipt" ]] && sha256sum --check --quiet "$receipt"
 
-bash "$repo_root/scripts/install-desktop.sh" "$backup/desktop"
+bash "$repo_root/scripts/install-desktop.sh" "$transition/desktop"
 
 launcher="$(mktemp "$bin_dir/.grafium-launcher.XXXXXXXX")"
 {
   echo '#!/bin/bash'
-  printf 'export LD_LIBRARY_PATH=%q\n' "$stage"
   printf 'exec %q "$@"\n' "$stage/grafium"
 } >"$launcher"
 chmod +x "$launcher"
 sync -f "$stage"
-sync -f "$backup"
 mv -fT "$launcher" "$bin_dir/grafium"
 # Grafium installs exactly one entry point. An older deploy also wrote a
 # `grafium-bin` launcher; it is backed up above, so drop it rather than leave
@@ -218,17 +163,19 @@ sync -f "$bin_dir"
 echo "installed: $stage ($copied native libraries)"
 echo "ok: run 'grafium' (or use the desktop entry); running instances were not interrupted"
 
-# Remove older installations, with the entry-point backups that could only
-# restore those: we can always rebuild. A build that a running Grafium still
-# executes or maps is kept until a later deploy.
+# Remove older installations: we can always rebuild. A build that a running
+# Grafium still executes or maps is kept until a later deploy.
 keep_builds="${GRAFIUM_KEEP_BUILDS:-1}"
 if [[ ! "$keep_builds" =~ ^[1-9][0-9]*$ ]]; then
   echo "warning: GRAFIUM_KEEP_BUILDS must be a positive integer; keeping 1 build" >&2
   keep_builds=1
 fi
 build_in_use() {
-  # A process's maps list its executable as well as its shared libraries.
-  grep -qsF -- "$1/" /proc/[0-9]*/maps
+  # A process's maps list resolved paths, including when the install path
+  # itself traverses a symlink.
+  local canonical
+  canonical="$(readlink -f "$1")"
+  grep -qsF -- "$canonical/" /proc/[0-9]*/maps
 }
 generation=0
 removed_builds=0
@@ -241,20 +188,14 @@ while IFS= read -r -d '' build; do
   removed_builds=$((removed_builds + 1))
 done < <(find "$app_lib_dir" -mindepth 1 -maxdepth 1 -type d -name 'build.*' -printf '%T@ %p\0' |
          sort -z -n -r | cut -z -d ' ' -f 2-)
-for saved in "$app_lib_dir"/backup.*/grafium; do
-  [[ -f "$saved" && "$(head -c 2 "$saved")" == '#!' ]] || continue
-  restorable=0
-  for reference in $(grep -oE 'build\.[A-Za-z0-9]+' "$saved" || true); do
-    [[ -d "$app_lib_dir/$reference" ]] && restorable=1
-  done
-  (( restorable )) || rm -rf -- "$(dirname "$saved")"
-done
 if (( removed_builds > 0 )); then
   echo "removed $removed_builds older build(s); keeping the newest $keep_builds"
 fi
-if [[ -d "$backup" ]]; then
-  echo "kept previous entry points (their build is still in use): $backup"
+if [[ -e "$receipt" ]]; then
+  mv -f "$receipt" "$app_lib_dir/PREVIOUS_SHA256SUMS"
+  sync -f "$app_lib_dir/PREVIOUS_SHA256SUMS"
 fi
+rm -rf -- "$transition"
 
 # The checkout's build cache goes too, once its build is installed. The
 # target directory may be a symlink to another drive, so compare real paths.
