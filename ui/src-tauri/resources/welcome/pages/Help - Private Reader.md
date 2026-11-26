@@ -92,7 +92,12 @@ Use the counted button to open or close the list again.
 
 Android headphone play/pause controls address the native player. Android
 background playback, interruptions, and button delivery still need testing on
-your actual handset. A browser test is not proof of screen-off behavior.
+your actual handset. On Android 13 or newer Grafium asks for notification
+permission only when you explicitly start or resume native playback or offline
+read-aloud. Grant it for Android's media notification and playback controls.
+If you decline, the immediate foreground request continues, but do not assume
+that background notification/control behavior will remain available. A browser
+test is not proof of screen-off behavior.
 
 ## Phone volume keys
 

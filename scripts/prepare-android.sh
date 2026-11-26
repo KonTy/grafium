@@ -9,6 +9,7 @@ tracked="$repo_root/ui/src-tauri/android"
 
 # Desktop-only checkouts do not have a generated Android project.
 [[ -f "$manifest" ]] || exit 0
+rm -f "$android_root/assets/build-receipt.json"
 
 for source in "$tracked"/*.kt; do
   install -D -m 0644 "$source" "$android_root/java/com/grafium/app/$(basename "$source")"
@@ -21,6 +22,144 @@ done < <(find "$tracked/res" -type f -print0)
 while IFS= read -r -d '' source; do
   install -D -m 0644 "$source" "$android_root/assets/${source#"$tracked/assets/"}"
 done < <(find "$tracked/assets" -type f -print0)
+
+license_dir="$android_root/assets/licenses"
+rm -rf "$license_dir"
+mkdir -p "$license_dir"
+python3 - "$repo_root" "$license_dir" <<'PY'
+import hashlib
+import json
+import os
+from pathlib import Path
+import sys
+
+repo = Path(sys.argv[1])
+root = Path(sys.argv[2])
+sources = [
+    (
+        "assets/licenses/Grafium-AGPL-3.0.txt",
+        "AGPL-3.0-only",
+        "LICENSE",
+    ),
+    (
+        "assets/licenses/reader-runtime-notices.txt",
+        "multiple; see per-component notices",
+        "ui/src-tauri/android/assets/reader-runtime-notices.txt",
+    ),
+]
+if os.environ.get("GRAFIUM_ANDROID_SKIP_FRONTEND_LICENSES") != "1":
+    sources.extend([
+        (
+            "assets/licenses/frontend/NOTICE.txt",
+            "multiple; see per-component inventory",
+            "ui/public/book-reader/NOTICE.txt",
+        ),
+        (
+            "assets/licenses/frontend/Foliate-LICENSE.txt",
+            "MIT",
+            "ui/vendor/foliate-js/LICENSE",
+        ),
+        (
+            "assets/licenses/frontend/PDFjs-LICENSE.txt",
+            "Apache-2.0",
+            "ui/node_modules/pdfjs-dist/LICENSE",
+        ),
+        (
+            "assets/licenses/frontend/DOMPurify-LICENSE.txt",
+            "Apache-2.0 OR MPL-2.0",
+            "ui/node_modules/dompurify/LICENSE",
+        ),
+        (
+            "assets/licenses/frontend/zipjs-LICENSE.txt",
+            "BSD-3-Clause",
+            "ui/node_modules/@zip.js/zip.js/LICENSE",
+        ),
+        (
+            "assets/licenses/frontend/fflate-LICENSE.txt",
+            "MIT",
+            "ui/node_modules/fflate/LICENSE",
+        ),
+        (
+            "assets/licenses/frontend/noble-hashes-LICENSE.txt",
+            "MIT",
+            "ui/node_modules/@noble/hashes/LICENSE",
+        ),
+        (
+            "assets/licenses/frontend/cmaps-LICENSE.txt",
+            "upstream PDF.js CMap notice",
+            "ui/node_modules/pdfjs-dist/cmaps/LICENSE",
+        ),
+        (
+            "assets/licenses/frontend/standard_fonts-LICENSE_FOXIT.txt",
+            "upstream PDF.js font notice",
+            "ui/node_modules/pdfjs-dist/standard_fonts/LICENSE_FOXIT",
+        ),
+        (
+            "assets/licenses/frontend/standard_fonts-LICENSE_LIBERATION.txt",
+            "upstream PDF.js font notice",
+            "ui/node_modules/pdfjs-dist/standard_fonts/LICENSE_LIBERATION",
+        ),
+        (
+            "assets/licenses/frontend/wasm-LICENSE_JBIG2.txt",
+            "upstream PDF.js WASM notice",
+            "ui/node_modules/pdfjs-dist/wasm/LICENSE_JBIG2",
+        ),
+        (
+            "assets/licenses/frontend/wasm-LICENSE_OPENJPEG.txt",
+            "upstream PDF.js WASM notice",
+            "ui/node_modules/pdfjs-dist/wasm/LICENSE_OPENJPEG",
+        ),
+        (
+            "assets/licenses/frontend/wasm-LICENSE_PDFJS_JBIG2.txt",
+            "upstream PDF.js WASM notice",
+            "ui/node_modules/pdfjs-dist/wasm/LICENSE_PDFJS_JBIG2",
+        ),
+        (
+            "assets/licenses/frontend/wasm-LICENSE_PDFJS_OPENJPEG.txt",
+            "upstream PDF.js WASM notice",
+            "ui/node_modules/pdfjs-dist/wasm/LICENSE_PDFJS_OPENJPEG",
+        ),
+        (
+            "assets/licenses/frontend/wasm-LICENSE_PDFJS_QCMS.txt",
+            "upstream PDF.js WASM notice",
+            "ui/node_modules/pdfjs-dist/wasm/LICENSE_PDFJS_QCMS",
+        ),
+        (
+            "assets/licenses/frontend/wasm-LICENSE_QCMS.txt",
+            "upstream PDF.js WASM notice",
+            "ui/node_modules/pdfjs-dist/wasm/LICENSE_QCMS",
+        ),
+    ])
+files = []
+for path, license_id, source in sources:
+    local = repo / source
+    if not local.is_file():
+        raise SystemExit(f"missing Android distribution license source: {local}")
+    content = local.read_bytes()
+    destination = root / path.removeprefix("assets/licenses/")
+    destination.parent.mkdir(parents=True, exist_ok=True)
+    destination.write_bytes(content)
+    files.append({
+        "path": path,
+        "license": license_id,
+        "source": source,
+        "bytes": len(content),
+        "sha256": hashlib.sha256(content).hexdigest(),
+    })
+manifest = {
+    "schemaVersion": 1,
+    "application": {
+        "name": "Grafium",
+        "source": "https://github.com/KonTy/grafium",
+        "license": "AGPL-3.0-only",
+    },
+    "files": files,
+}
+(root / "manifest.json").write_text(
+    json.dumps(manifest, indent=2, sort_keys=True) + "\n",
+    encoding="utf-8",
+)
+PY
 for source in "$tracked"/tests/*.kt; do
   install -D -m 0644 "$source" "$android_root/../test/java/com/grafium/app/$(basename "$source")"
 done

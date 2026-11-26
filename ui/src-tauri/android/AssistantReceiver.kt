@@ -3,6 +3,7 @@ package com.grafium.app
 import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
+import android.os.Build
 import android.util.Log
 import org.json.JSONObject
 import java.io.File
@@ -21,20 +22,25 @@ class AssistantReceiver : BroadcastReceiver() {
     private const val EXTRA_SCHEMA_JSON = "EXTRA_SCHEMA_JSON"
     private const val SILENTPULSE_PACKAGE = "com.silentpulse.messenger"
     private const val METADATA_DIR = ".grafium"
-
-    init {
-      try {
-        System.loadLibrary("grafium_lib")
-      } catch (error: Throwable) {
-        Log.e(TAG, "Failed to load libgrafium_lib.so", error)
-      }
-    }
+    @Volatile private var nativeLoaded = false
 
     @JvmStatic
     external fun nativeHandleCommand(transcript: String, graphPath: String): String
   }
 
   override fun onReceive(context: Context, intent: Intent) {
+    if (Build.VERSION.SDK_INT < Build.VERSION_CODES.UPSIDE_DOWN_CAKE ||
+      !AssistantTrust.fromTrustedSender(
+        context,
+        context.packageName,
+        SILENTPULSE_PACKAGE,
+        sentFromPackage,
+        sentFromUid
+      )
+    ) {
+      Log.w(TAG, "Ignoring assistant broadcast without a verified SilentPulse sender identity")
+      return
+    }
     when (intent.action) {
       ACTION_EXECUTE_COMMAND -> {
         val transcript = intent.getStringExtra(EXTRA_TRANSCRIPT) ?: return
@@ -58,6 +64,7 @@ class AssistantReceiver : BroadcastReceiver() {
     }
 
     val (speech, followup) = try {
+      loadNativeLibrary()
       val response = JSONObject(nativeHandleCommand(transcript, graphDir.absolutePath))
       response.optString("speech", "Done.") to response.optBoolean("followup", false)
     } catch (error: Throwable) {
@@ -75,6 +82,15 @@ class AssistantReceiver : BroadcastReceiver() {
       putExtra(EXTRA_REQUIRE_FOLLOWUP, requireFollowUp)
     }
     context.sendBroadcast(intent)
+  }
+
+  private fun loadNativeLibrary() {
+    if (nativeLoaded) return
+    synchronized(this) {
+      if (nativeLoaded) return
+      System.loadLibrary("grafium_lib")
+      nativeLoaded = true
+    }
   }
 
   private fun sendSchema(context: Context) {

@@ -16,6 +16,8 @@ fn main() {
     // doesn't reference `bundled-libs` from its own platform config).
     if env::var("CARGO_CFG_TARGET_OS").as_deref() != Ok("android") {
         bundle_native_libs();
+    } else {
+        configure_android_cdylib_alignment();
     }
 
     // The frontend is embedded into the binary by `generate_context!` at
@@ -33,6 +35,14 @@ fn main() {
     tauri_build::build();
 }
 
+/// Android 15 and newer can use 16 KiB pages. APK ZIP alignment does not
+/// change the ELF PT_LOAD alignment, so the Rust cdylib itself must be linked
+/// for 16 KiB page devices.
+fn configure_android_cdylib_alignment() {
+    println!("cargo:rustc-link-arg-cdylib=-Wl,-z,max-page-size=0x4000");
+    println!("cargo:rustc-link-arg-cdylib=-Wl,-z,common-page-size=0x4000");
+}
+
 /// Records the revision the binary was built from, so a running Grafium can
 /// say which code it actually contains.
 ///
@@ -46,15 +56,47 @@ fn emit_build_stamp() {
     let dirty = git(&["status", "--porcelain", "--untracked-files=no"])
         .map(|status| !status.is_empty())
         .unwrap_or(false);
+    let build_time = build_timestamp();
 
     println!("cargo:rustc-env=GRAFIUM_GIT_SHA={sha}");
     println!(
         "cargo:rustc-env=GRAFIUM_GIT_DIRTY={}",
         if dirty { "1" } else { "0" }
     );
-    println!("cargo:rustc-env=GRAFIUM_BUILD_TIME={}", build_timestamp());
+    println!("cargo:rustc-env=GRAFIUM_BUILD_TIME={build_time}");
+    write_android_build_receipt(&sha, dirty, &build_time);
 
     watch_git_head();
+}
+
+fn write_android_build_receipt(sha: &str, dirty: bool, build_time: &str) {
+    if env::var("CARGO_CFG_TARGET_OS").as_deref() != Ok("android") {
+        return;
+    }
+    let Ok(epoch) = env::var("SOURCE_DATE_EPOCH") else {
+        return;
+    };
+    let epoch = epoch
+        .parse::<i64>()
+        .unwrap_or_else(|_| panic!("invalid SOURCE_DATE_EPOCH: {epoch:?}"));
+    assert!(
+        epoch >= 0,
+        "SOURCE_DATE_EPOCH must be a non-negative integer: {epoch}"
+    );
+    let Ok(manifest_dir) = env::var("CARGO_MANIFEST_DIR") else {
+        return;
+    };
+    let assets = Path::new(&manifest_dir).join("gen/android/app/src/main/assets");
+    if fs::create_dir_all(&assets).is_err() {
+        panic!("could not create Android generated assets directory");
+    }
+    let receipt = format!(
+        "{{\n  \"schemaVersion\": 1,\n  \"gitSha\": \"{sha}\",\n  \
+         \"gitDirty\": {dirty},\n  \"sourceDateEpoch\": {epoch},\n  \
+         \"buildTime\": \"{build_time}\"\n}}\n"
+    );
+    fs::write(assets.join("build-receipt.json"), receipt)
+        .unwrap_or_else(|error| panic!("could not write Android build receipt: {error}"));
 }
 
 /// Declares the Git files whose contents decide the stamp above.
@@ -104,10 +146,26 @@ fn git(args: &[&str]) -> Option<String> {
 }
 
 fn build_timestamp() -> String {
-    let seconds = std::time::SystemTime::now()
-        .duration_since(std::time::UNIX_EPOCH)
-        .map(|since_epoch| since_epoch.as_secs() as i64)
-        .unwrap_or(0);
+    println!("cargo:rerun-if-env-changed=SOURCE_DATE_EPOCH");
+    let seconds = match env::var("SOURCE_DATE_EPOCH") {
+        Ok(epoch) => {
+            let seconds = epoch
+                .parse::<i64>()
+                .unwrap_or_else(|_| panic!("invalid SOURCE_DATE_EPOCH: {epoch:?}"));
+            assert!(
+                seconds >= 0,
+                "SOURCE_DATE_EPOCH must be a non-negative integer: {epoch:?}"
+            );
+            seconds
+        }
+        Err(env::VarError::NotPresent) => std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .map(|since_epoch| since_epoch.as_secs() as i64)
+            .unwrap_or(0),
+        Err(env::VarError::NotUnicode(value)) => {
+            panic!("SOURCE_DATE_EPOCH is not valid Unicode: {value:?}")
+        }
+    };
     format_utc(seconds)
 }
 
@@ -194,7 +252,9 @@ fn bundle_native_libs() {
         // needed here. Verified against an actual built `.deb` with `ldd`.
         // Immutable local builds keep their exact library generation beside
         // the executable; packaged .deb/AppImage layouts use the second path.
-        println!("cargo:rustc-link-arg=-Wl,--disable-new-dtags,-rpath,$ORIGIN:$ORIGIN/../lib/Grafium");
+        println!(
+            "cargo:rustc-link-arg=-Wl,--disable-new-dtags,-rpath,$ORIGIN:$ORIGIN/../lib/Grafium"
+        );
     }
 }
 

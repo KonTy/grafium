@@ -1,0 +1,205 @@
+{
+  "schemaVersion": 1,
+  "license": {
+    "spdx": "AGPL-3.0-only",
+    "manifestAsset": "assets/licenses/manifest.json",
+    "requiredAssets": [
+      {
+        "path": "assets/licenses/Grafium-AGPL-3.0.txt",
+        "source": "LICENSE",
+        "license": "AGPL-3.0-only"
+      },
+      {
+        "path": "assets/licenses/reader-runtime-notices.txt",
+        "source": "ui/src-tauri/android/assets/reader-runtime-notices.txt",
+        "license": "multiple; see per-component notices"
+      },
+      {
+        "path": "assets/licenses/frontend/NOTICE.txt",
+        "source": "ui/public/book-reader/NOTICE.txt",
+        "license": "multiple; see per-component inventory"
+      },
+      {
+        "path": "assets/licenses/frontend/Foliate-LICENSE.txt",
+        "source": "ui/vendor/foliate-js/LICENSE",
+        "license": "MIT"
+      },
+      {
+        "path": "assets/licenses/frontend/PDFjs-LICENSE.txt",
+        "source": "ui/node_modules/pdfjs-dist/LICENSE",
+        "license": "Apache-2.0"
+      },
+      {
+        "path": "assets/licenses/frontend/DOMPurify-LICENSE.txt",
+        "source": "ui/node_modules/dompurify/LICENSE",
+        "license": "Apache-2.0 OR MPL-2.0"
+      },
+      {
+        "path": "assets/licenses/frontend/zipjs-LICENSE.txt",
+        "source": "ui/node_modules/@zip.js/zip.js/LICENSE",
+        "license": "BSD-3-Clause"
+      },
+      {
+        "path": "assets/licenses/frontend/fflate-LICENSE.txt",
+        "source": "ui/node_modules/fflate/LICENSE",
+        "license": "MIT"
+      },
+      {
+        "path": "assets/licenses/frontend/noble-hashes-LICENSE.txt",
+        "source": "ui/node_modules/@noble/hashes/LICENSE",
+        "license": "MIT"
+      },
+      {
+        "path": "assets/licenses/frontend/cmaps-LICENSE.txt",
+        "source": "ui/node_modules/pdfjs-dist/cmaps/LICENSE",
+        "license": "upstream PDF.js CMap notice"
+      },
+      {
+        "path": "assets/licenses/frontend/standard_fonts-LICENSE_FOXIT.txt",
+        "source": "ui/node_modules/pdfjs-dist/standard_fonts/LICENSE_FOXIT",
+        "license": "upstream PDF.js font notice"
+      },
+      {
+        "path": "assets/licenses/frontend/standard_fonts-LICENSE_LIBERATION.txt",
+        "source": "ui/node_modules/pdfjs-dist/standard_fonts/LICENSE_LIBERATION",
+        "license": "upstream PDF.js font notice"
+      },
+      {
+        "path": "assets/licenses/frontend/wasm-LICENSE_JBIG2.txt",
+        "source": "ui/node_modules/pdfjs-dist/wasm/LICENSE_JBIG2",
+        "license": "upstream PDF.js WASM notice"
+      },
+      {
+        "path": "assets/licenses/frontend/wasm-LICENSE_OPENJPEG.txt",
+        "source": "ui/node_modules/pdfjs-dist/wasm/LICENSE_OPENJPEG",
+        "license": "upstream PDF.js WASM notice"
+      },
+      {
+        "path": "assets/licenses/frontend/wasm-LICENSE_PDFJS_JBIG2.txt",
+        "source": "ui/node_modules/pdfjs-dist/wasm/LICENSE_PDFJS_JBIG2",
+        "license": "upstream PDF.js WASM notice"
+      },
+      {
+        "path": "assets/licenses/frontend/wasm-LICENSE_PDFJS_OPENJPEG.txt",
+        "source": "ui/node_modules/pdfjs-dist/wasm/LICENSE_PDFJS_OPENJPEG",
+        "license": "upstream PDF.js WASM notice"
+      },
+      {
+        "path": "assets/licenses/frontend/wasm-LICENSE_PDFJS_QCMS.txt",
+        "source": "ui/node_modules/pdfjs-dist/wasm/LICENSE_PDFJS_QCMS",
+        "license": "upstream PDF.js WASM notice"
+      },
+      {
+        "path": "assets/licenses/frontend/wasm-LICENSE_QCMS.txt",
+        "source": "ui/node_modules/pdfjs-dist/wasm/LICENSE_QCMS",
+        "license": "upstream PDF.js WASM notice"
+      }
+    ],
+    "distributionNote": "Ship corresponding source and retain the bundled and transitive runtime license notices."
+  },
+  "packaging": {
+    "minimumElfLoadAlignmentBytes": 16384,
+    "minimumZipAlignmentBytes": 16384
+  },
+  "provenance": {
+    "ndkRevision": "27.0.12077973",
+    "minSdk": 24,
+    "targetSdk": 36,
+    "compileSdk": 36,
+    "sourceDateEpochRequired": true,
+    "buildReceiptAsset": "assets/build-receipt.json",
+    "tauriCliMustMatchLock": true,
+    "sherpaAarSha256": "633c24321e06b1fe79feafa03ea16cbc0f8a286641e2da3559bac91bdb13bd96",
+    "requiredLockfiles": [
+      "Cargo.lock",
+      "ui/package-lock.json"
+    ]
+  },
+  "components": {
+    "exportedAllowlist": [
+      {
+        "kind": "activity",
+        "name": "com.grafium.app.MainActivity",
+        "permission": null
+      },
+      {
+        "kind": "service",
+        "name": "com.grafium.app.ReaderVolumeService",
+        "permission": "android.permission.BIND_ACCESSIBILITY_SERVICE"
+      },
+      {
+        "kind": "receiver",
+        "name": "com.grafium.app.AssistantReceiver",
+        "permission": null
+      },
+      {
+        "kind": "receiver",
+        "name": "androidx.profileinstaller.ProfileInstallReceiver",
+        "permission": "android.permission.DUMP"
+      }
+    ]
+  },
+  "signingAndUpdates": {
+    "independentIdentity": true,
+    "inAppUpdater": false,
+    "candidateMayBeUnsigned": true,
+    "productionKeyIncluded": false,
+    "requirement": "Sign with an authorized persistent production/platform certificate before installation and preserve that certificate for subsequent updates. Never substitute a debug or test key."
+  },
+  "silentPulseBridge": {
+    "package": "com.silentpulse.messenger",
+    "requiredTrust": "identical APK signing-certificate sets",
+    "minimumAndroidApi": 34,
+    "senderIdentity": "the broadcast must carry SilentPulse's package name and installed UID",
+    "activation": "automatic only after exact signing and sender-identity verification on Android 14 or newer",
+    "failureMode": "disabled"
+  },
+  "privacy": {
+    "analyticsSdks": [],
+    "advertisingId": false,
+    "androidBackup": false,
+    "androidDataExtractionRules": true,
+    "androidFullBackupContent": true,
+    "googlePlayServices": false,
+    "stableDeviceIdentifiers": false,
+    "localObjectIdentifiers": "random UUIDs only",
+    "freshLaunchOutboundRequest": false,
+    "networkUse": [
+      "configured AI provider",
+      "configured WebDAV sync",
+      "explicit web research and page retrieval",
+      "explicit remote image or media import",
+      "explicit YouTube metadata and playback",
+      "explicit current-location insertion through Android LocationManager"
+    ],
+    "specialAccess": [
+      "All-files access is requested from the UI for persistent shared-folder access.",
+      "The volume-key accessibility service is opt-in.",
+      "Android notification permission is requested only for explicit native playback or read-aloud.",
+      "The foreground service runs only for media playback."
+    ]
+  },
+  "permissions": {
+    "usesAllowlist": [
+      "android.permission.INTERNET",
+      "android.permission.MANAGE_EXTERNAL_STORAGE",
+      "android.permission.FOREGROUND_SERVICE",
+      "android.permission.FOREGROUND_SERVICE_MEDIA_PLAYBACK",
+      "android.permission.WAKE_LOCK",
+      "android.permission.ACCESS_COARSE_LOCATION",
+      "android.permission.ACCESS_FINE_LOCATION",
+      "android.permission.POST_NOTIFICATIONS",
+      "android.permission.ACCESS_NETWORK_STATE",
+      "com.grafium.app.DYNAMIC_RECEIVER_NOT_EXPORTED_PERMISSION"
+    ]
+  },
+  "sourceEvidence": [
+    "ui/src-tauri/tauri.conf.json",
+    "ui/src-tauri/Cargo.toml",
+    "ui/src-tauri/android/AndroidManifest.xml",
+    "ui/src-tauri/android/AssistantTrust.kt",
+    "scripts/prepare-android.sh",
+    "scripts/build-release.sh",
+    ".github/workflows/release.yml"
+  ]
+}

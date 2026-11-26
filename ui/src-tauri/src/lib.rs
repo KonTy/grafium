@@ -977,7 +977,6 @@ pub fn run() {
         builder
     };
     let app = builder
-        .plugin(tauri_plugin_geolocation::init())
         .manage(commands::startup::StartupWindow::default())
         .manage(private_voice::VoiceState::default())
         .manage(private_reader::ReaderState::default())

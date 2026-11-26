@@ -22,6 +22,7 @@ jobs:
       tag: ${{ steps.version.outputs.tag }}
       is_tag_build: ${{ steps.version.outputs.is_tag_build }}
       source_sha: ${{ steps.version.outputs.source_sha }}
+      source_epoch: ${{ steps.version.outputs.source_epoch }}
     steps:
       - uses: actions/checkout@v4
         with:
@@ -55,10 +56,13 @@ jobs:
           echo "semver=$SEMVER" >> "$GITHUB_OUTPUT"
           echo "tag=$TAG" >> "$GITHUB_OUTPUT"
           echo "source_sha=$(git rev-parse HEAD)" >> "$GITHUB_OUTPUT"
+          echo "source_epoch=$(git show -s --format=%ct HEAD)" >> "$GITHUB_OUTPUT"
 
   build-linux:
     needs: [prepare-version]
     runs-on: ubuntu-22.04
+    env:
+      SOURCE_DATE_EPOCH: ${{ needs.prepare-version.outputs.source_epoch }}
     steps:
       - uses: actions/checkout@v4
         with:
@@ -240,12 +244,14 @@ jobs:
     with:
       ref: ${{ needs.prepare-version.outputs.source_sha }}
       version: ${{ needs.prepare-version.outputs.semver }}
+      source_epoch: ${{ needs.prepare-version.outputs.source_epoch }}
 
   build-windows:
     needs: [prepare-version]
     runs-on: windows-latest
     env:
       CARGO_TARGET_DIR: C:/t
+      SOURCE_DATE_EPOCH: ${{ needs.prepare-version.outputs.source_epoch }}
       # Build llama.cpp/whisper.cpp with Ninja rather than the Visual Studio
       # generator. MSBuild ran the Vulkan shader generator's ExternalProject
       # steps out of order — the install step fired before configure and build,
@@ -392,6 +398,7 @@ jobs:
     needs: [prepare-version]
     runs-on: ubuntu-22.04
     env:
+      SOURCE_DATE_EPOCH: ${{ needs.prepare-version.outputs.source_epoch }}
       ANDROID_KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
       ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
       ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
@@ -466,6 +473,12 @@ jobs:
           NDK_HOME: ${{ env.ANDROID_HOME }}/ndk/27.0.12077973
         run: ../scripts/prepare-android.sh && npx tauri android build --apk
 
+      - name: Lint Android release
+        working-directory: ui/src-tauri/gen/android
+        env:
+          NDK_HOME: ${{ env.ANDROID_HOME }}/ndk/27.0.12077973
+        run: ./gradlew :app:lintUniversalRelease --no-daemon --console=plain
+
       - name: Sign Android APK
         if: env.ANDROID_KEYSTORE_BASE64 != ''
         run: |
@@ -474,7 +487,7 @@ jobs:
           BUILD_TOOLS=$(ls -d "$ANDROID_HOME"/build-tools/* | sort -V | tail -1)
           UNSIGNED=$(find ui/src-tauri/gen/android -name '*-release-unsigned.apk' | head -1)
           SIGNED="ui/src-tauri/gen/android/Grafium-release.apk"
-          "$BUILD_TOOLS/zipalign" -f 4 "$UNSIGNED" "$SIGNED"
+          "$BUILD_TOOLS/zipalign" -f -P 16 4 "$UNSIGNED" "$SIGNED"
           "$BUILD_TOOLS/apksigner" sign \
             --ks "$RUNNER_TEMP/release.jks" \
             --ks-pass env:ANDROID_KEYSTORE_PASSWORD \
@@ -483,6 +496,37 @@ jobs:
             "$SIGNED"
           "$BUILD_TOOLS/apksigner" verify --verbose "$SIGNED"
 
+      - name: Audit Android APKs
+        env:
+          NDK_HOME: ${{ env.ANDROID_HOME }}/ndk/27.0.12077973
+        run: |
+          set -euo pipefail
+          python3 scripts/test_audit_android_apk.py
+          REPORT_DIR="ui/src-tauri/gen/android/android-package-reports"
+          mkdir -p "$REPORT_DIR"
+          while IFS= read -r -d '' APK; do
+            BASE="$(basename "$APK" .apk)"
+            DIGEST="$(sha256sum "$APK" | cut -c1-12)"
+            REQUIRE_SIGNED=()
+            if [[ "$APK" == "ui/src-tauri/gen/android/Grafium-release.apk" ]]; then
+              REQUIRE_SIGNED=(--require-signed)
+            fi
+            python3 scripts/audit-android-apk.py \
+              "$APK" \
+              --output "$REPORT_DIR/${BASE}-${DIGEST}.json" \
+              --expect-package com.grafium.app \
+              "${REQUIRE_SIGNED[@]}"
+          done < <(
+            {
+              find ui/src-tauri/gen/android/app/build/outputs/apk \
+                -type f -name '*-release-unsigned.apk' -print0
+              if [[ -f ui/src-tauri/gen/android/Grafium-release.apk ]]; then
+                printf '%s\0' ui/src-tauri/gen/android/Grafium-release.apk
+              fi
+            }
+          )
+          [[ "$(find "$REPORT_DIR" -type f -name '*.json' | wc -l)" -gt 0 ]]
+
       - name: Upload Android artifacts
         uses: actions/upload-artifact@v4
         with:
@@ -490,6 +534,7 @@ jobs:
           path: |
             ui/src-tauri/gen/android/Grafium-release.apk
             ui/src-tauri/gen/android/app/build/outputs/apk/**/*.apk
+            ui/src-tauri/gen/android/android-package-reports/*.json
           if-no-files-found: warn
 
   release:
@@ -519,3 +564,4 @@ jobs:
             artifacts/windows-artifacts/**/*
             artifacts/android-artifacts/**/Grafium-release.apk
             artifacts/android-artifacts/**/*-release-unsigned.apk
+            artifacts/android-artifacts/**/android-package-reports/*.json

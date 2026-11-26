@@ -36,4 +36,11 @@ class ReaderPolicyTest {
     assertFalse("html" in ReaderPolicy.audioExtensions)
     assertFalse("epub" in ReaderPolicy.audioExtensions)
   }
+
+  @Test fun notificationPermissionIsOnlyPromptedAtRuntimeOnAndroidThirteenOrNewer() {
+    assertFalse(ReaderPolicy.needsNotificationPermission(32, false))
+    assertFalse(ReaderPolicy.needsNotificationPermission(33, true))
+    assertTrue(ReaderPolicy.needsNotificationPermission(33, false))
+    assertTrue(ReaderPolicy.needsNotificationPermission(36, false))
+  }
 }
