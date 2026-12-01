@@ -60,15 +60,7 @@ pub struct KnowledgeEngine {
     models_root: PathBuf,
 }
 
-fn is_loopback_url(value: &str) -> bool {
-    url::Url::parse(value)
-        .ok()
-        .and_then(|url| url.host_str().map(|host| host.to_ascii_lowercase()))
-        .is_some_and(|host| {
-            matches!(host.as_str(), "localhost" | "127.0.0.1" | "::1")
-                || host.starts_with("127.")
-        })
-}
+use crate::ai::chat_models::is_on_device_endpoint as is_loopback_url;
 
 impl KnowledgeEngine {
     /// Create a new Knowledge Engine.

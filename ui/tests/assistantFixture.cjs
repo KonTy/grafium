@@ -48,6 +48,7 @@ async function installAssistantFixture(page, options = {}) {
         calls: [], requests: [], contextCalls: [], cancellations: [], writes: [], legacyCalls: [],
         hold: false, connected: true, healthChecks: 0, configChecks: 0,
         indexFailure: false, indexBuilds: 0, gpuRetries: 0, libraryChatAvailable: true, libraryChatReason: null,
+        chatModels: { connections: [], defaultModel: null }, releases: [],
         config: {
           enabled: true, mode: "cloud",
           cloud: {
@@ -107,6 +108,13 @@ async function installAssistantFixture(page, options = {}) {
           return structuredClone(graph);
         }
         if (cmd === "chat_concurrency") return { parallel: true, slots: null, provider: "synthetic" };
+        if (cmd === "chat_model_settings") return structuredClone(fixture.chatModels);
+        if (cmd === "save_chat_model_settings") { fixture.chatModels = structuredClone(args.settings); return; }
+        if (cmd === "discover_chat_models") return [
+          { id: "synthetic-one", name: "Synthetic One", owned_by: "spark-model-gateway", max_input_tokens: 8192, max_output_tokens: 2048 },
+          { id: "synthetic-two", name: "Synthetic Two", owned_by: "spark-model-gateway" },
+        ];
+        if (cmd === "release_chat_model") { fixture.releases.push(structuredClone(args)); return; }
         if (cmd === "suggest_chat_title") {
           if (typeof args.question !== "string" || typeof args.answer !== "string")
             throw new Error("Title suggestion requires string question and answer");
@@ -183,7 +191,7 @@ async function installAssistantFixture(page, options = {}) {
         }
         if (cmd === "assistant_chat") {
           const keys = Object.keys(args).sort().join(",");
-          if (keys !== "context,graphPath,history,mode,question,requestId") {
+          if (keys !== "context,conversationId,graphPath,history,mode,modelSelection,question,requestId") {
             throw new Error(`Unexpected assistant_chat request shape: ${keys}`);
           }
           fixture.requests.push({

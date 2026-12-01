@@ -521,12 +521,20 @@ async fn complete(
 
 #[tauri::command(rename_all = "camelCase")]
 pub async fn assistant_workflow_complete(
+    app: tauri::AppHandle,
     state: State<'_, KnowledgeState>,
     app_state: State<'_, crate::AppState>,
     graph_path: String,
     prompt: String,
     request_id: String,
+    model_selection: Option<grafium_core::ai::chat_models::ChatModelSelection>,
+    conversation_id: Option<String>,
 ) -> Result<String, String> {
+    let model = super::chat_models::resolve_model(
+        &app,
+        model_selection.as_ref(),
+        conversation_id.as_deref(),
+    )?;
     let operation = ReadingOperation::register(&state, request_id)?;
     let _permit = COMPLETIONS
         .try_acquire()
@@ -548,7 +556,7 @@ pub async fn assistant_workflow_complete(
         let engine = guard
             .as_ref()
             .ok_or("Configure an AI model in Settings first.")?;
-        if !engine.is_llm_ready() {
+        if model.is_none() && !engine.is_llm_ready() {
             return Err("AI is disabled or the configured model is unavailable.".into());
         }
         let config = engine.config();
@@ -556,16 +564,21 @@ pub async fn assistant_workflow_complete(
             .local
             .as_ref()
             .filter(|local| {
-                config.mode == AiMode::Local && local.provider == ProviderType::HuggingFace
+                model.is_none()
+                    && config.mode == AiMode::Local
+                    && local.provider == ProviderType::HuggingFace
             })
             .map(|local| local.local_llm.context_size.unwrap_or(4096) as usize);
-        let llm = engine.llm_provider().ok_or("No model is configured.")?;
+        let llm: &dyn LlmProvider = match model.as_ref() {
+            Some(model) => model,
+            None => engine.llm_provider().ok_or("No model is configured.")?,
+        };
         complete(llm, &prompt, configured, &operation).await
     };
     let result = tokio::select! {
         biased;
         _ = operation.cancelled() => Err("Workflow cancelled.".into()),
-        _ = tokio::time::sleep(Duration::from_secs(180)) => Err("Workflow completion timed out; no partial result is accepted.".into()),
+        _ = tokio::time::sleep(Duration::from_secs(if model.is_some() { 1200 } else { 180 })) => Err("Workflow completion timed out; no partial result is accepted.".into()),
         result = run => result,
     }?;
     let graph = app_state.graph.lock().map_err(|e| e.to_string())?;

@@ -283,7 +283,8 @@ searching, querying, graph exploration, or flashcard review.
 | Deep web research | Grafium plans searches, reads sources, assesses gaps, refines queries, and synthesizes a cited answer over multiple rounds. This is an explicit mode, not a second checkbox or a promise to read an entire book. |
 | Research controls | Configure search engines, source/round limits, and workflow prompts. |
 | Source-specific conversations | Each source has its own thread and draft. Answers continue while the panel is hidden or another page is open. Requests retain their initiating context and mode. Returning restores that source's conversation; **New conversation** clears it and restores the default context and no-web mode. Switching graphs stops active requests. |
-| Several conversations at once | Chat keeps a list of conversations rather than one box, with a switcher to move between them. Each is named from its opening question and then renamed by the model once there is an answer to summarize; a name you type yourself is never overwritten. Right-click to rename or delete. |
+| Several conversations at once | Chat keeps a list of conversations rather than one box, with a switcher to move between them. Each is named from its opening question; configured-default chats can then get a model-written title. Server-model chats keep the question title without a hidden request to another provider. A name you type yourself is never overwritten. Right-click to rename or delete. |
+| Per-conversation server models | Discover OpenAI-compatible endpoint catalogs in AI settings, enable models, and choose one beside each Chat prompt. A new-chat default leaves existing conversations and other AI settings unchanged. Questions, research, and Chat edit planning use the selected model with no provider fallback. Cold starts allow up to 20 minutes; Spark reservation release is explicit and conversation-scoped. Private Library context remains on-device only. |
 | Clearing chats out | One trash button covers both jobs: with nothing selected it deletes every chat, and with chats ticked it deletes only those. Hover a chat for its checkbox, shift-click for a range, **Escape** to clear. The confirmation names the exact scope and warns when a conversation being deleted is still mid-answer. |
 | Conversations are stored, and stay on this machine | The 50 most recent conversations are saved in the graph's `.grafium` folder and reloaded on restart. Sync never collects them, so they do not travel to a phone, a USB stick, or a file server -- a conversation can quote notes the other end has no business receiving. |
 | Conversation memory is recency-based | A conversation that still fits is sent in full. Once it does not, the last four turns are kept and everything older is cut to its first 220 characters and gathered into a recap, capped at about 4,000 characters and shrunk further when the prompt still does not fit. The recap is truncation, not a model-written summary, and old turns are not searchable by meaning -- unlike notes, there is no semantic recall over conversation history. The full transcript stays readable on screen; the limit is on what the model is sent. |
@@ -642,6 +643,14 @@ npm run test:ui
 Browser tests start their own dev server and use Tauri IPC fixtures rather than a
 personal graph. They exercise interactions that unit tests alone cannot cover,
 including startup, journals, selection, tables, and graph rendering.
+
+After building the frontend, Linux desktop users can run the isolated live Chat
+endpoint check with `GRAFIUM_CHAT_TEST_ENDPOINT` set to an OpenAI-compatible base
+URL and `GRAFIUM_CHAT_TEST_MODEL` set to a discovered model ID:
+`cargo test -p grafium --lib native_chat_model_endpoint -- --ignored --nocapture --test-threads=1`.
+It sends one synthetic question through the real Chat UI, checks persistence,
+and explicitly releases its own Spark reservation. It uses temporary settings
+and a throwaway graph, never personal notes.
 
 Background-transparency coverage is included in `test:ui`. On Linux,
 `python3 ui/tests/transparency.webkit.py` additionally checks native WebKitGTK

@@ -38,6 +38,100 @@ fn network() -> NetworkConfig {
     )
 }
 
+#[tokio::test]
+async fn catalog_discovery_and_explicit_release_preserve_auth_and_session_without_inference() {
+    let catalog = r#"{"data":[{"id":"second","owned_by":"spark-model-gateway","max_input_tokens":8192,"max_output_tokens":2048},{"id":"first"}]}"#;
+    let (base, captured) = serve_response("200 OK", "application/json", catalog, 3).await;
+    let provider = OpenAiCompatibleLlm::with_network(
+        &format!("{base}/v1"),
+        "not-loaded",
+        Some("synthetic-key".into()),
+        network(),
+    )
+    .unwrap()
+    .with_session("grafium-synthetic-one")
+    .unwrap();
+    let models = provider.discover_models().await.unwrap();
+    assert_eq!(
+        models
+            .iter()
+            .map(|model| model.id.as_str())
+            .collect::<Vec<_>>(),
+        ["first", "second"]
+    );
+    assert_eq!(models[1].max_input_tokens, Some(8192));
+    let (headers, body) = captured.await.unwrap();
+    assert!(headers.starts_with("GET /v1/models HTTP/1.1"));
+    assert!(headers
+        .to_ascii_lowercase()
+        .contains("authorization: bearer synthetic-key"));
+    assert!(headers
+        .to_ascii_lowercase()
+        .contains("x-opencode-session: grafium-synthetic-one"));
+    assert!(body.is_null());
+
+    let (base, captured) =
+        serve_response("200 OK", "application/json", r#"{"released":true}"#, 7).await;
+    OpenAiCompatibleLlm::with_network(&format!("{base}/v1"), "selected", None, network())
+        .unwrap()
+        .with_session("grafium-synthetic-one")
+        .unwrap()
+        .release_session()
+        .await
+        .unwrap();
+    let (headers, body) = captured.await.unwrap();
+    assert!(headers.starts_with("POST /v1/spark/release HTTP/1.1"));
+    assert!(headers
+        .to_ascii_lowercase()
+        .contains("x-opencode-session: grafium-synthetic-one"));
+    assert_eq!(
+        body,
+        json!({}),
+        "release never asks to release all sessions"
+    );
+}
+
+#[tokio::test]
+async fn comments_keep_streams_valid_and_error_only_frames_remain_explicit_errors() {
+    for (terminal, succeeds) in [
+        ("data: [DONE]\n\n", true),
+        (
+            "data: {\"error\":{\"message\":\"Synthetic model load failed\"}}\n\n",
+            false,
+        ),
+    ] {
+        let body = format!(": loading\n\n: keepalive\n\ndata: {{\"choices\":[{{\"index\":0,\"delta\":{{\"content\":\"Synthetic answer\"}}}}]}}\n\n{terminal}");
+        let (base, captured) = serve_response("200 OK", "text/event-stream", &body, 1).await;
+        let provider = OpenAiCompatibleLlm::with_network(
+            &format!("{base}/v1"),
+            "chosen-model",
+            None,
+            network(),
+        )
+        .unwrap()
+        .with_session("grafium-other-conversation")
+        .unwrap();
+        let mut chunks = String::new();
+        let result = provider
+            .complete_stream(&messages(), &options(), &mut |delta| chunks.push_str(delta))
+            .await;
+        if succeeds {
+            assert_eq!(result.unwrap(), "Synthetic answer");
+        } else {
+            assert!(result
+                .unwrap_err()
+                .to_string()
+                .contains("reported a stream error"));
+        }
+        assert_eq!(chunks, "Synthetic answer");
+        let (headers, body) = captured.await.unwrap();
+        assert_eq!(body["model"], "chosen-model");
+        assert!(headers
+            .to_ascii_lowercase()
+            .contains("x-opencode-session: grafium-other-conversation"));
+    }
+}
+
 async fn request(socket: &mut TcpStream) -> (String, Value) {
     let mut bytes = Vec::new();
     let (headers, start) = loop {

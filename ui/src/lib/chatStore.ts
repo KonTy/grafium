@@ -19,6 +19,7 @@ export interface StoredChatThread {
   sourceIsBook: boolean;
   mode: string;
   contextJson: string;
+  modelSelectionJson?: string | null;
   createdAt: number;
   updatedAt: number;
 }

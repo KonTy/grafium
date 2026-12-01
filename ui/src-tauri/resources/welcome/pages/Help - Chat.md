@@ -28,6 +28,11 @@ Small person and assistant icons sit beside **You** and **Grafium AI**; the
 sender names remain visible. **Copy** beside a finished answer copies its
 Markdown and sources, without the decorative icons.
 
+- **Chat model:** choose an enabled server model beside the prompt, or
+  **Configured AI model** for the existing AI default. Each conversation keeps
+  its own selection across restarts. Add connections and discover models in
+  **Settings > AI > Chat model connections**. Changing the new-chat default
+  does not retarget existing conversations or active requests.
 - **Up arrow / Send:** send the message, or press Enter. Shift+Enter adds a line.
   While an answer, edit plan, or action analysis is running, the same control
   becomes a **Stop** square. It cancels that request; partial answers stay visible.
@@ -41,7 +46,7 @@ Markdown and sources, without the decorative icons.
   listed, and older answers collapse them into **Worked for…**.
 - **Notes context:** choose which notes to include. Main Chat starts with
   **Graph**, which retrieves bounded relevant excerpts from this graph and sends
-  them with your question to the configured model. **No notes** excludes note
+  them with your question to the selected Chat model. **No notes** excludes note
   retrieval; **This page**, **Selection**, and the other choices set explicit scope.
   **Library** searches your private Library index for that request only and is available only with a chat model running on this computer. Web search is off for Library questions; cited chips open the source in Library at the timestamp or EPUB passage.
 - **Answer mode:** choose **Answer — no web**, **Web search**, or **Deep web research**.
@@ -63,6 +68,19 @@ errors remain flagged beside the composer; open **Model status** for actions.
 Handled slower-mode fallback does not repeatedly ask for attention. Long
 diagnostics stay under **Technical details**. Retrying never bypasses memory
 safety checks, but normal recovery needs no approval.
+
+Server-model conversations show **Server model** instead of the unrelated
+embedded-model diagnostics. Discovery and changing the picker never load a
+model. Sending a question can trigger a cold start; the request allows up to
+20 minutes, with streaming keepalives accepted without inserting them into the
+answer. Errors remain visible and never switch to another provider.
+
+For Spark, **Release reservation** releases only this conversation. Stop cancels
+the request, not the persistent server reservation. Release when you finish;
+another conversation or client can otherwise prevent a model switch. Closing
+Grafium does not automatically release these explicit reservations.
+Server conversations keep their opening-question title, which you can rename,
+without an extra naming request to the configured default model.
 
 ## Ask AI to organize and draft
 
@@ -86,9 +104,11 @@ Use ordinary requests, or choose **Actions** inside the composer:
 The action scope is shown before sending. Task grouping uses all open tasks in
 the current graph; topic discovery reads saved Markdown notes in that graph.
 Private Library books, listening history, and bookmarks are excluded unless you explicitly choose the **Library** chat context for a question. These
-actions use the configured model, without web searches or an embedding-index
+actions and edit planning use the selected Chat model, without web searches or an embedding-index
 requirement. An external model receives the supplied note/task text according
-to your normal AI settings. Large scopes take multiple model requests and may
+to the endpoint you selected. Separate writing, summarization, linking, embedding,
+and transcription tools retain their existing AI configuration.
+Large scopes take multiple model requests and may
 incur provider charges. **Stop analysis** cancels without saving a draft.
 
 Every result has an editable **Proposed changes** card. Inspect the readable

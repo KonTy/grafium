@@ -7,6 +7,8 @@
 //! - `references.rs` — Reference generation from AI analysis
 //! - `config.rs` — AI configuration management
 
+pub mod chat_models;
+
 /// Appended to every system prompt that produces an answer for the user.
 ///
 /// Retrieved material is the user's own, and is routinely not in the language

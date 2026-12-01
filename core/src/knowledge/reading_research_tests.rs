@@ -319,6 +319,7 @@ async fn assistant_graph_and_book_web_modes_preserve_budgets_citations_and_scope
             let mut text = String::new();
             let outcome = engine
                 .assistant_chat_using(
+                    None,
                     &source,
                     "Evaluate cobalt therapy lantern memory",
                     &history(),
@@ -471,6 +472,7 @@ async fn assistant_book_later_semantic_match_survives_global_excerpt_limit_in_al
         let browser = FakeBrowser::default();
         let outcome = engine
             .assistant_chat_using(
+                None,
                 &source,
                 question,
                 &[],
@@ -566,6 +568,7 @@ async fn assistant_none_bypasses_notes_embeddings_and_note_prompts_in_every_mode
         let mut text = String::new();
         let outcome = engine
             .assistant_chat_using(
+                None,
                 &source,
                 "Research and verify cobalt therapy lantern memory",
                 &history(),
@@ -654,6 +657,7 @@ async fn assistant_library_context_retrieves_private_excerpts_and_sources() {
     let mut events = Vec::new();
     let outcome = engine
         .assistant_chat_using(
+            None,
             &source,
             "Where is the fuel filter discussed?",
             &[],
@@ -735,6 +739,7 @@ async fn assistant_library_context_refuses_when_index_is_off() {
     });
     let result = engine
         .assistant_chat_using(
+            None,
             &source,
             "Can you search my Library?",
             &[],
@@ -778,24 +783,45 @@ async fn assistant_library_refuses_remote_chat_before_retrieval() {
         limit: 4,
     });
     let browser = FakeBrowser::default();
-    let result = engine
-        .assistant_chat_using(
-            &source,
-            "Search my private Library",
-            &[],
-            "synthetic-graph",
-            AssistantMode::Deep,
-            &config(),
-            &browser,
-            Some(Arc::new(AtomicBool::new(false))),
-            &mut |_| {},
+    let settings: crate::ai::chat_models::ChatModelSettings =
+        serde_json::from_value(serde_json::json!({
+            "connections": [{
+                "id": "remote", "name": "Synthetic remote endpoint",
+                "baseUrl": "http://library-model.invalid/v1",
+                "models": [{"id": "synthetic"}]
+            }]
+        }))
+        .unwrap();
+    let selected = settings
+        .selected(
+            &crate::ai::chat_models::ChatModelSelection {
+                connection_id: "remote".into(),
+                model_id: "synthetic".into(),
+            },
+            "synthetic-library-check",
         )
-        .await;
-    let error = match result {
-        Ok(_) => panic!("remote Library chat unexpectedly succeeded"),
-        Err(error) => error.to_string(),
-    };
-    assert!(error.contains("Library questions need a chat model on this computer"));
+        .unwrap();
+    for model in [None, Some(&selected)] {
+        let result = engine
+            .assistant_chat_using(
+                model,
+                &source,
+                "Search my private Library",
+                &[],
+                "synthetic-graph",
+                AssistantMode::Deep,
+                &config(),
+                &browser,
+                Some(Arc::new(AtomicBool::new(false))),
+                &mut |_| {},
+            )
+            .await;
+        let error = match result {
+            Ok(_) => panic!("remote Library chat unexpectedly succeeded"),
+            Err(error) => error.to_string(),
+        };
+        assert!(error.contains("Library questions need a chat model on this computer"));
+    }
     assert_eq!(browser.fetches.load(Ordering::Relaxed), 0);
 }
 
@@ -906,6 +932,7 @@ async fn assistant_library_web_mode_stays_local_and_never_calls_browser() {
     let browser = FakeBrowser::default();
     let outcome = engine
         .assistant_chat_using(
+            None,
             &source,
             "Use web search on this private library excerpt",
             &[],
@@ -955,6 +982,7 @@ async fn assistant_answer_is_never_promoted_to_web_for_graph_or_scoped_sources()
         let browser = FakeBrowser::default();
         engine
             .assistant_chat_using(
+                None,
                 &source,
                 "Research and verify cobalt therapy lantern memory",
                 &[],
@@ -1064,6 +1092,7 @@ async fn assistant_remote_api_web_and_deep_receive_host_fetched_plain_messages()
         let result = tokio::time::timeout(
             std::time::Duration::from_secs(10),
             engine.assistant_chat_using(
+                None,
                 &AssistantSource::None,
                 "Evaluate cobalt therapy lantern memory",
                 &[],
@@ -1524,6 +1553,7 @@ async fn assistant_answer_streams_visible_text_before_generation_finishes() {
     let mut generating_at = None;
     engine
         .assistant_chat_using(
+            None,
             &source,
             "What is love?",
             &[],

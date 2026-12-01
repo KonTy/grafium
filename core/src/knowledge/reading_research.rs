@@ -33,6 +33,7 @@ impl KnowledgeEngine {
     #[allow(clippy::too_many_arguments)]
     pub async fn assistant_chat_using(
         &self,
+        model: Option<&crate::ai::chat_models::SelectedChatModel>,
         source: &AssistantSource,
         question: &str,
         history: &[ChatTurn],
@@ -44,6 +45,12 @@ impl KnowledgeEngine {
         on_event: &mut (dyn FnMut(AskStreamEvent<'_>) + Send),
     ) -> Result<AskStreamOutcome> {
         cancellable(cancel.as_deref(), async {
+            let llm: &dyn LlmProvider = match model {
+                Some(model) => model,
+                None => self.llm.as_deref().ok_or_else(|| {
+                    CoreError::Other("Chat needs a configured AI model.".into())
+                })?,
+            };
             let query = conversation::resolve_retrieval_query(question, history);
             let (kind, context) = match source {
                 AssistantSource::None => (
@@ -57,9 +64,6 @@ impl KnowledgeEngine {
                 ),
                 AssistantSource::Graph(db) => {
                     on_event(AskStreamEvent::Phase(AskPhase::Retrieving));
-                    let llm = self.llm.as_deref().ok_or_else(|| {
-                        CoreError::Other("Chat needs a configured AI model.".into())
-                    })?;
                     let budget = ask_context_budget_with(
                         Some(self.ask_context_window(llm)),
                         ASK_RESERVED_OUTPUT_TOKENS,
@@ -111,7 +115,12 @@ impl KnowledgeEngine {
                     (EvidenceKind::Reading, combined)
                 }
                 AssistantSource::Library(source) => {
-                    if let Some(reason) = self.library_chat_unavailable_reason() {
+                    let unavailable = match model {
+                        Some(model) if model.on_device() => None,
+                        Some(_) => Some(crate::ai::chat_models::LIBRARY_MODEL_REQUIRED.into()),
+                        None => self.library_chat_unavailable_reason(),
+                    };
+                    if let Some(reason) = unavailable {
                         return Err(CoreError::Other(reason));
                     }
                     on_event(AskStreamEvent::Phase(AskPhase::Retrieving));
@@ -168,6 +177,7 @@ impl KnowledgeEngine {
                 }
             };
             self.answer_context_using(
+                llm,
                 context,
                 kind,
                 question,
@@ -243,6 +253,9 @@ impl KnowledgeEngine {
             }
         }
         self.answer_context_using(
+            self.llm
+                .as_deref()
+                .ok_or_else(|| CoreError::Other("Research needs a configured AI model.".into()))?,
             context,
             EvidenceKind::Reading,
             question,
@@ -259,6 +272,7 @@ impl KnowledgeEngine {
     #[allow(clippy::too_many_arguments)]
     async fn answer_context_using(
         &self,
+        llm: &dyn LlmProvider,
         context: ScopedContext,
         kind: EvidenceKind,
         question: &str,
@@ -272,10 +286,6 @@ impl KnowledgeEngine {
         if question.trim().is_empty() {
             return Err(CoreError::Other("A Chat question is required.".into()));
         }
-        let llm = self
-            .llm
-            .as_deref()
-            .ok_or_else(|| CoreError::Other("Chat needs a configured AI model.".into()))?;
         let output = if llm.supports_thinking() {
             ASK_THINKING_OUTPUT_TOKENS
         } else {

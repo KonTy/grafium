@@ -95,7 +95,14 @@ pub async fn assistant_chat(
     context: AssistantContext,
     history: Vec<ChatTurn>,
     mode: AssistantMode,
+    model_selection: Option<grafium_core::ai::chat_models::ChatModelSelection>,
+    conversation_id: Option<String>,
 ) -> Result<(), String> {
+    let model = super::chat_models::resolve_model(
+        &app,
+        model_selection.as_ref(),
+        conversation_id.as_deref(),
+    )?;
     let _ai_busy = library_index.ai_busy_guard();
     // Register before capture and model loading: Stop shares research_cancel's
     // early tombstones as well as its live flags.
@@ -149,6 +156,7 @@ pub async fn assistant_chat(
         let browser = HttpBrowserDriver::new();
         engine
             .assistant_chat_using(
+                model.as_ref(),
                 &source,
                 &question,
                 &history,

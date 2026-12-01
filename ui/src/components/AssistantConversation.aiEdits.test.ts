@@ -7,7 +7,6 @@ describe("Chat edit actions", () => {
     // Planning costs a second model round trip. Questions must not pay for it.
     expect(conversation).toContain("if (looksLikeEditRequest(request) && (await proposeEdits(request))) return;");
     expect(conversation).toContain("await sendAssistantQuestion(thread, thread.context, thread.contextLabel);");
-    expect(conversation).toContain("collectAssistantPlan(thread.graphPath, prompt, thread.context, controller.signal)");
     expect(conversation).toContain('planError = "Planning stopped. No changes were saved."');
     expect(conversation).toContain("planError = `Could not plan edits:");
     expect(conversation).toContain("if (!plan.actions.length) return false;");

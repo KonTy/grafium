@@ -6,14 +6,17 @@ import {
   assistantConversationRunning, stopAssistantConversation, newAssistantConversation, stopAllAssistantConversations,
 } from "./assistantConversations";
 
-const mocks = vi.hoisted(() => ({ graph: vi.fn(), flush: vi.fn(), flushAll: vi.fn(), chat: vi.fn(), cancel: vi.fn(), saveChatThread: vi.fn() }));
+const mocks = vi.hoisted(() => ({ graph: vi.fn(), flush: vi.fn(), flushAll: vi.fn(), chat: vi.fn(), cancel: vi.fn(), saveChatThread: vi.fn(), settings: vi.fn(), title: vi.fn() }));
+vi.mock("./chatModels", async original => ({
+  ...await original<typeof import("./chatModels")>(), chatModelSettings: mocks.settings,
+}));
 vi.mock("./api", () => ({ getGraphInfo: mocks.graph }));
 vi.mock("./editorPersistence", () => ({ flushPageEditors: mocks.flush, flushAllPageEditors: mocks.flushAll }));
 vi.mock("./assistant", async (original) => ({
   ...await original<typeof import("./assistant")>(), assistantChat: mocks.chat, assistantCancel: mocks.cancel,
 }));
 vi.mock("./chatStore", async (original) => ({
-  ...await original<typeof import("./chatStore")>(), saveChatThread: mocks.saveChatThread,
+  ...await original<typeof import("./chatStore")>(), saveChatThread: mocks.saveChatThread, suggestChatTitle: mocks.title,
 }));
 
 let graphNumber = 0;
@@ -26,6 +29,8 @@ beforeEach(() => {
   mocks.flushAll.mockResolvedValue(undefined);
   mocks.cancel.mockResolvedValue(undefined);
   mocks.saveChatThread.mockResolvedValue(undefined);
+  mocks.settings.mockResolvedValue({ connections: [], defaultModel: null });
+  mocks.title.mockResolvedValue("");
   mocks.chat.mockImplementation(async (_request: AssistantRequest, handlers: ResearchStreamHandlers) => {
     handlers.onChunk("A complete answer.");
     handlers.onDone();
@@ -39,6 +44,46 @@ function deferred() {
 }
 
 describe("one conversation lifecycle for both placements", () => {
+  it("uses the new-chat default once and freezes the selected model before flushing editors", async () => {
+    const selected = { connectionId: "lan", modelId: "one" };
+    mocks.settings.mockResolvedValue({ connections: [], defaultModel: selected });
+    const saving = deferred();
+    mocks.flush.mockReturnValueOnce(saving.promise);
+    const source = getSourceConversation(graphPath, "page", "Book");
+    source.draft = "Synthetic endpoint question";
+    const pending = sendAssistantQuestion(source);
+    await vi.waitFor(() => expect(mocks.flush).toHaveBeenCalled());
+    source.modelSelection!.modelId = "two";
+    saving.resolve();
+    await pending;
+    expect(mocks.chat.mock.calls[0][0]).toMatchObject({
+      conversationId: source.id, modelSelection: { connectionId: "lan", modelId: "one" },
+    });
+    expect(mocks.title).not.toHaveBeenCalled();
+    mocks.settings.mockResolvedValue({ connections: [], defaultModel: { connectionId: "elsewhere", modelId: "other" } });
+    source.draft = "Next question";
+    await sendAssistantQuestion(source);
+    expect(mocks.chat.mock.calls[1][0].modelSelection).toEqual({ connectionId: "lan", modelId: "two" });
+    expect(mocks.settings).toHaveBeenCalledOnce();
+    expect(JSON.parse(mocks.saveChatThread.mock.calls.at(-1)![0].modelSelectionJson)).toEqual(source.modelSelection);
+  });
+
+  it("preserves explicit configured-provider selection and reports default-settings failures without inference", async () => {
+    const legacy = getSourceConversation(graphPath, "legacy", "Existing");
+    legacy.modelSelection = null;
+    legacy.draft = "Existing chat";
+    mocks.settings.mockRejectedValue(new Error("Settings unreadable"));
+    await sendAssistantQuestion(legacy);
+    expect(mocks.settings).not.toHaveBeenCalled();
+    expect(mocks.chat.mock.calls[0][0].modelSelection).toBeNull();
+    const fresh = getGlobalConversation(graphPath);
+    fresh.draft = "Keep this question";
+    await sendAssistantQuestion(fresh);
+    expect(fresh.error).toContain("Settings unreadable");
+    expect(fresh.draft).toBe("Keep this question");
+    expect(mocks.chat).toHaveBeenCalledOnce();
+  });
+
   it("defaults global to the whole graph and sources to the current page or whole book, with no web", () => {
     expect(getGlobalConversation(graphPath)).toMatchObject({
       context: { kind: "graph" }, contextLabel: "Graph", mode: "answer",

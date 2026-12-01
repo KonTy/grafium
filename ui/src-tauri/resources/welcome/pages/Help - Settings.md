@@ -11,6 +11,10 @@ expanding it. **F1** still opens the full contextual help page, including from
 inside a topic dialog.
 
 Errors, operational status, and warnings in action confirmations stay visible.
+In **AI / Knowledge Engine > Chat model connections**, discover and enable
+OpenAI-compatible models and choose the default for new chats. These settings
+do not change existing conversations or other AI features. See
+[[AI Setup And Privacy]] and [[Help - Chat]] for data flow and reservations.
 In Asset Cleanup, **Completion history** has its own help button explaining
 the preview-and-backup operation; its preview and completion results remain
 beside the controls. **Unused attachments** and **Asset trash** each have their

@@ -19,6 +19,25 @@ pub struct OpenAiCompatibleLlm {
     endpoint: Endpoint,
     api_key: Option<String>,
     model: String,
+    session: Option<reqwest::header::HeaderValue>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
+pub struct OpenAiModel {
+    pub id: String,
+    #[serde(default)]
+    pub name: Option<String>,
+    #[serde(default)]
+    pub owned_by: Option<String>,
+    #[serde(default)]
+    pub max_input_tokens: Option<usize>,
+    #[serde(default)]
+    pub max_output_tokens: Option<u32>,
+}
+
+#[derive(Deserialize)]
+struct ModelsResponse {
+    data: Vec<OpenAiModel>,
 }
 
 impl OpenAiCompatibleLlm {
@@ -41,11 +60,81 @@ impl OpenAiCompatibleLlm {
             endpoint: Endpoint::new(base_url, network)?,
             api_key,
             model: model.into(),
+            session: None,
         })
     }
 
+    pub fn with_session(mut self, session: &str) -> Result<Self> {
+        if session.is_empty() || session.len() > 160 {
+            return Err(RuntimeError::Other(
+                "Invalid chat session identifier".into(),
+            ));
+        }
+        self.session = Some(
+            reqwest::header::HeaderValue::from_str(session)
+                .map_err(|_| RuntimeError::Other("Invalid chat session identifier".into()))?,
+        );
+        Ok(self)
+    }
+
+    /// Catalog discovery never probes inference or loads a model.
+    pub async fn discover_models(&self) -> Result<Vec<OpenAiModel>> {
+        let response = self
+            .endpoint
+            .send(self.request(Method::GET, "models"), &None)
+            .await?;
+        let response: ModelsResponse =
+            http::json(http::success(response)?, self.endpoint.limits(), &None).await?;
+        let mut models = response.data;
+        if models.iter().any(|model| {
+            model.id.trim().is_empty()
+                || model.max_input_tokens == Some(0)
+                || model.max_output_tokens == Some(0)
+        }) {
+            return Err(RuntimeError::Other(
+                "Endpoint returned an invalid model catalog".into(),
+            ));
+        }
+        models.sort_by(|a, b| a.id.cmp(&b.id));
+        models.dedup_by(|a, b| a.id == b.id);
+        Ok(models)
+    }
+
+    /// Explicitly release only this session on a Spark model gateway.
+    pub async fn release_session(&self) -> Result<()> {
+        if self.session.is_none() {
+            return Err(RuntimeError::Other(
+                "A chat session is required for release".into(),
+            ));
+        }
+        #[derive(Deserialize)]
+        struct Released {
+            released: bool,
+        }
+        let response = self
+            .endpoint
+            .send(
+                self.request(Method::POST, "spark/release")
+                    .json(&serde_json::json!({})),
+                &None,
+            )
+            .await?;
+        let result: Released =
+            http::json(http::success(response)?, self.endpoint.limits(), &None).await?;
+        if !result.released {
+            return Err(RuntimeError::Other(
+                "The server did not release this chat's reservation".into(),
+            ));
+        }
+        Ok(())
+    }
+
     fn request(&self, method: Method, path: &str) -> RequestBuilder {
-        auth(self.endpoint.request(method, path), &self.api_key)
+        let request = auth(self.endpoint.request(method, path), &self.api_key);
+        match &self.session {
+            Some(session) => request.header("X-Opencode-Session", session),
+            None => request,
+        }
     }
 
     async fn chat(
@@ -122,6 +211,7 @@ fn response_text(response: ChatResponse) -> Result<String> {
 
 #[derive(Deserialize)]
 struct StreamResponse {
+    #[serde(default)]
     choices: Vec<StreamChoice>,
     error: Option<serde_json::Value>,
 }

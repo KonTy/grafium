@@ -3,6 +3,7 @@
   import RuntimeRecovery from "./RuntimeRecovery.svelte";
   import RuntimeWarnings from "./RuntimeWarnings.svelte";
   import SettingsHelp from "./SettingsHelp.svelte";
+  import ChatModelSettings from "./ChatModelSettings.svelte";
   import {
     aiGetConfig,
     aiSetConfig,
@@ -371,6 +372,7 @@
 
 <div class="ai-settings" data-help-context="ai">
   <h3>AI / Knowledge Engine</h3>
+  <ChatModelSettings />
 
   {#if isLoading}
     <div class="loading shimmer">Loading configuration...</div>

@@ -53,6 +53,61 @@ const metrics = (page) => composer(page).evaluate((node) => {
 });
 
 const cases = [
+  ["Chat endpoint discovery and per-conversation model selection", { global: true }, async (page) => {
+    const picker = () => panel(page).getByRole("combobox", { name: "Chat model", exact: true });
+    assert.equal(await picker().inputValue(), "");
+    if (process.env.UI_TEST_SCREENSHOT_DIR) await panel(page).screenshot({
+      path: require("node:path").join(process.env.UI_TEST_SCREENSHOT_DIR, "grafium-model-picker-before.png"),
+    });
+    await page.keyboard.press("Alt+s");
+    const section = page.locator("details.settings-section").filter({ has: page.locator(".ai-settings") });
+    if (await section.getAttribute("open") === null) await section.locator("summary").click();
+    const settings = page.getByRole("region", { name: "Chat model connections" });
+    await settings.getByRole("button", { name: "Add connection", exact: true }).click();
+    await settings.getByRole("textbox", { name: "Connection name", exact: true }).fill("Synthetic Spark");
+    await settings.getByRole("textbox", { name: "Connection base URL", exact: true }).fill("http://synthetic-server.invalid/v1");
+    await settings.getByRole("button", { name: "Discover models", exact: true }).click();
+    await settings.getByText("2 enabled", { exact: true }).waitFor();
+    assert.equal(await page.evaluate(() => window.__assistantFixture.requests.length), 0);
+    await settings.getByRole("combobox", { name: "Default Chat model", exact: true }).selectOption({ label: "Synthetic One" });
+    await settings.getByRole("button", { name: "Save Chat models", exact: true }).click();
+    await settings.getByText("Chat models saved. Existing conversations keep their selection.").waitFor();
+    await page.keyboard.press("Alt+c");
+    await picker().waitFor();
+    assert.equal(await picker().inputValue(), "", "saving a new default must not retarget an existing conversation");
+    await page.locator("button.new-chat").click();
+    await page.waitForFunction(() => document.querySelector('select[aria-label="Chat model"]')?.value.includes("synthetic-one"));
+    await context(page).selectOption("none");
+    await page.evaluate(() => {
+      window.__assistantFixture.connected = false;
+      window.dispatchEvent(new Event("ai-configuration-changed"));
+    });
+    const first = await send(page, "Synthetic endpoint request");
+    assert.equal(first.args.modelSelection.modelId, "synthetic-one");
+    assert.ok(first.args.conversationId);
+    const secondSelection = await picker().locator("option").filter({ hasText: "Synthetic Two" }).getAttribute("value");
+    await picker().selectOption(secondSelection);
+    const second = await send(page, "A second synthetic request");
+    assert.equal(second.args.modelSelection.modelId, "synthetic-two");
+    assert.equal(second.args.conversationId, first.args.conversationId);
+    await panel(page).getByRole("button", { name: "Release reservation", exact: true }).click();
+    await panel(page).getByText("This conversation's reservation was released.").waitFor();
+    const result = await page.evaluate(() => {
+      const fixture = window.__assistantFixture;
+      return {
+        releases: fixture.releases, titles: fixture.titleSuggestions,
+        saved: fixture.calls.filter(({ cmd }) => cmd === "save_chat_thread").at(-1)?.args.thread,
+        otherAiWrites: fixture.calls.filter(({ cmd }) => cmd === "ai_set_config"),
+      };
+    });
+    assert.deepEqual(result.releases, [{ selection: second.args.modelSelection, conversationId: second.args.conversationId }]);
+    assert.equal(JSON.parse(result.saved.modelSelectionJson).modelId, "synthetic-two");
+    assert.deepEqual(result.titles, [], "endpoint chats never send titles to the unrelated default model");
+    assert.deepEqual(result.otherAiWrites, []);
+    if (process.env.UI_TEST_SCREENSHOT_DIR) await panel(page).screenshot({
+      path: require("node:path").join(process.env.UI_TEST_SCREENSHOT_DIR, "grafium-model-picker-after.png"),
+    });
+  }],
 
   ["Chat disables Library context when no on-device chat model is available", { global: true }, async (page) => {
     await page.evaluate(() => {

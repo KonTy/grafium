@@ -16,6 +16,23 @@ Chat's **Library** context for that request. See [[Help - Private Reader]] and
 
 ## Set up AI
 
+For additional Chat-only server models, open **Chat model connections** in the
+AI settings. Add an OpenAI-compatible base URL ending in `/v1`, an optional API
+key, and select **Discover models**. Discovery reads `GET /models` without
+inference or note text. Enable the returned models, choose a default for new
+chats, and **Save Chat models**. Each conversation has its own model picker.
+Existing conversations keep their previous choice. Indexing, embedding,
+transcription, and other AI defaults below are not replaced.
+
+Connections and keys are stored in the app configuration, outside graphs and
+graph sync; keys are not encrypted at rest. Protect your device account and
+configuration backups. Server requests include the explicit notes context,
+question, and permitted conversation history. A LAN or VPN server is still
+off-device and cannot receive private Library context. There is no automatic
+cloud fallback. Use HTTPS or a trusted encrypted VPN for remote endpoints.
+Spark reservations persist until you explicitly release that conversation
+beside its prompt; Grafium never releases another conversation's reservation.
+
 1. Open **Settings → AI / Knowledge Engine**.
 2. Choose how the model runs:
    - **Embedded local model:** select compatible GGUF model files. Inference
