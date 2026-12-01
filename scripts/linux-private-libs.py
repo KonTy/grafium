@@ -220,6 +220,11 @@ def collect(binary: Path, destination: Path, extra_paths: list[Path]) -> list[st
         if not any(name.startswith(("libllama", "libggml")) for name in copied):
             raise ValidationError("no llama.cpp/GGML private libraries were found")
 
+        # CMake's build-tree RUNPATH overrides the executable's inherited
+        # RPATH. Normalize only staged copies after collecting the closure.
+        for name in sorted(copied):
+            run("patchelf", "--set-rpath", "$ORIGIN", str(staging / name))
+
         # Validate from a layout where the executable's $ORIGIN points at the
         # candidate bundle. Otherwise an existing package's DT_RPATH can
         # override LD_LIBRARY_PATH and make the check inspect its old files.

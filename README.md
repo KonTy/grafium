@@ -576,7 +576,9 @@ reads as "my change did nothing" and sends you hunting a bug that is not there.
 `scripts/linux-private-libs.py` is the packaging gate. It copies only exact private
 SONAMEs, rejects unresolved dependencies and platform-runtime copies, and verifies
 that every bundled dependency resolves from `$ORIGIN` rather than an ambient
-`LD_LIBRARY_PATH`.
+`LD_LIBRARY_PATH`. Staged private libraries receive their own `$ORIGIN` RUNPATH
+so CMake build-cache paths cannot override the installed bundle. The synthetic
+ELF regression runs with `python3 scripts/test-linux-private-libs.py`.
 
 Local deployment now stages the executable and its minimal private dependency
 closure in one immutable build directory. It verifies staged loader dependencies
