@@ -9,6 +9,7 @@ import android.os.Build
 import android.util.Log
 import org.json.JSONObject
 import java.io.File
+import java.security.MessageDigest
 
 class AssistantReceiver : BroadcastReceiver() {
   companion object {
@@ -29,6 +30,10 @@ class AssistantReceiver : BroadcastReceiver() {
     // definition from another signer fails installation. The manifest requires
     // it of senders, and replies require it of the receiving app.
     internal const val VOICE_COMMAND_PERMISSION = "com.silentpulse.messenger.permission.VOICE_COMMAND"
+
+    // SHA-256 of SilentPulse's release signing certificate.
+    internal const val SILENTPULSE_CERT_SHA256 =
+      "edff1cd55f9351b33ead9f818022b167a5c62806f467314cbbfa525502f9ca3a"
     private const val METADATA_DIR = ".grafium"
 
     init {
@@ -51,7 +56,10 @@ class AssistantReceiver : BroadcastReceiver() {
      * bridge closed in that case.
      */
     @JvmStatic
-    internal fun voicePermissionIsTrusted(packageManager: PackageManager): Boolean {
+    internal fun voicePermissionIsTrusted(
+      packageManager: PackageManager,
+      silentPulseCertSha256: String = SILENTPULSE_CERT_SHA256,
+    ): Boolean {
       val info = try {
         packageManager.getPermissionInfo(VOICE_COMMAND_PERMISSION, 0)
       } catch (_: PackageManager.NameNotFoundException) {
@@ -63,13 +71,56 @@ class AssistantReceiver : BroadcastReceiver() {
         @Suppress("DEPRECATION")
         info.protectionLevel and PermissionInfo.PROTECTION_MASK_BASE
       }
-      return info.packageName == SILENTPULSE_PACKAGE && base == PermissionInfo.PROTECTION_SIGNATURE
+      return info.packageName == SILENTPULSE_PACKAGE &&
+        base == PermissionInfo.PROTECTION_SIGNATURE &&
+        silentPulseIsGenuine(packageManager, silentPulseCertSha256)
+    }
+
+    /**
+     * Whether the installed `com.silentpulse.messenger` carries SilentPulse's
+     * release certificate, so a look-alike app using its package name on a
+     * device without SilentPulse cannot define the voice permission.
+     */
+    @JvmStatic
+    internal fun silentPulseIsGenuine(
+      packageManager: PackageManager,
+      certSha256: String = SILENTPULSE_CERT_SHA256,
+    ): Boolean {
+      val pinned = certSha256.chunked(2).map { it.toInt(16).toByte() }.toByteArray()
+      fun matches(signature: android.content.pm.Signature) =
+        MessageDigest.getInstance("SHA-256").digest(signature.toByteArray()).contentEquals(pinned)
+      return try {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
+          // Mirrors PackageManager.hasSigningCertificate: any certificate in the
+          // rotation history, or any one of several signers.
+          val signing = packageManager
+            .getPackageInfo(SILENTPULSE_PACKAGE, PackageManager.GET_SIGNING_CERTIFICATES)
+            .signingInfo ?: return false
+          val certificates = if (signing.hasMultipleSigners()) {
+            signing.apkContentsSigners
+          } else {
+            signing.signingCertificateHistory
+          }
+          certificates.orEmpty().any(::matches)
+        } else {
+          @Suppress("DEPRECATION")
+          val signatures = packageManager
+            .getPackageInfo(SILENTPULSE_PACKAGE, PackageManager.GET_SIGNATURES)
+            .signatures
+          !signatures.isNullOrEmpty() && signatures.all(::matches)
+        }
+      } catch (_: PackageManager.NameNotFoundException) {
+        false
+      } catch (error: RuntimeException) {
+        Log.w(TAG, "Could not read SilentPulse's signing certificate", error)
+        false
+      }
     }
   }
 
   override fun onReceive(context: Context, intent: Intent) {
     if (!voicePermissionIsTrusted(context.packageManager)) {
-      Log.w(TAG, "Ignoring voice command: $VOICE_COMMAND_PERMISSION is not defined by SilentPulse")
+      Log.w(TAG, "Ignoring voice command: $VOICE_COMMAND_PERMISSION is not defined by genuine SilentPulse")
       return
     }
     when (intent.action) {
