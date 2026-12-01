@@ -26,3 +26,7 @@ debug = "line-tables-only"
 
 [profile.dev.package."*"]
 debug = false
+
+# Google Play Services-free Android location; see the GRAFIUM-PATCH.md inside.
+[patch.crates-io]
+tauri-plugin-geolocation = { path = "ui/src-tauri/vendor/tauri-plugin-geolocation" }

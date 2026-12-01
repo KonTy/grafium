@@ -25,6 +25,15 @@ like Alt+T on a keyboard. Hold it to request Android location permission and
 insert the time with your current location. Choose OpenStreetMap link, plain
 coordinates, or a device `geo:` map link in **Settings → General → Mobile
 location format**. OpenStreetMap is the default. Grafium does not request
-location until you hold the button.
+location until you hold the button. Location comes from Android's own location
+service (GPS or network), so it also works on phones without Google Play
+Services; turn Location on in Android's quick settings if Grafium reports it is
+disabled.
+
+Grafium for Android is published on GitHub releases and, once accepted, on
+F-Droid. Both are the same reproducible build signed with Grafium's own release
+key, so you can update one from the other without uninstalling. An APK signed by
+a different key (for example an older test build) must be exported and
+reinstalled instead: back up your graph folder first; see [[Your Files]].
 
 This Welcome Graph is shared learning material, not a promise of desktop/mobile feature parity or automatic synchronization between devices.
