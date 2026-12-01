@@ -58,7 +58,8 @@
 
         <receiver
             android:name=".AssistantReceiver"
-            android:exported="true">
+            android:exported="true"
+            android:permission="com.silentpulse.messenger.permission.VOICE_COMMAND">
             <intent-filter>
                 <action android:name="com.silentpulse.action.ASSISTANT_CAPABLE" />
                 <action android:name="com.silentpulse.action.EXECUTE_COMMAND" />

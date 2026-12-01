@@ -36,4 +36,10 @@ key, so you can update one from the other without uninstalling. An APK signed by
 a different key (for example an older test build) must be exported and
 reinstalled instead: back up your graph folder first; see [[Your Files]].
 
+Grafium accepts spoken commands such as "add todo …", "list my todos" and
+"read journal" only from the SilentPulse app, and only from a SilentPulse build
+that trusts Grafium's release key. If SilentPulse is not installed, or another
+app claims its voice permission, Grafium ignores those commands and nothing is
+written to your graph.
+
 This Welcome Graph is shared learning material, not a promise of desktop/mobile feature parity or automatic synchronization between devices.
