@@ -69,7 +69,7 @@ build_linux() {
     --library-path "$repo_root/target/release"
   NO_STRIP=1 \
     LD_LIBRARY_PATH="$repo_root/target/release/bundled-libs${LD_LIBRARY_PATH:+:$LD_LIBRARY_PATH}" \
-    cargo tauri build
+    cargo tauri bundle
   echo "==> Linux bundles in $repo_root/target/release/bundle"
 }
 

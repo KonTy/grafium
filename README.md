@@ -529,6 +529,8 @@ The native executable is under `target/release/`; installers are under
 generated llama/GGML libraries and ABI-sensitive non-platform SONAMEs resolved by
 the linker, especially the JXL libraries when the build uses that ABI. Distribution
 platform libraries such as glibc, GTK/WebKit, Vulkan and Mesa remain system-owned.
+JXL required by Grafium or its private libraries is bundled; JXL used only by the
+distribution's WebKit stays system-owned.
 Distribute the package, not just a bare executable copied elsewhere.
 Keep `custom-protocol` as a crate feature rather than enabling it directly on the
 `tauri` dependency, so development loads Vite and releases embed the built frontend.

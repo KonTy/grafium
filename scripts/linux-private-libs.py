@@ -15,6 +15,7 @@ import tempfile
 LDD_ENTRY = re.compile(r"^\s*(\S+)\s+=>\s+(\S+)\s+\(0x[0-9a-fA-F]+\)$")
 DIRECT_LDD_ENTRY = re.compile(r"^\s*(/\S+)\s+\(0x[0-9a-fA-F]+\)$")
 SONAME_ENTRY = re.compile(r"\(SONAME\).*\[([^\]]+)\]")
+NEEDED_ENTRY = re.compile(r"\(NEEDED\).*\[([^\]]+)\]")
 RPATH_ENTRY = re.compile(r"\(RPATH\).*\[([^\]]*)\]")
 
 # These are platform contracts supplied by the Linux distribution. A custom
@@ -94,6 +95,10 @@ def dynamic_tags(path: Path) -> str:
 def soname(path: Path) -> str:
     match = SONAME_ENTRY.search(dynamic_tags(path))
     return match.group(1) if match else path.name
+
+
+def direct_dependencies(path: Path) -> set[str]:
+    return set(NEEDED_ENTRY.findall(dynamic_tags(path)))
 
 
 def forbidden(name: str) -> bool:
@@ -201,10 +206,11 @@ def collect(binary: Path, destination: Path, extra_paths: list[Path]) -> list[st
             if elf.resolve() in visited:
                 continue
             visited.add(elf.resolve())
+            direct = direct_dependencies(elf)
             for needed, resolved in ldd_map(elf, search_paths).items():
                 private = (
                     needed.startswith(("libggml", "libllama"))
-                    or jxl_soname_family(needed)
+                    or (jxl_soname_family(needed) and needed in direct)
                     or not is_system_path(resolved)
                 )
                 if not private or forbidden(needed):
@@ -277,11 +283,15 @@ def validate_files(binary: Path, private_dir: Path) -> None:
             raise ValidationError(f"forbidden platform library in private bundle: {expected}")
 
     private_names = {path.name for path in private_files}
+    app_dependencies = direct_dependencies(binary)
+    for path in private_files:
+        app_dependencies.update(direct_dependencies(path))
     dependencies = ldd_map(binary, [], preserve_library_path=False)
     for name, resolved in sorted(dependencies.items()):
         should_be_private = (
             name.startswith(("libggml", "libllama"))
-            or jxl_soname_family(name)
+            # A distro's WebKit may use a different JXL ABI of its own.
+            or (jxl_soname_family(name) and name in app_dependencies)
             or not is_system_path(resolved)
         )
         if not should_be_private:

@@ -7,6 +7,7 @@ import shutil
 import subprocess
 import tempfile
 import unittest
+from unittest import mock
 
 
 spec = importlib.util.spec_from_file_location(
@@ -21,6 +22,69 @@ spec.loader.exec_module(private_libs)
     "requires Linux ELF build and packaging tools",
 )
 class RelocationTest(unittest.TestCase):
+    def test_only_app_owned_jxl_dependencies_are_private(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            root = Path(temporary)
+            build = root / "build"
+            platform = root / "platform"
+            build.mkdir()
+            platform.mkdir()
+            source = root / "fixture.c"
+
+            def compile_source(text, *arguments):
+                source.write_text(text)
+                subprocess.run(["cc", str(source), *map(str, arguments)], check=True)
+
+            compile_source(
+                "int jxl(void) { return 42; }\n",
+                "-shared", "-fPIC", "-Wl,-soname,libjxl.so.999",
+                "-o", platform / "libjxl.so.999",
+            )
+            compile_source(
+                "int jxl(void); int webkit(void) { return jxl(); }\n",
+                "-shared", "-fPIC", "-Wl,-soname,libwebkit-fixture.so.0",
+                f"-L{platform}", "-l:libjxl.so.999", f"-Wl,-rpath,{platform}",
+                "-o", platform / "libwebkit-fixture.so.0",
+            )
+            compile_source(
+                "int answer(void) { return 42; }\n",
+                "-shared", "-fPIC", "-Wl,-soname,libllama.so.0",
+                "-o", build / "libllama.so.0",
+            )
+            original_system_path = private_libs.is_system_path
+            with mock.patch.object(
+                private_libs, "is_system_path",
+                side_effect=lambda path: path.resolve().parent == platform or original_system_path(path),
+            ):
+                for direct in (False, True):
+                    with self.subTest(direct_jxl=direct):
+                        bundle = root / f"installed-{direct}"
+                        bundle.mkdir()
+                        expression = "answer() + webkit()" + (" + jxl()" if direct else "")
+                        expected = 126 if direct else 84
+                        compile_source(
+                            "int answer(void); int webkit(void); int jxl(void); "
+                            f"int main(void) {{ return {expression} != {expected}; }}\n",
+                            f"-L{build}", "-l:libllama.so.0",
+                            f"-L{platform}", "-l:libwebkit-fixture.so.0",
+                            *(["-l:libjxl.so.999"] if direct else []),
+                            f"-Wl,-rpath-link,{platform}",
+                            f"-Wl,--disable-new-dtags,-rpath,$ORIGIN:{platform}",
+                            "-o", build / "grafium",
+                        )
+                        copied = private_libs.collect(build / "grafium", bundle, [build])
+                        self.assertEqual(
+                            set(copied),
+                            {"libllama.so.0", "libjxl.so.999"} if direct else {"libllama.so.0"},
+                        )
+                        shutil.copy2(build / "grafium", bundle / "grafium")
+                        private_libs.validate_files(bundle / "grafium", bundle)
+                        subprocess.run(
+                            [str(bundle / "grafium")],
+                            env=private_libs.loader_environment([], preserve_library_path=False),
+                            check=True,
+                        )
+
     def test_build_tree_runpaths_do_not_escape_the_installed_bundle(self):
         with tempfile.TemporaryDirectory() as temporary:
             root = Path(temporary)

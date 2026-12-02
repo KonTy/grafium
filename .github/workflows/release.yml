@@ -101,7 +101,7 @@ jobs:
       - name: Rust cache
         uses: swatinem/rust-cache@v2
         with:
-          workspaces: ui/src-tauri
+          workspaces: ". -> target"
           cache-on-failure: true
 
       - name: Setup Node.js
@@ -126,13 +126,14 @@ jobs:
 
       - name: Collect private Linux ABI dependencies
         run: |
+          python3 scripts/test-linux-private-libs.py
           python3 scripts/linux-private-libs.py collect \
             target/release/grafium target/release/bundled-libs \
             --library-path target/release
 
       - name: Build Debian package
         working-directory: ui
-        run: npx tauri build --bundles deb --verbose
+        run: npx tauri bundle --bundles deb --verbose
 
       - name: Smoke-check Debian package without launching Grafium
         id: deb-smoke
