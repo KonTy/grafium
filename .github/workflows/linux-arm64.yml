@@ -74,6 +74,7 @@ jobs:
             libayatana-appindicator3-dev \
             libfuse2t64 \
             patchelf \
+            rpm \
             file \
             libvulkan-dev \
             glslc \
@@ -147,6 +148,19 @@ jobs:
           mkdir -p target/linux-arm64-artifacts
           cp "$DEB" target/linux-arm64-artifacts/
 
+      - name: Bundle Fedora RPM
+        working-directory: ui
+        run: npx tauri bundle --bundles rpm --verbose
+
+      - name: Install and smoke-check RPM on Fedora
+        env:
+          VERSION: ${{ steps.version.outputs.semver }}
+        run: |
+          set -euo pipefail
+          RPM="target/release/bundle/rpm/Grafium-${VERSION}-1.aarch64.rpm"
+          bash scripts/smoke-linux-rpm.sh "$RPM" "$VERSION" aarch64 2>&1 | tee target/rpm-smoke.log
+          cp "$RPM" target/linux-arm64-artifacts/
+
       - name: Bundle AppImage
         working-directory: ui
         env:
@@ -205,6 +219,10 @@ jobs:
           if compgen -G '*.AppImage' >/dev/null; then
             sha256sum ./*.AppImage >> SHA256SUMS-linux-arm64.txt
           fi
+          if compgen -G '*.rpm' >/dev/null; then
+            sha256sum ./*.rpm > SHA256SUMS-fedora-rpm.txt
+            sha256sum --check SHA256SUMS-fedora-rpm.txt
+          fi
           sha256sum --check SHA256SUMS-linux-arm64.txt
 
       - name: Upload Linux ARM64 artifacts
@@ -226,4 +244,6 @@ jobs:
             target/deb-ldd.log
             target/deb-inventory.log
             target/appimage-bundle.log
+            target/rpm-smoke.log
+            target/release/bundle/rpm/*.rpm
           if-no-files-found: ignore

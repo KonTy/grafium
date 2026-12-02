@@ -455,8 +455,8 @@ menus and dialogs keep their own keyboard navigation. Graph controls are unchang
 
 | Platform | Packages |
 | --- | --- |
-| Linux x86-64 | AppImage and Debian package (`.deb`) |
-| Linux ARM64 (for example NVIDIA DGX Spark) | AppImage and Debian package (`_arm64.deb`) |
+| Linux x86-64 | AppImage, Debian package (`.deb`), and Fedora RPM (`.x86_64.rpm`) |
+| Linux ARM64 (for example NVIDIA DGX Spark) | AppImage, Debian package (`_arm64.deb`), and Fedora RPM (`.aarch64.rpm`) |
 | Windows | Installer (`.exe`) and MSI |
 | Android | APK; check the release's signing status before installing |
 
@@ -465,6 +465,23 @@ packaged releases may not include the newest additions. Android's embedded deskt
 AI/transcription engines are not included in its build. An APK explicitly named
 `unsigned` needs signing before it can be installed. macOS packages are not
 currently produced by the release workflow.
+
+The Linux pipeline builds unsigned RPMs and checks installation, packaged native
+libraries, and `grafium --version` using DNF in clean Fedora 44 and 45 containers.
+This is package/runtime-loader coverage, not a graphical or GPU test.
+Install a downloaded RPM with `pkexec dnf install ./Grafium-<version>-1.x86_64.rpm`
+(use the `aarch64` package on ARM64). No DNF repository is configured.
+Checksums accompany the packages; a checksum is not a publisher signature.
+RPMs stay in workflow artifacts for local signing and manual release upload;
+CI has no RPM signing key and does not publish unsigned RPM release assets.
+After locally signing an RPM, regenerate its checksum and make a detached
+signature locally before uploading it with the package.
+
+Run **Release > Run workflow** on `master` with **release_tag** empty to build
+Linux artifacts without publishing a release or running Windows/Android jobs.
+Download RPMs from that run's `linux-artifacts` or `linux-arm64-artifacts`.
+Version-tag builds also stage RPM artifacts while preserving the existing
+all-platform release gates. Older releases are not retroactively changed.
 
 ## Build from source
 

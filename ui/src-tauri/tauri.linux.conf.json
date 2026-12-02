@@ -15,6 +15,19 @@
     ]
   },
   "bundle": {
+    "linux": {
+      "rpm": {
+        "depends": [
+          "gtk3",
+          "webkit2gtk4.1",
+          "openssl-libs",
+          "vulkan-loader",
+          "alsa-lib",
+          "libstdc++",
+          "libgcc"
+        ]
+      }
+    },
     "resources": {
       "../../target/release/bundled-libs/*": ""
     }

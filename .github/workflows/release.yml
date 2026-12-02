@@ -7,8 +7,8 @@ on:
   workflow_dispatch:
     inputs:
       release_tag:
-        description: "Existing version tag to build with the current release pipeline"
-        required: true
+        description: "Existing version tag to publish; leave empty for Linux build artifacts only"
+        required: false
         type: string
 
 permissions:
@@ -48,8 +48,9 @@ jobs:
             SEMVER="${TAG#v}"
             echo "is_tag_build=true" >> "$GITHUB_OUTPUT"
           else
-            echo "::error::Manual release builds require an existing version tag"
-            exit 1
+            SEMVER="$CURRENT"
+            TAG=""
+            echo "is_tag_build=false" >> "$GITHUB_OUTPUT"
           fi
 
           echo "semver=$SEMVER" >> "$GITHUB_OUTPUT"
@@ -84,6 +85,7 @@ jobs:
             libappindicator3-dev \
             libfuse2 \
             patchelf \
+            rpm \
             libvulkan-dev \
             mesa-vulkan-drivers
 
@@ -158,6 +160,19 @@ jobs:
           mkdir -p target/linux-artifacts
           cp "$DEB" target/linux-artifacts/
 
+      - name: Bundle Fedora RPM
+        working-directory: ui
+        run: npx tauri bundle --bundles rpm --verbose
+
+      - name: Install and smoke-check RPM on Fedora
+        env:
+          VERSION: ${{ needs.prepare-version.outputs.semver }}
+        run: |
+          set -euo pipefail
+          RPM="target/release/bundle/rpm/Grafium-${VERSION}-1.x86_64.rpm"
+          bash scripts/smoke-linux-rpm.sh "$RPM" "$VERSION" x86_64 2>&1 | tee target/rpm-smoke.log
+          cp "$RPM" target/linux-artifacts/
+
       - name: Bundle AppImage
         working-directory: ui
         env:
@@ -220,6 +235,10 @@ jobs:
           if compgen -G '*.AppImage' >/dev/null; then
             sha256sum ./*.AppImage >> SHA256SUMS-linux.txt
           fi
+          if compgen -G '*.rpm' >/dev/null; then
+            sha256sum ./*.rpm > SHA256SUMS-fedora-rpm.txt
+            sha256sum --check SHA256SUMS-fedora-rpm.txt
+          fi
           sha256sum --check SHA256SUMS-linux.txt
 
       - name: Upload Linux artifacts
@@ -242,6 +261,8 @@ jobs:
             target/deb-inventory.log
             target/release/bundle/deb/*.deb
             target/appimage-bundle.log
+            target/rpm-smoke.log
+            target/release/bundle/rpm/*.rpm
           if-no-files-found: ignore
 
   build-linux-arm64:
@@ -253,6 +274,7 @@ jobs:
 
   build-windows:
     needs: [prepare-version]
+    if: needs.prepare-version.outputs.is_tag_build == 'true'
     runs-on: windows-latest
     env:
       CARGO_TARGET_DIR: C:/t
@@ -400,6 +422,7 @@ jobs:
 
   build-android:
     needs: [prepare-version]
+    if: needs.prepare-version.outputs.is_tag_build == 'true'
     runs-on: ubuntu-22.04
     env:
       ANDROID_KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
@@ -504,6 +527,7 @@ jobs:
 
   release:
     needs: [prepare-version, build-linux, build-linux-arm64, build-windows, build-android]
+    if: needs.prepare-version.outputs.is_tag_build == 'true'
     runs-on: ubuntu-22.04
     steps:
       - uses: actions/checkout@v4
@@ -524,8 +548,14 @@ jobs:
           prerelease: false
           generate_release_notes: true
           files: |
-            artifacts/linux-artifacts/**/*
-            artifacts/linux-arm64-artifacts/**/*
+            artifacts/linux-artifacts/*.deb
+            artifacts/linux-artifacts/*.AppImage
+            artifacts/linux-artifacts/*.json
+            artifacts/linux-artifacts/SHA256SUMS-linux.txt
+            artifacts/linux-arm64-artifacts/*.deb
+            artifacts/linux-arm64-artifacts/*.AppImage
+            artifacts/linux-arm64-artifacts/*.json
+            artifacts/linux-arm64-artifacts/SHA256SUMS-linux-arm64.txt
             artifacts/windows-artifacts/**/*
             artifacts/android-artifacts/**/Grafium-release.apk
             artifacts/android-artifacts/**/*-release-unsigned.apk
