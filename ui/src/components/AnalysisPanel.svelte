@@ -8,13 +8,19 @@
   } from "../lib/aiDetection";
   import { scanWatermarks, type WatermarkReport } from "../lib/aiWatermark";
   import SettingsHelp from "./SettingsHelp.svelte";
+  import ModelPicker from "./ModelPicker.svelte";
+  import type { ModelChoice } from "../lib/modelChoices";
 
   let { pageId, pageTitle }: { pageId: string; pageTitle: string } = $props();
 
   type Scope = "selection" | "day" | "page";
-  type ModelChoice = "none" | "embedded" | "judge";
+  type Mode = "procedural" | "ai";
 
-  let model = $state<ModelChoice>("none");
+  let mode = $state<Mode>("procedural");
+  let model = $state<ModelChoice | null>(null);
+  let proceduralScore = $state<number | null>(null);
+  let aiScore = $state<number | null>(null);
+  let aiLabel = $state("");
   let busy = $state(false);
   let error = $state("");
   let notes = $state<string[]>([]);
@@ -92,38 +98,46 @@
       let judged: DetectorScore | null = null;
       let modelOverride: number | null = null;
 
-      if (model === "embedded") {
+      if (mode === "ai") {
+        let tokenScored = false;
         try {
-          const stats = await scoreTextTokens(text);
+          const stats = await scoreTextTokens(text, model);
           if (stats) {
+            tokenScored = true;
             modelScores = analyzeTokenStats(stats);
             if (procedural.sections.length > 1) {
               const perSection: number[] = [];
               for (const chunk of splitSections(text)) {
-                const chunkStats = await scoreTextTokens(chunk);
+                const chunkStats = await scoreTextTokens(chunk, model);
                 const chunkOverall = chunkStats ? weightedOverall(analyzeTokenStats(chunkStats), { curvature: 0.45, perplexity: 0.3, rank: 0.25 }) : null;
                 if (chunkOverall !== null) perSection.push(chunkOverall);
               }
               modelOverride = aggregateSections(perSection);
             }
+            if (stats.truncated) notes = [...notes, "Text was longer than the model's context; only the start was scored."];
           }
-          else notes = [...notes, "The connected model is hosted and cannot expose token probabilities. Choose an embedded model in Settings, or use the model judge."];
-          if (stats?.truncated) notes = [...notes, "Text was longer than the model's context; only the start was scored."];
-        } catch (cause) { notes = [...notes, `Embedded model scoring failed: ${String(cause)}`]; }
-      } else if (model === "judge") {
-        if (!blocks.length) notes = [...notes, "The model judge works on whole pages or days, not a selection."];
-        else {
-          try {
-            const result = await analyzeWriting(blocks, crypto.randomUUID());
-            if (result.score !== null) {
-              judged = {
-                id: "judge", label: "Model judge", score: result.score, detail: result.summary,
-                basis: "The connected model's own reading of the text. Subjective; models are poor at recognising their own output.",
-              };
-            }
-          } catch (cause) { notes = [...notes, `Model judge failed: ${String(cause)}`]; }
+        } catch (cause) { notes = [...notes, `Token scoring failed: ${String(cause)}`]; }
+        if (!tokenScored) {
+          // Servers cannot expose token probabilities, so the model gives its own reading instead.
+          if (!blocks.length) notes = [...notes, "This model cannot score a selection (no token probabilities). Choose a model on this computer, or analyze a page or day."];
+          else {
+            try {
+              const result = await analyzeWriting(blocks, crypto.randomUUID(), model);
+              if (result.score !== null) {
+                judged = {
+                  id: "judge", label: "Model judgement", score: result.score, detail: result.summary,
+                  basis: "The model's own reading of the text. Subjective; models are poor at recognising their own output.",
+                };
+              }
+            } catch (cause) { notes = [...notes, `Model judgement failed: ${String(cause)}`]; }
+          }
         }
+        aiScore = judged?.score ?? modelOverride ?? weightedOverall(modelScores, { curvature: 0.45, perplexity: 0.3, rank: 0.25 });
+        aiLabel = tokenScored ? "AI model (token probabilities)" : "AI model (judgement)";
+      } else {
+        aiScore = null;
       }
+      proceduralScore = procedural.overall;
       scores = [...procedural.scores, ...modelScores, ...(judged ? [judged] : [])];
       overall = combineOverall(procedural.scores, modelScores, judged, { procedural: procedural.overall, model: modelOverride });
     } catch (cause) {
@@ -142,20 +156,19 @@
     <SettingsHelp title="AI text analysis">
       <p>Scores estimate how closely text resembles typical AI output, from 0 (human-like) to 100 (AI-like). They are heuristics, not proof: human writing can score high and edited AI text can score low. Short text (under about 150 words) is unreliable.</p>
       <p><strong>Procedural</strong> scores use sentence-length variation, vocabulary variety, repetition, stock AI phrasing and structure. They run on your device and need no model.</p>
-      <p><strong>Embedded model</strong> adds perplexity, GLTR token ranks and a Fast-DetectGPT-style curvature score from the chosen local model's token probabilities. Hosted models do not expose these.</p>
-      <p><strong>Model judge</strong> asks the connected model for its own opinion; the text is sent to that model, including a server or cloud service.</p>
+      <p><strong>Procedural + AI</strong> also scores the text with the model you pick, and shows the two scores separately. A model on this computer adds perplexity, GLTR token ranks and a Fast-DetectGPT-style curvature score from its token probabilities. A server model cannot expose those, so it gives its own opinion instead; the text is sent to that server.</p>
       <p><strong>Watermarks:</strong> Grafium checks for hidden Unicode characters, hidden payloads, look-alike letters and chatbot citation residue. Statistical watermarks from vendors need their secret key and cannot be detected here; no published detector exists for Claude or OpenAI text. "None found" does not mean unmarked.</p>
     </SettingsHelp>
   </div>
 
   <label class="model">
-    <span>Model</span>
-    <select bind:value={model} disabled={busy}>
-      <option value="none">Procedural only</option>
-      <option value="embedded">Embedded model (token probabilities)</option>
-      <option value="judge">Connected model judge</option>
+    <span>Method</span>
+    <select bind:value={mode} disabled={busy}>
+      <option value="procedural">Procedural</option>
+      <option value="ai">Procedural + AI</option>
     </select>
   </label>
+  {#if mode === "ai"}<ModelPicker feature="analysis" bind:choice={model} disabled={busy} />{/if}
 
   <div class="actions" role="group" aria-label="Analyze">
     <!-- mousedown is cancelled so the editor keeps its text selection. -->
@@ -171,11 +184,27 @@
   {#if hasResult && !error}
     <div class="result">
       <p class="muted">{source} · {wordCount} words</p>
-      <div class="gauge" role="img" aria-label={overall === null ? "Not enough text to score" : `AI-likelihood ${overall} percent`}>
-        <strong>{overall === null ? "—" : `${overall}%`}</strong>
-        <span>{verdictFor(overall)}</span>
+      {#if aiScore !== null}
+        <div class="pair">
+          <div class="gauge" role="img" aria-label={`Procedural score ${proceduralScore ?? "unavailable"} percent`}>
+            <small class="muted">Procedural</small>
+            <strong>{proceduralScore === null ? "—" : `${proceduralScore}%`}</strong>
+            <span>{verdictFor(proceduralScore)}</span>
+          </div>
+          <div class="gauge" role="img" aria-label={`${aiLabel} score ${aiScore} percent`}>
+            <small class="muted">{aiLabel}</small>
+            <strong>{aiScore}%</strong>
+            <span>{verdictFor(aiScore)}</span>
+          </div>
+        </div>
         {#if reliability !== "high"}<small class="muted">Reliability: {reliability}{reliability === "low" ? " — text is short" : ""}</small>{/if}
-      </div>
+      {:else}
+        <div class="gauge" role="img" aria-label={overall === null ? "Not enough text to score" : `AI-likelihood ${overall} percent`}>
+          <strong>{overall === null ? "—" : `${overall}%`}</strong>
+          <span>{verdictFor(overall)}</span>
+          {#if reliability !== "high"}<small class="muted">Reliability: {reliability}{reliability === "low" ? " — text is short" : ""}</small>{/if}
+        </div>
+      {/if}
       {#if sections.length > 1 && aiShare !== null}
         <article class="method" aria-label="Sections">
           <div class="row"><span>Sections that look AI-written</span><strong>{Math.round(aiShare * 100)}%</strong></div>
@@ -213,7 +242,7 @@
   h3, p { margin: 0; }
   h3 { font-size: 16px; }
   .model { display: flex; align-items: center; gap: 8px; }
-  .model select { flex: 1; min-width: 0; background: var(--bg-secondary); color: var(--text-primary); border: 1px solid var(--border); border-radius: 6px; padding: 5px 8px; font: inherit; }
+  .model > select { flex: 1; min-width: 0; background: var(--bg-secondary); color: var(--text-primary); border: 1px solid var(--border); border-radius: 6px; padding: 5px 8px; font: inherit; }
   .actions { display: flex; gap: 6px; }
   .actions button { flex: 1; border: 1px solid var(--border); border-radius: 6px; padding: 7px 8px; background: var(--bg-secondary); color: var(--text-primary); cursor: pointer; font: inherit; }
   .actions button:hover:not(:disabled) { background: var(--bg-hover); }
@@ -222,6 +251,8 @@
   .muted { color: var(--text-muted); font-size: 12px; line-height: 1.45; }
   .error { color: var(--danger, var(--text-primary)); }
   .result { display: flex; flex-direction: column; gap: 10px; }
+  .pair { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+  .pair .gauge { text-align: center; }
   .gauge { display: flex; flex-direction: column; align-items: center; gap: 2px; padding: 12px; border: 1px solid var(--border); border-radius: 8px; background: var(--bg-secondary); }
   .gauge strong { font-size: 30px; font-weight: 600; }
   .method { padding: 10px; border: 1px solid var(--border); border-radius: 8px; background: var(--bg-secondary); display: flex; flex-direction: column; gap: 6px; }

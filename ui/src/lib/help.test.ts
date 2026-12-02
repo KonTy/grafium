@@ -298,7 +298,7 @@ describe("contextual help", () => {
     expect(chatHelp).not.toContain("GPU safety or approval");
   });
   it("documents the analysis tab, its limits and watermark honesty", () => {
-    for (const phrase of ["Ctrl+Shift+B", "Selected text", "Procedural", "Embedded model", "cannot be detected", "not proof"]) {
+    for (const phrase of ["Ctrl+Shift+B", "Selected text", "Procedural", "Procedural + AI", "cannot be detected", "not proof"]) {
       expect(analysisHelp).toContain(phrase);
     }
     expect(helpIndex).toContain("[[Help - AI Analysis]]");

@@ -16,11 +16,10 @@ Each score runs from 0% (human-like) to 100% (AI-like). The large figure combine
 
 Longer text is also scored in sections of about 150 words. The large figure follows the more AI-like sections, and a "Sections that look AI-written" list shows each section, so one human paragraph pasted into AI text does not hide the rest.
 
-Choose what to use with the **Model** menu:
+Choose how to analyze with the **Method** menu:
 
-- **Procedural only** - runs on your device with no model: sentence-length variation (burstiness), vocabulary variety, repetition, stock AI phrasing and structural habits.
-- **Embedded model** - adds perplexity, GLTR token ranks and a Fast-DetectGPT-style curvature score, all from the token probabilities of your local model. Hosted models do not expose these, so this needs an embedded model.
-- **Connected model judge** - asks your connected model for its own opinion of a page or day. The text is sent to that model, whether embedded, on a server or in the cloud. Models are poor at recognising their own writing, so treat it as one weak signal.
+- **Procedural** - runs on your device with no model: sentence-length variation (burstiness), vocabulary variety, repetition, stock AI phrasing and structural habits.
+- **Procedural + AI** - also scores the text with a model you choose in the **Model** menu, and shows the two scores side by side. The menu lists model files on this computer and the models your connected server offers; the same menu appears in the writing assistant. A model on this computer adds perplexity, GLTR token ranks and a Fast-DetectGPT-style curvature score from its token probabilities. A server model cannot expose those, so it gives its own opinion of a page or day instead; the text is sent to that server. Models are poor at recognising their own writing, so treat that opinion as one weak signal.
 
 ## Watermarks
 

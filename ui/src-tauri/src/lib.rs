@@ -1565,6 +1565,7 @@ pub fn run() {
             commands::knowledge::ai_reapply_summary_insert,
             commands::knowledge::ai_ask,
             commands::knowledge::ai_ask_stream,
+            commands::writing::ai_list_model_options,
             commands::knowledge::get_chat_preferences,
             commands::knowledge::set_chat_preferences,
             commands::knowledge::ai_cancel_stream,

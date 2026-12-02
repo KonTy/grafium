@@ -167,6 +167,7 @@ pub async fn ai_analyze_writing(
     app_state: State<'_, crate::AppState>,
     blocks: Vec<WritingInputBlock>,
     operation_id: String,
+    model: Option<grafium_core::ai::model_choice::ModelChoice>,
 ) -> Result<WritingAnalysis, String> {
     let operation = Operation::register(operation_id)?;
     let blocks = {
@@ -182,9 +183,8 @@ pub async fn ai_analyze_writing(
     if !engine.is_llm_ready() {
         return Err("AI is disabled or the configured writing model is not ready.".into());
     }
-    let llm = engine
-        .llm_provider()
-        .ok_or("No writing model is configured.")?;
+    let resolved = engine.resolve_llm(model.as_ref()).map_err(|e| e.to_string())?;
+    let llm = resolved.get();
     writing::analyze_writing(llm, &blocks, configured_context(engine), &operation.cancel)
         .await
         .map_err(|e| e.to_string())
@@ -197,13 +197,15 @@ pub async fn ai_analyze_writing(
 pub async fn ai_score_text_tokens(
     state: State<'_, KnowledgeState>,
     text: String,
+    model: Option<grafium_core::ai::model_choice::ModelChoice>,
 ) -> Result<Option<grafium_core::ai::traits::TokenScores>, String> {
     let guard = state.engine.read().await;
     let engine = guard.as_ref().ok_or("AI is not initialized.")?;
     if !engine.is_llm_ready() {
         return Err("AI is disabled or the configured model is not ready.".into());
     }
-    let llm = engine.llm_provider().ok_or("No model is configured.")?;
+    let resolved = engine.resolve_llm(model.as_ref()).map_err(|e| e.to_string())?;
+    let llm = resolved.get();
     llm.score_text(&text, &grafium_core::ai::traits::CompletionOptions::default())
         .await
         .map_err(|e| e.to_string())
@@ -216,6 +218,7 @@ pub async fn ai_rewrite_writing(
     app_state: State<'_, crate::AppState>,
     blocks: Vec<WritingInputBlock>,
     operation_id: String,
+    model: Option<grafium_core::ai::model_choice::ModelChoice>,
 ) -> Result<WritingRewriteResult, String> {
     let operation = Operation::register(operation_id)?;
     let source_blocks = {
@@ -231,9 +234,8 @@ pub async fn ai_rewrite_writing(
     if !engine.is_llm_ready() {
         return Err("AI is disabled or the configured writing model is not ready.".into());
     }
-    let llm = engine
-        .llm_provider()
-        .ok_or("No writing model is configured.")?;
+    let resolved = engine.resolve_llm(model.as_ref()).map_err(|e| e.to_string())?;
+    let llm = resolved.get();
     let rewritten = writing::rewrite_writing_with_diagnostics(
         llm,
         &source_blocks,
@@ -384,4 +386,15 @@ mod tests {
         assert!(cancel.check().is_err());
         assert!(OPERATIONS.lock().unwrap().is_empty());
     }
+}
+
+/// Chat models the user can choose from: files on this computer and the
+/// connected server's models. Shared by every feature that offers a picker.
+#[tauri::command(rename_all = "camelCase")]
+pub async fn ai_list_model_options(
+    state: State<'_, KnowledgeState>,
+) -> Result<Vec<grafium_core::ai::model_choice::ModelOption>, String> {
+    let guard = state.engine.read().await;
+    let engine = guard.as_ref().ok_or("AI is not initialized.")?;
+    Ok(engine.list_model_options().await)
 }
