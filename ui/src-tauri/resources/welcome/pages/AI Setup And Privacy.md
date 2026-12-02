@@ -18,11 +18,25 @@ Chat's **Library** context for that request. See [[Help - Private Reader]] and
 
 For additional Chat-only server models, open **Chat model connections** in the
 AI settings. Add an OpenAI-compatible base URL ending in `/v1`, an optional API
-key, and select **Discover models**. Discovery reads `GET /models` without
+key, and select **Find all models**. Discovery reads `GET /models` without
 inference or note text. Enable the returned models, choose a default for new
 chats, and **Save Chat models**. Each conversation has its own model picker.
 Existing conversations keep their previous choice. Indexing, embedding,
 transcription, and other AI defaults below are not replaced.
+
+The general OpenAI-compatible provider form also has **Find all models** and a
+discovered **LLM Model** menu. **Save endpoint for Chat** saves its catalog without
+applying the general provider or embedding settings. **Save Configuration** applies
+those general settings separately. Spark imports default new chats to **Use
+currently loaded model**: readiness is read once per new conversation, never polled
+per token. No ready or enabled loaded model means an actionable error, not a switch.
+
+Chat's **On this computer** choices list GGUFs from the configured and default model
+folders. Browse a specific file on another disk with **Choose GGUF file**, or refresh
+after adding files. Grafium does not search the whole drive, import a duplicate, or
+load weights during discovery. Each conversation pins its local path and reuses the
+shared native worker with existing resource and acceleration settings. Missing or
+unusable files are reported; there is no fallback to an endpoint.
 
 Connections and keys are stored in the app configuration, outside graphs and
 graph sync; keys are not encrypted at rest. Protect your device account and

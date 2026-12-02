@@ -10,6 +10,7 @@ async fn exercise(
     window: tauri::WebviewWindow,
     endpoint: String,
     model: String,
+    local_path: Option<std::path::PathBuf>,
 ) -> Result<(), String> {
     let settings = serde_json::json!({
         "id": "synthetic-live-check", "name": "Synthetic live endpoint",
@@ -24,13 +25,32 @@ async fn exercise(
             const connection = {settings};
             let selected;
             let outcome;
+            let released = false;
+            const releaseReservation = async () => {{
+                if (selected?.owned_by !== "spark-model-gateway" || released) return;
+                const release = [...document.querySelectorAll(".assistant-conversation button")]
+                    .find(button => button.textContent.trim() === "Release reservation");
+                if (!release || release.disabled) throw new Error("Native Chat release control is unavailable");
+                release.click();
+                const deadline = Date.now() + 20000;
+                while (Date.now() < deadline &&
+                    !document.querySelector(".assistant-conversation")?.textContent.includes("This conversation's reservation was released.")) {{
+                    await new Promise(resolve => setTimeout(resolve, 100));
+                }}
+                if (!document.querySelector(".assistant-conversation")?.textContent.includes("This conversation's reservation was released.")) {{
+                    throw new Error("The native conversation reservation was not released");
+                }}
+                released = true;
+            }};
             try {{
             const catalog = await invoke("discover_chat_models", {{ connection }});
             selected = catalog.find(model => model.id === {model});
             if (!selected) throw new Error("Requested live model is not in the catalog");
             connection.models = catalog;
             await invoke("save_chat_model_settings", {{
-                settings: {{ connections: [connection], defaultModel: {{ connectionId: connection.id, modelId: selected.id }} }}
+                settings: {{ connections: [connection],
+                    defaultLoadedConnectionId: selected.owned_by === "spark-model-gateway" ? connection.id : null,
+                    defaultModel: selected.owned_by === "spark-model-gateway" ? null : {{ connectionId: connection.id, modelId: selected.id }} }}
             }});
             const waitFor = async (read, timeout = 20000) => {{
                 const deadline = Date.now() + timeout;
@@ -71,30 +91,49 @@ async fn exercise(
             }}
             if (!saved) throw new Error("Native chat did not persist its model selection");
             outcome = {{ messages, errors, savedSelection: JSON.parse(saved.modelSelectionJson) }};
-            }} finally {{
-                if (selected?.owned_by === "spark-model-gateway") {{
-                    const release = [...document.querySelectorAll(".assistant-conversation button")]
-                        .find(button => button.textContent.trim() === "Release reservation");
-                    if (release && !release.disabled) {{
-                        release.click();
-                        const deadline = Date.now() + 20000;
-                        while (Date.now() < deadline &&
-                            !document.querySelector(".assistant-conversation")?.textContent.includes("This conversation's reservation was released.")) {{
-                            await new Promise(resolve => setTimeout(resolve, 100));
-                        }}
-                        if (!document.querySelector(".assistant-conversation")?.textContent.includes("This conversation's reservation was released.")) {{
-                            throw new Error("The native conversation reservation was not released");
-                        }}
-                    }} else {{
-                        throw new Error("Native Chat release control is unavailable; check the diagnostic reservation");
-                    }}
+            const localPath = {local_path};
+            if (localPath) {{
+                await releaseReservation();
+                const localOption = [...picker.options].find(option => {{
+                    try {{ return JSON.parse(option.value).localModelPath === localPath; }} catch {{ return false; }}
+                }});
+                if (!localOption) throw new Error("The native GGUF catalog did not expose the model");
+                picker.value = localOption.value;
+                picker.dispatchEvent(new Event("change", {{ bubbles: true }}));
+                const library = await invoke("library_chat_available", {{
+                    modelSelection: {{ localModelPath: localPath }}, conversationId: saved.id,
+                }});
+                if (!library.available) throw new Error("The selected embedded model was rejected by the Library privacy gate");
+                input.value = "Reply with exactly READY and nothing else.";
+                input.dispatchEvent(new Event("input", {{ bubbles: true }}));
+                (await waitFor(() => {{
+                    const button = document.querySelector('button[aria-label="Send"]');
+                    return button && !button.disabled ? button : null;
+                }})).click();
+                await waitFor(() => document.querySelectorAll(".assistant-conversation .msg").length >= 4);
+                await waitFor(() => document.querySelector('button[aria-label="Send"]'), 180000);
+                outcome.localMessages = [...document.querySelectorAll(".assistant-conversation .msg")].slice(2).map(node => node.textContent);
+                outcome.errors.push(...[...document.querySelectorAll(".assistant-conversation [role=alert]")].map(node => node.textContent));
+                let localSaved;
+                const deadline = Date.now() + 20000;
+                while (!localSaved && Date.now() < deadline) {{
+                    localSaved = (await invoke("list_chat_threads", {{}})).find(thread => {{
+                        try {{ return JSON.parse(thread.modelSelectionJson).localModelPath === localPath; }} catch {{ return false; }}
+                    }});
+                    if (!localSaved) await new Promise(resolve => setTimeout(resolve, 100));
                 }}
+                if (!localSaved) throw new Error("Native embedded selection was not persisted");
+                outcome.localSavedSelection = JSON.parse(localSaved.modelSelectionJson);
+            }}
+            }} finally {{
+                await releaseReservation();
             }}
             window.__chatProbe = {{ done: true, ...outcome }};
         }})().catch(error => {{ window.__chatProbe = {{ done: true, error: String(error) }}; }});
         "started";
     "#,
-        model = serde_json::to_string(&model).unwrap()
+        model = serde_json::to_string(&model).unwrap(),
+        local_path = serde_json::to_string(&local_path).unwrap(),
     );
     // Let the compiled application finish its ordinary startup before driving it.
     tokio::time::sleep(Duration::from_secs(3)).await;
@@ -123,6 +162,15 @@ async fn exercise(
             if result["savedSelection"]["modelId"] != model {
                 return Err("Native Chat saved a different model".into());
             }
+            if local_path.is_some()
+                && !result["localMessages"].as_array().is_some_and(|messages| {
+                    messages
+                        .iter()
+                        .any(|message| message.as_str().is_some_and(|text| text.contains("READY")))
+                })
+            {
+                return Err("Native Chat did not display the embedded model's answer".into());
+            }
             return Ok(());
         }
         tokio::time::sleep(Duration::from_secs(1)).await;
@@ -136,7 +184,11 @@ fn native_chat_model_endpoint() {
     let endpoint =
         std::env::var("GRAFIUM_CHAT_TEST_ENDPOINT").expect("Set GRAFIUM_CHAT_TEST_ENDPOINT");
     let model = std::env::var("GRAFIUM_CHAT_TEST_MODEL").expect("Set GRAFIUM_CHAT_TEST_MODEL");
-    let home = tempfile::tempdir().unwrap();
+    let model_file = std::env::var_os("GRAFIUM_CHAT_TEST_GGUF").map(std::path::PathBuf::from);
+    let home = match model_file.as_ref() {
+        Some(path) => tempfile::tempdir_in(path.parent().unwrap()).unwrap(),
+        None => tempfile::tempdir().unwrap(),
+    };
     for (name, directory) in [
         ("HOME", "home"),
         ("XDG_CONFIG_HOME", "config"),
@@ -146,6 +198,26 @@ fn native_chat_model_endpoint() {
         let path = home.path().join(directory);
         std::fs::create_dir_all(&path).unwrap();
         std::env::set_var(name, path);
+    }
+    let local_path = model_file.map(|source| {
+        let directory = home.path().join("data/com.grafium.app/models");
+        std::fs::create_dir_all(&directory).unwrap();
+        let target = directory.join(source.file_name().unwrap());
+        std::fs::hard_link(source, &target).unwrap();
+        target
+    });
+    let native_enabled = local_path.is_some();
+    if native_enabled {
+        let executable = std::env::var_os("GRAFIUM_CHAT_TEST_WORKER")
+            .expect("Set GRAFIUM_CHAT_TEST_WORKER to the built Grafium executable");
+        let mut config = grafium_core::ai::worker::NativeHostConfig::new(
+            executable.into(),
+            grafium_core::ai::worker::WORKER_ARGUMENT,
+        );
+        config.force_cpu = true;
+        config.inference_threads = Some(2);
+        config.recovery_state_dir = Some(home.path().join("native-recovery"));
+        grafium_core::model_runtime::native::configure_with_options(config).unwrap();
     }
     let graph = grafium_core::Graph::open(&home.path().join("graph")).unwrap();
     let engine = grafium_core::KnowledgeEngine::new(
@@ -177,6 +249,8 @@ fn native_chat_model_endpoint() {
         .manage(crate::private_reader::ReaderState::default())
         .invoke_handler(tauri::generate_handler![
             super::chat_model_settings,
+            super::loaded_chat_model,
+            super::chat_local_models,
             super::save_chat_model_settings,
             super::discover_chat_models,
             super::release_chat_model,
@@ -210,7 +284,7 @@ fn native_chat_model_endpoint() {
             let window = app.get_webview_window("main").unwrap();
             let handle = app.handle().clone();
             tauri::async_runtime::spawn(async move {
-                let tested = exercise(window, endpoint, model).await;
+                let tested = exercise(window, endpoint, model, local_path).await;
                 *result.lock().unwrap() = Some(tested);
                 handle.exit(0);
             });
@@ -219,6 +293,9 @@ fn native_chat_model_endpoint() {
         .build(context)
         .unwrap();
     assert_eq!(app.run_return(|_, _| {}), 0);
+    if native_enabled {
+        grafium_core::model_runtime::native::worker::shutdown().unwrap();
+    }
     outcome
         .lock()
         .unwrap()

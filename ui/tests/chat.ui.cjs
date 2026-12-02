@@ -66,7 +66,7 @@ const cases = [
     await settings.getByRole("button", { name: "Add connection", exact: true }).click();
     await settings.getByRole("textbox", { name: "Connection name", exact: true }).fill("Synthetic Spark");
     await settings.getByRole("textbox", { name: "Connection base URL", exact: true }).fill("http://synthetic-server.invalid/v1");
-    await settings.getByRole("button", { name: "Discover models", exact: true }).click();
+    await settings.getByRole("button", { name: "Find all models", exact: true }).click();
     await settings.getByText("2 enabled", { exact: true }).waitFor();
     assert.equal(await page.evaluate(() => window.__assistantFixture.requests.length), 0);
     await settings.getByRole("combobox", { name: "Default Chat model", exact: true }).selectOption({ label: "Synthetic One" });
@@ -107,6 +107,62 @@ const cases = [
     if (process.env.UI_TEST_SCREENSHOT_DIR) await panel(page).screenshot({
       path: require("node:path").join(process.env.UI_TEST_SCREENSHOT_DIR, "grafium-model-picker-after.png"),
     });
+  }],
+
+  ["Provider dialog finds models, defaults to loaded Spark, and switches to embedded Chat", { global: true }, async (page) => {
+    const picker = () => panel(page).getByRole("combobox", { name: "Chat model", exact: true });
+    await page.keyboard.press("Alt+s");
+    const section = page.locator("details.settings-section").filter({ has: page.locator(".ai-settings") });
+    if (await section.getAttribute("open") === null) await section.locator("summary").click();
+    const ai = page.locator(".ai-settings");
+    await ai.getByRole("button", { name: "Local", exact: true }).click();
+    await ai.locator("#ai-local-base-url").fill("http://synthetic-server.invalid/v1");
+    const providerForm = ai.locator(".settings-section").filter({ has: page.locator("#ai-local-base-url") });
+    await providerForm.scrollIntoViewIfNeeded();
+    if (process.env.UI_TEST_SCREENSHOT_DIR) await providerForm.screenshot({
+      path: require("node:path").join(process.env.UI_TEST_SCREENSHOT_DIR, "grafium-provider-discovery-before.png"),
+    });
+    await ai.getByRole("button", { name: "Find all models", exact: true }).click();
+    await ai.locator("#ai-local-llm-model").selectOption("synthetic-two");
+    if (process.env.UI_TEST_SCREENSHOT_DIR) await providerForm.screenshot({
+      path: require("node:path").join(process.env.UI_TEST_SCREENSHOT_DIR, "grafium-provider-discovery-after.png"),
+    });
+    await ai.getByRole("button", { name: "Save endpoint for Chat", exact: true }).click();
+    await ai.getByText("Endpoint saved for Chat; other AI settings are unchanged.").waitFor();
+    assert.ok((await ai.getByRole("combobox", { name: "Default Chat model", exact: true }).inputValue()).startsWith("loaded:"));
+    await page.keyboard.press("Alt+c");
+    await picker().waitFor();
+    assert.equal(await picker().inputValue(), "", "an existing conversation stays pinned");
+    await page.locator("button.new-chat").click();
+    await page.waitForFunction(() => document.querySelector('select[aria-label="Chat model"]')?.value.includes("synthetic-one"));
+    await context(page).selectOption("none");
+    assert.equal((await send(page, "Use the already loaded model")).args.modelSelection.modelId, "synthetic-one");
+    const counts = await page.evaluate(() => ({
+      status: window.__assistantFixture.calls.filter(call => call.cmd === "loaded_chat_model").length,
+      catalog: window.__assistantFixture.calls.filter(call => call.cmd === "discover_chat_models").length,
+      local: window.__assistantFixture.calls.filter(call => call.cmd === "chat_local_models").length,
+    }));
+    assert.equal(counts.status, 1);
+    assert.equal(counts.catalog, 1);
+    const localValue = await picker().locator("option").filter({ hasText: "local-chat.gguf" }).getAttribute("value");
+    await picker().selectOption(localValue);
+    const local = await send(page, "Use a model on this computer");
+    assert.deepEqual(local.args.modelSelection, { localModelPath: "/synthetic/models/local-chat.gguf" });
+    assert.equal(await panel(page).getByRole("button", { name: "Release reservation", exact: true }).count(), 0);
+    const after = await page.evaluate(() => ({
+      status: window.__assistantFixture.calls.filter(call => call.cmd === "loaded_chat_model").length,
+      catalog: window.__assistantFixture.calls.filter(call => call.cmd === "discover_chat_models").length,
+      local: window.__assistantFixture.calls.filter(call => call.cmd === "chat_local_models").length,
+      aiWrites: window.__assistantFixture.calls.filter(call => call.cmd === "ai_set_config"),
+      saved: window.__assistantFixture.calls.filter(call => call.cmd === "save_chat_thread").at(-1).args.thread.modelSelectionJson,
+    }));
+    assert.deepEqual({ status: after.status, catalog: after.catalog, local: after.local }, counts, "questions and streamed text never rescan models or reread status");
+    assert.deepEqual(JSON.parse(after.saved), local.args.modelSelection);
+    assert.deepEqual(after.aiWrites, []);
+    await page.evaluate(() => { window.__assistantFixture.loadedModelError = "No Spark model is ready"; });
+    await page.locator("button.new-chat").click();
+    await panel(page).getByText(/Could not choose the default model:.*No Spark model is ready/).waitFor();
+    assert.equal(await button(page, "Send").isDisabled(), true);
   }],
 
   ["Chat disables Library context when no on-device chat model is available", { global: true }, async (page) => {

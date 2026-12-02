@@ -144,14 +144,10 @@ interface QueueEntry {
   onPosition: (position: number) => void;
   grant: () => void;
   granted: boolean;
+  slots: number;
 }
 
 const entries: QueueEntry[] = [];
-
-function slots(): number {
-  if (capability.parallel) return Number.MAX_SAFE_INTEGER;
-  return Math.max(1, capability.slots ?? 1);
-}
 
 function runningCount(): number {
   return entries.filter((entry) => entry.granted).length;
@@ -160,7 +156,7 @@ function runningCount(): number {
 function pump(): void {
   for (const entry of entries) {
     if (entry.granted) continue;
-    if (runningCount() >= slots()) break;
+    if (runningCount() >= entry.slots) break;
     entry.granted = true;
     entry.onPosition(0);
     entry.grant();
@@ -194,15 +190,16 @@ function drop(id: string): void {
 export async function acquireChatSlot(
   id: string,
   onPosition: (position: number) => void,
+  selectedCapability?: ChatConcurrency,
 ): Promise<() => void> {
-  await loadChatConcurrency();
-  if (capability.parallel) {
+  const provider = selectedCapability ?? await loadChatConcurrency();
+  if (provider.parallel) {
     // Nothing to coordinate: let it run and make releasing a no-op.
     return () => {};
   }
 
   await new Promise<void>((resolve) => {
-    entries.push({ id, onPosition, grant: resolve, granted: false });
+    entries.push({ id, onPosition, grant: resolve, granted: false, slots: Math.max(1, provider.slots ?? 1) });
     pump();
   });
   return () => drop(id);

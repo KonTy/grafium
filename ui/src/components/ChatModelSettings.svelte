@@ -1,7 +1,8 @@
 <script lang="ts">
   import SettingsHelp from "./SettingsHelp.svelte";
+  import EndpointModelDiscovery from "./EndpointModelDiscovery.svelte";
   import {
-    chatModelSettings, saveChatModelSettings, discoverChatModels, modelSelectionValue, parseModelSelection, selectedEndpointModel,
+    chatModelSettings, saveChatModelSettings, modelSelectionValue, parseModelSelection, selectedEndpointModel,
     type ChatModelSettings, type ChatConnection, type EndpointModel,
   } from "../lib/chatModels";
 
@@ -24,25 +25,31 @@
     return () => { disposed = true; };
   });
 
-  async function discover(connection: ChatConnection) {
-    if (busy) return;
-    busy = true; error = ""; message = "";
-    try {
-      const models = await discoverChatModels($state.snapshot(connection));
-      catalogs = { ...catalogs, [connection.id]: models };
-      connection.models = models;
-      message = models.length ? `Discovered ${models.length} models. Choose which to enable, then save.` : "The endpoint returned no models.";
-    } catch (cause) { error = `Discovery failed: ${String(cause)}`; }
-    finally { busy = false; }
+  function defaultValue() {
+    return settings.defaultLoadedConnectionId
+      ? `loaded:${settings.defaultLoadedConnectionId}` : modelSelectionValue(settings.defaultModel);
   }
 
-  async function save() {
-    if (busy) return;
+  export async function useConnection(connection: ChatConnection) {
+    if (!loaded || busy) throw new Error("Wait for Chat settings to finish loading or saving.");
+    const existing = settings.connections.find(value => value.baseUrl.replace(/\/+$/, "") === connection.baseUrl.replace(/\/+$/, ""));
+    const saved = { ...connection, id: existing?.id || crypto.randomUUID(), name: existing?.name || connection.name };
+    settings.connections = [...settings.connections.filter(value => value.id !== saved.id), saved];
+    catalogs = { ...catalogs, [saved.id]: saved.models };
+    if (saved.models.some(model => model.owned_by === "spark-model-gateway")) {
+      settings.defaultLoadedConnectionId = saved.id; settings.defaultModel = null;
+    }
+    if (!await save()) throw new Error(error);
+  }
+
+  async function save(): Promise<boolean> {
+    if (busy) return false;
     busy = true; error = ""; message = "";
     try {
       await saveChatModelSettings($state.snapshot(settings));
       message = "Chat models saved. Existing conversations keep their selection.";
-    } catch (cause) { error = `Could not save Chat models: ${String(cause)}`; }
+      return true;
+    } catch (cause) { error = `Could not save Chat models: ${String(cause)}`; return false; }
     finally { busy = false; }
   }
 </script>
@@ -53,10 +60,12 @@
     <SettingsHelp title="Chat models and discovery">
       <p>Add an OpenAI-compatible base URL ending in /v1 and an optional API key. Discovery only reads the model catalog; it never loads a model or sends notes.</p>
       <p>Enable the models you want in Chat, then save. Choose a model beside the prompt for each conversation. The default below applies to new conversations only. Indexing, embeddings, transcription, and other AI defaults below are unchanged.</p>
+      <p>Use currently loaded model reads Spark readiness once for a new chat, then pins that choice. If no enabled model is ready, choose a model explicitly. Reservation checks remain server-owned; status does not grant permission to replace another user's model.</p>
       <p>Questions go to the selected endpoint with the context shown in Chat. There is no fallback to another model. A cold server may take several minutes to load. Private Library context requires an on-device model.</p>
       <p>Spark reservations are per conversation. Use Release reservation beside the prompt when finished; it never releases another conversation. Other sessions may need to release their reservations before you can switch models.</p>
     </SettingsHelp>
   </header>
+  <p>Enter an endpoint URL, find its models, then save. Choose a model beside any Chat prompt.</p>
   {#if loading}<p role="status">Loading Chat models…</p>
   {:else}
     {#each settings.connections as connection (connection.id)}
@@ -65,8 +74,13 @@
         <label>Name <input aria-label="Connection name" bind:value={connection.name} /></label>
         <label>Base URL <input aria-label="Connection base URL" type="url" placeholder="http://your-server:8000/v1" bind:value={connection.baseUrl} /></label>
         <label>API key (optional) <input aria-label="Connection API key" type="password" autocomplete="off" bind:value={connection.apiKey} /></label>
+        <EndpointModelDiscovery {connection} onModels={models => {
+          catalogs = { ...catalogs, [connection.id]: models };
+          connection.models = models;
+          if (!settings.defaultModel && !settings.defaultLoadedConnectionId
+            && models.some(model => model.owned_by === "spark-model-gateway")) settings.defaultLoadedConnectionId = connection.id;
+        }} />
         <div class="actions">
-          <button type="button" disabled={!connection.baseUrl.trim()} onclick={() => discover(connection)}>Discover models</button>
           <button type="button" onclick={() => { settings.connections = settings.connections.filter(value => value.id !== connection.id); }}>Remove connection</button>
         </div>
         {#if catalogs[connection.id]?.length}
@@ -96,14 +110,24 @@
       }}>Add connection</button>
     </div>
     <label>Default for new chats
-      <select aria-label="Default Chat model" disabled={busy || !loaded} value={modelSelectionValue(settings.defaultModel)}
-        onchange={event => { settings.defaultModel = parseModelSelection(event.currentTarget.value); }}>
+      <select aria-label="Default Chat model" disabled={busy || !loaded} value={defaultValue()}
+        onchange={event => {
+          const value = event.currentTarget.value;
+          settings.defaultLoadedConnectionId = value.startsWith("loaded:") ? value.slice(7) : null;
+          settings.defaultModel = settings.defaultLoadedConnectionId ? null : parseModelSelection(value);
+        }}>
         <option value="">Configured AI model</option>
         {#if settings.defaultModel && !selectedEndpointModel(settings, settings.defaultModel)}
           <option value={modelSelectionValue(settings.defaultModel)}>Unavailable default — choose another model</option>
         {/if}
+        {#if settings.defaultLoadedConnectionId && !settings.connections.some(connection => connection.id === settings.defaultLoadedConnectionId)}
+          <option value={`loaded:${settings.defaultLoadedConnectionId}`}>Unavailable loaded-model default — choose a connection</option>
+        {/if}
         {#each settings.connections as connection (connection.id)}
           <optgroup label={connection.name || "New connection"}>
+            {#if connection.models.some(model => model.owned_by === "spark-model-gateway")}
+              <option value={`loaded:${connection.id}`}>Use currently loaded model — {connection.name}</option>
+            {/if}
             {#each connection.models as model (model.id)}
               <option value={modelSelectionValue({ connectionId: connection.id, modelId: model.id })}>{model.name || model.id}</option>
             {/each}

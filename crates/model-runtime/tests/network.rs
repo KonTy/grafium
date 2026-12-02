@@ -70,6 +70,32 @@ async fn catalog_discovery_and_explicit_release_preserve_auth_and_session_withou
         .contains("x-opencode-session: grafium-synthetic-one"));
     assert!(body.is_null());
 
+    let (base, captured) = serve_response(
+        "200 OK",
+        "application/json",
+        r#"{"status":"ready","model":"second","active_requests":2}"#,
+        3,
+    )
+    .await;
+    let status = OpenAiCompatibleLlm::with_network(
+        &format!("{base}/v1"),
+        "",
+        Some("synthetic-key".into()),
+        network(),
+    )
+    .unwrap()
+    .spark_status()
+    .await
+    .unwrap();
+    assert_eq!(status.model.as_deref(), Some("second"));
+    assert_eq!(status.status, "ready");
+    let (headers, body) = captured.await.unwrap();
+    assert!(headers.starts_with("GET /v1/spark/status HTTP/1.1"));
+    assert!(headers
+        .to_ascii_lowercase()
+        .contains("authorization: bearer synthetic-key"));
+    assert!(body.is_null());
+
     let (base, captured) =
         serve_response("200 OK", "application/json", r#"{"released":true}"#, 7).await;
     OpenAiCompatibleLlm::with_network(&format!("{base}/v1"), "selected", None, network())

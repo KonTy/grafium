@@ -28,11 +28,14 @@ Small person and assistant icons sit beside **You** and **Grafium AI**; the
 sender names remain visible. **Copy** beside a finished answer copies its
 Markdown and sources, without the decorative icons.
 
-- **Chat model:** choose an enabled server model beside the prompt, or
+- **Chat model:** choose an enabled server model or a GGUF under **On this computer**, or
   **Configured AI model** for the existing AI default. Each conversation keeps
   its own selection across restarts. Add connections and discover models in
   **Settings > AI > Chat model connections**. Changing the new-chat default
-  does not retarget existing conversations or active requests.
+  does not retarget existing conversations or active requests. **Choose GGUF file**
+  opens a file on another drive without copying it or changing the general AI
+  settings. **Refresh local models** rereads the configured and default model
+  folders, non-recursively; discovery does not start inference.
 - **Up arrow / Send:** send the message, or press Enter. Shift+Enter adds a line.
   While an answer, edit plan, or action analysis is running, the same control
   becomes a **Stop** square. It cancels that request; partial answers stay visible.
@@ -75,11 +78,24 @@ model. Sending a question can trigger a cold start; the request allows up to
 20 minutes, with streaming keepalives accepted without inserting them into the
 answer. Errors remain visible and never switch to another provider.
 
+**Use currently loaded model** resolves Spark status once when a new conversation
+opens and pins the result. Existing conversations and manual choices are unchanged.
+If no enabled model is ready, choose a model explicitly or find and enable the
+loaded model in Settings; Grafium does not silently switch or load another model.
+Status is advisory: Spark's reservation checks still protect other users.
+
+GGUF conversations show **Embedded model** and use the existing shared native
+worker, tokenizer, memory checks, and acceleration preferences. Additional native
+Chat requests queue visibly. Selecting a file does not load its weights; sending
+does. Disconnected or invalid files produce an error without provider fallback.
+
 For Spark, **Release reservation** releases only this conversation. Stop cancels
 the request, not the persistent server reservation. Release when you finish;
 another conversation or client can otherwise prevent a model switch. Closing
 Grafium does not automatically release these explicit reservations.
-Server conversations keep their opening-question title, which you can rename,
+Release a Spark reservation before switching that conversation to an embedded
+model; changing the picker alone does not release the server claim.
+Explicit-model conversations keep their opening-question title, which you can rename,
 without an extra naming request to the configured default model.
 
 ## Ask AI to organize and draft

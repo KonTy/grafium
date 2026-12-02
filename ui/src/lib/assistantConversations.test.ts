@@ -4,11 +4,12 @@ import type { AssistantRequest } from "./assistant";
 import {
   getGlobalConversation, getSourceConversation, getAssistantConversation, sendAssistantQuestion,
   assistantConversationRunning, stopAssistantConversation, newAssistantConversation, stopAllAssistantConversations,
+  initializeAssistantModel,
 } from "./assistantConversations";
 
-const mocks = vi.hoisted(() => ({ graph: vi.fn(), flush: vi.fn(), flushAll: vi.fn(), chat: vi.fn(), cancel: vi.fn(), saveChatThread: vi.fn(), settings: vi.fn(), title: vi.fn() }));
+const mocks = vi.hoisted(() => ({ graph: vi.fn(), flush: vi.fn(), flushAll: vi.fn(), chat: vi.fn(), cancel: vi.fn(), saveChatThread: vi.fn(), settings: vi.fn(), defaultModel: vi.fn(), title: vi.fn() }));
 vi.mock("./chatModels", async original => ({
-  ...await original<typeof import("./chatModels")>(), chatModelSettings: mocks.settings,
+  ...await original<typeof import("./chatModels")>(), chatModelSettings: mocks.settings, defaultChatModel: mocks.defaultModel,
 }));
 vi.mock("./api", () => ({ getGraphInfo: mocks.graph }));
 vi.mock("./editorPersistence", () => ({ flushPageEditors: mocks.flush, flushAllPageEditors: mocks.flushAll }));
@@ -30,6 +31,7 @@ beforeEach(() => {
   mocks.cancel.mockResolvedValue(undefined);
   mocks.saveChatThread.mockResolvedValue(undefined);
   mocks.settings.mockResolvedValue({ connections: [], defaultModel: null });
+  mocks.defaultModel.mockImplementation(async settings => settings.defaultModel ? { ...settings.defaultModel } : null);
   mocks.title.mockResolvedValue("");
   mocks.chat.mockImplementation(async (_request: AssistantRequest, handlers: ResearchStreamHandlers) => {
     handlers.onChunk("A complete answer.");
@@ -44,6 +46,36 @@ function deferred() {
 }
 
 describe("one conversation lifecycle for both placements", () => {
+  it("joins default resolution across placements and preserves an explicit choice made while waiting", async () => {
+    const loading = deferred();
+    mocks.defaultModel.mockImplementationOnce(async () => { await loading.promise; return { connectionId: "spark", modelId: "loaded" }; });
+    const thread = getGlobalConversation(graphPath);
+    const settings = { connections: [], defaultModel: null, defaultLoadedConnectionId: "spark" };
+    const first = initializeAssistantModel(thread, settings);
+    const second = initializeAssistantModel(thread, settings);
+    thread.modelSelection = { localModelPath: "/synthetic/chosen.gguf" };
+    loading.resolve();
+    await Promise.all([first, second]);
+    expect(mocks.defaultModel).toHaveBeenCalledOnce();
+    expect(thread.modelSelection).toEqual({ localModelPath: "/synthetic/chosen.gguf" });
+    thread.draft = "Local question";
+    await sendAssistantQuestion(thread);
+    expect(mocks.chat.mock.calls[0][0].modelSelection).toEqual(thread.modelSelection);
+    expect(mocks.defaultModel).toHaveBeenCalledOnce();
+    expect(JSON.parse(mocks.saveChatThread.mock.calls.at(-1)![0].modelSelectionJson)).toEqual(thread.modelSelection);
+  });
+
+  it("does not invoke or fall back when no loaded Spark model is ready", async () => {
+    mocks.defaultModel.mockRejectedValueOnce(new Error("No Spark model is ready"));
+    const thread = getGlobalConversation(graphPath);
+    thread.draft = "Keep this question";
+    await sendAssistantQuestion(thread);
+    expect(thread.error).toContain("No Spark model is ready");
+    expect(thread.draft).toBe("Keep this question");
+    expect(mocks.chat).not.toHaveBeenCalled();
+    expect(mocks.title).not.toHaveBeenCalled();
+  });
+
   it("uses the new-chat default once and freezes the selected model before flushing editors", async () => {
     const selected = { connectionId: "lan", modelId: "one" };
     mocks.settings.mockResolvedValue({ connections: [], defaultModel: selected });
@@ -53,7 +85,8 @@ describe("one conversation lifecycle for both placements", () => {
     source.draft = "Synthetic endpoint question";
     const pending = sendAssistantQuestion(source);
     await vi.waitFor(() => expect(mocks.flush).toHaveBeenCalled());
-    source.modelSelection!.modelId = "two";
+    if (!source.modelSelection || !("modelId" in source.modelSelection)) throw new Error("Expected an endpoint selection");
+    source.modelSelection.modelId = "two";
     saving.resolve();
     await pending;
     expect(mocks.chat.mock.calls[0][0]).toMatchObject({

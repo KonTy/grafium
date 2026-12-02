@@ -10,7 +10,7 @@ import {
   type AssistantContext, type AssistantMode,
 } from "./assistant";
 import { isLibraryIndexOffError } from "./libraryIndex";
-import { chatModelSettings, modelSelectionValue, parseModelSelection, type ChatModelSelection } from "./chatModels";
+import { chatModelSettings, defaultChatModel, isEmbeddedSelection, modelSelectionValue, parseModelSelection, type ChatModelSelection, type ChatModelSettings } from "./chatModels";
 import {
   acquireChatSlot, cancelChatSlot, currentChatConcurrency, deriveChatTitle, deleteChatThread,
   listChatThreads, loadChatThread, parseContext, parseMode, queueWaitLabel,
@@ -60,6 +60,24 @@ const conversations = new Map<string, AssistantThread>();
 const sourceConversations = new Map<string, string>();
 export const assistantConversationChanges = writable(0);
 export function updateAssistantConversation(): void { assistantConversationChanges.update((version) => version + 1); }
+
+const choosingModels = new WeakMap<AssistantThread, { generation: number; promise: Promise<void> }>();
+export async function initializeAssistantModel(thread: AssistantThread, settings?: ChatModelSettings): Promise<void> {
+  if (thread.modelSelection !== undefined) return;
+  const generation = thread.generation;
+  const pending = choosingModels.get(thread);
+  if (pending?.generation === generation) return pending.promise;
+  const promise = (async () => {
+    const selection = await defaultChatModel(settings ?? await chatModelSettings());
+    if (thread.generation !== generation || thread.modelSelection !== undefined) return;
+    thread.modelSelection = selection;
+    thread.modelSelectionError = null;
+    updateAssistantConversation();
+  })();
+  choosingModels.set(thread, { generation, promise });
+  try { await promise; }
+  finally { if (choosingModels.get(thread)?.promise === promise) choosingModels.delete(thread); }
+}
 
 export const GRAPH_CONTEXT_LABEL = "Graph";
 
@@ -218,22 +236,20 @@ export async function sendAssistantQuestion(
     if ((await getGraphInfo()).path !== thread.graphPath) throw new Error("The graph changed. Return to the original graph before asking.");
     if (!live()) return;
     if (modelSelection === undefined) {
-      const settings = await chatModelSettings();
+      await initializeAssistantModel(thread);
       if (!live()) return;
-      modelSelection = settings.defaultModel ? { ...settings.defaultModel } : null;
-      thread.modelSelection = modelSelection ? { ...modelSelection } : null;
-      updateAssistantConversation();
+      modelSelection = thread.modelSelection ? { ...thread.modelSelection } : null;
     }
     // An embedded model serves one request at a time. Waiting here, visibly,
     // beats blocking inside the Rust worker where the user sees only a
     // spinner that looks like a hang.
-    releaseSlot = modelSelection ? () => {} : await acquireChatSlot(requestId, (position) => {
+    releaseSlot = modelSelection && !isEmbeddedSelection(modelSelection) ? () => {} : await acquireChatSlot(requestId, (position) => {
       if (!live()) return;
       thread.queuePosition = position;
-      const label = queueWaitLabel(position, currentChatConcurrency().provider);
+      const label = queueWaitLabel(position, isEmbeddedSelection(modelSelection) ? "embedded" : currentChatConcurrency().provider);
       thread.note = label;
       dispatch(thread, { type: "note", at: Date.now(), text: label });
-    });
+    }, isEmbeddedSelection(modelSelection) ? { parallel: false, slots: 1, provider: "embedded" } : undefined);
     if (!live()) {
       releaseSlot();
       return;

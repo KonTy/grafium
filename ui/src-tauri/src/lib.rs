@@ -1464,6 +1464,8 @@ pub fn run() {
             commands::chat::chat_concurrency,
             commands::chat::suggest_chat_title,
             commands::chat_models::chat_model_settings,
+            commands::chat_models::loaded_chat_model,
+            commands::chat_models::chat_local_models,
             commands::chat_models::save_chat_model_settings,
             commands::chat_models::discover_chat_models,
             commands::chat_models::release_chat_model,

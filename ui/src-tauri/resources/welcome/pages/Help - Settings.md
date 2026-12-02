@@ -15,6 +15,11 @@ In **AI / Knowledge Engine > Chat model connections**, discover and enable
 OpenAI-compatible models and choose the default for new chats. These settings
 do not change existing conversations or other AI features. See
 [[AI Setup And Privacy]] and [[Help - Chat]] for data flow and reservations.
+The general OpenAI-compatible provider form also offers **Find all models**,
+a discovered model menu, and **Save endpoint for Chat**. The latter does not
+apply general AI or embedding configuration. Spark new-chat defaults can reuse
+the currently loaded model. Chat also lists local GGUF files and can browse a
+specific file on another drive without changing general AI settings.
 In Asset Cleanup, **Completion history** has its own help button explaining
 the preview-and-backup operation; its preview and completion results remain
 beside the controls. **Unused attachments** and **Asset trash** each have their

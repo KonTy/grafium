@@ -48,7 +48,7 @@ async function installAssistantFixture(page, options = {}) {
         calls: [], requests: [], contextCalls: [], cancellations: [], writes: [], legacyCalls: [],
         hold: false, connected: true, healthChecks: 0, configChecks: 0,
         indexFailure: false, indexBuilds: 0, gpuRetries: 0, libraryChatAvailable: true, libraryChatReason: null,
-        chatModels: { connections: [], defaultModel: null }, releases: [],
+        chatModels: { connections: [], defaultModel: null }, releases: [], loadedModelId: "synthetic-one", loadedModelError: null,
         config: {
           enabled: true, mode: "cloud",
           cloud: {
@@ -109,6 +109,11 @@ async function installAssistantFixture(page, options = {}) {
         }
         if (cmd === "chat_concurrency") return { parallel: true, slots: null, provider: "synthetic" };
         if (cmd === "chat_model_settings") return structuredClone(fixture.chatModels);
+        if (cmd === "loaded_chat_model") {
+          if (fixture.loadedModelError) throw new Error(fixture.loadedModelError);
+          return { connectionId: args.connectionId, modelId: fixture.loadedModelId };
+        }
+        if (cmd === "chat_local_models") return [{ localModelPath: "/synthetic/models/local-chat.gguf", name: "local-chat.gguf", sizeBytes: 1024 }];
         if (cmd === "save_chat_model_settings") { fixture.chatModels = structuredClone(args.settings); return; }
         if (cmd === "discover_chat_models") return [
           { id: "synthetic-one", name: "Synthetic One", owned_by: "spark-model-gateway", max_input_tokens: 8192, max_output_tokens: 2048 },

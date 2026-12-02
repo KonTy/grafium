@@ -4,6 +4,8 @@
   import RuntimeWarnings from "./RuntimeWarnings.svelte";
   import SettingsHelp from "./SettingsHelp.svelte";
   import ChatModelSettings from "./ChatModelSettings.svelte";
+  import EndpointModelDiscovery from "./EndpointModelDiscovery.svelte";
+  import { type EndpointModel, type ChatConnection } from "../lib/chatModels";
   import {
     aiGetConfig,
     aiSetConfig,
@@ -30,6 +32,25 @@
   let indexCount = $state<number | null>(null);
   let message = $state("");
   let messageType = $state<"success" | "error">("success");
+  let endpointModels = $state<EndpointModel[]>([]);
+  let savingChatEndpoint = $state(false);
+  let chatSettings = $state<{ useConnection: (connection: ChatConnection) => Promise<void> }>();
+  $effect(() => {
+    localBaseUrl; localApiKey; cloudBaseUrl; cloudApiKey; mode; localProvider; cloudProvider;
+    endpointModels = [];
+  });
+  async function useEndpointInChat() {
+    savingChatEndpoint = true;
+    try {
+      const connection = $state.snapshot(editedEndpoint);
+      connection.models = $state.snapshot(endpointModels);
+      if (!chatSettings) throw new Error("Chat settings are still loading.");
+      await chatSettings.useConnection(connection);
+      message = "Endpoint saved for Chat; other AI settings are unchanged.";
+      messageType = "success";
+    } catch (cause) { message = `Could not save the Chat endpoint: ${String(cause)}`; messageType = "error"; }
+    finally { savingChatEndpoint = false; }
+  }
 
   // Form state
   let enabled = $state(false);
@@ -50,6 +71,11 @@
   let cloudEmbeddingBaseUrl = $state("");
   let cloudEmbeddingApiKey = $state("");
   let cloudEmbeddingModel = $state("text-embedding-3-small");
+  const editedEndpoint = $derived<ChatConnection>({
+    id: "provider-form", name: "Model server", models: [],
+    baseUrl: mode === "local" ? localBaseUrl : cloudBaseUrl,
+    apiKey: mode === "local" ? localApiKey : cloudApiKey,
+  });
   let conceptEdgePrompt = $state("");
   let defaultConceptEdgePrompt = $state("");
   let promptAdvancedOpen = $state(false);
@@ -372,7 +398,7 @@
 
 <div class="ai-settings" data-help-context="ai">
   <h3>AI / Knowledge Engine</h3>
-  <ChatModelSettings />
+  <ChatModelSettings bind:this={chatSettings} />
 
   {#if isLoading}
     <div class="loading shimmer">Loading configuration...</div>
@@ -525,10 +551,21 @@
                 <label class="field-label" for="ai-local-api-key">API Key (optional)</label>
                 <input type="password" id="ai-local-api-key" bind:value={localApiKey} class="field-input" placeholder="****** if endpoint requires auth" />
               </div>
+              <EndpointModelDiscovery connection={editedEndpoint} onModels={models => { endpointModels = models; }} />
+              {#if endpointModels.length}
+                <button type="button" class="browse-btn" disabled={savingChatEndpoint} onclick={useEndpointInChat}>Save endpoint for Chat</button>
+              {/if}
             {/if}
             <div class="field-group">
               <label class="field-label" for="ai-local-llm-model">LLM Model</label>
-              <input type="text" id="ai-local-llm-model" bind:value={llmModel} class="field-input" placeholder="qwen2.5-coder-14b-instruct-awq, llama3.2, etc." />
+              {#if endpointModels.length}
+                <select id="ai-local-llm-model" class="field-select" bind:value={llmModel}>
+                  {#if !endpointModels.some(model => model.id === llmModel)}<option value={llmModel}>{llmModel} — choose a discovered model</option>{/if}
+                  {#each endpointModels as model (model.id)}<option value={model.id}>{model.name || model.id}</option>{/each}
+                </select>
+              {:else}
+                <input type="text" id="ai-local-llm-model" bind:value={llmModel} class="field-input" placeholder="qwen2.5-coder-14b-instruct-awq, llama3.2, etc." />
+              {/if}
             </div>
             <div class="field-group">
               <label class="field-label" for="ai-local-embedding-model">Embedding Model</label>
@@ -556,13 +593,26 @@
           </div>
           <div class="field-group">
             <label class="field-label" for="ai-cloud-model">Model</label>
-            <input type="text" id="ai-cloud-model" bind:value={cloudLlmModel} class="field-input"
-              placeholder={cloudProvider === "openai" ? "gpt-4o" : "claude-sonnet-4-20250514"} />
+            {#if cloudProvider === "openai_compatible" && endpointModels.length}
+              <select id="ai-cloud-model" class="field-select" bind:value={cloudLlmModel}>
+                {#if !endpointModels.some(model => model.id === cloudLlmModel)}<option value={cloudLlmModel}>{cloudLlmModel} — choose a discovered model</option>{/if}
+                {#each endpointModels as model (model.id)}<option value={model.id}>{model.name || model.id}</option>{/each}
+              </select>
+            {:else}
+              <input type="text" id="ai-cloud-model" bind:value={cloudLlmModel} class="field-input"
+                placeholder={cloudProvider === "openai" ? "gpt-4o" : "claude-sonnet-4-20250514"} />
+            {/if}
           </div>
           <div class="field-group">
             <label class="field-label" for="ai-cloud-api-key">API Key</label>
             <input type="password" id="ai-cloud-api-key" bind:value={cloudApiKey} class="field-input" placeholder="sk-..." />
           </div>
+          {#if cloudProvider === "openai_compatible"}
+            <EndpointModelDiscovery connection={editedEndpoint} onModels={models => { endpointModels = models; }} />
+            {#if endpointModels.length}
+              <button type="button" class="browse-btn" disabled={savingChatEndpoint} onclick={useEndpointInChat}>Save endpoint for Chat</button>
+            {/if}
+          {/if}
           <div class="field-group">
             <span class="field-label" id="ai-cloud-embedding-provider-label">Embedding Provider</span>
             <div class="choice-row" role="group" aria-labelledby="ai-cloud-embedding-provider-label">

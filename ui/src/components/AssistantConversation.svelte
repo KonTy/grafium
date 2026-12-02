@@ -1,6 +1,7 @@
 <script lang="ts">
   import { tick, untrack } from "svelte";
   import { open as openExternal } from "@tauri-apps/plugin-shell";
+  import { open as chooseFile } from "@tauri-apps/plugin-dialog";
   import ChatMessageBubble from "./ChatMessageBubble.svelte";
   import AssistantDiagnostics from "./AssistantDiagnostics.svelte";
   import PageAssistantTools from "./PageAssistantTools.svelte";
@@ -31,6 +32,7 @@
     assistantConversationChanges, updateAssistantConversation, assistantConversationRunning,
     sendAssistantQuestion, stopAssistantConversation, newAssistantConversation, GRAPH_CONTEXT_LABEL,
     type AssistantThread,
+    initializeAssistantModel,
   } from "../lib/assistantConversations";
   import { readingSelection } from "../lib/readingSelection";
   import { getLatestCurrentBlockAnchor, type CurrentBlockAnchor } from "../lib/currentBlockAnchor";
@@ -39,8 +41,8 @@
   import type { ChatThinkingTone } from "../lib/chatMessage";
   import type { PageNavigationTarget } from "../lib/navigation";
   import {
-    chatModelSettings, releaseChatModel, modelSelectionValue, parseModelSelection, selectedEndpointModel,
-    type ChatModelSettings,
+    chatModelSettings, chatLocalModels, isEmbeddedSelection, releaseChatModel, modelSelectionValue, parseModelSelection, selectedEndpointModel,
+    type ChatModelSettings, type LocalChatModel,
   } from "../lib/chatModels";
   import { persistConversation } from "../lib/assistantConversations";
 
@@ -61,6 +63,9 @@
   let modelSettings = $state<ChatModelSettings>({ connections: [], defaultModel: null });
   let modelsLoaded = $state(false);
   let modelsError = $state("");
+  let localModels = $state<LocalChatModel[]>([]);
+  let defaultResolving = $state(false);
+  let defaultRequestKey = "";
   let releasing = $state(false);
   let releaseMessage = $state("");
   let defaultChecking = $state(true);
@@ -105,11 +110,13 @@
   const status = $derived(statusDisplay(view.state ?? initialState(), now, reducedMotion));
   const trail = $derived(statusTrail(view.state ?? initialState(), now, reducedMotion));
   const selectedModel = $derived(selectedEndpointModel(modelSettings, view.modelSelection));
+  const embeddedSelection = $derived(isEmbeddedSelection(view.modelSelection) ? view.modelSelection : null);
   const modelSelectionKey = $derived(modelSelectionValue(view.modelSelection));
-  const connected = $derived(!view.modelSelectionError && (view.modelSelection ? !!selectedModel : defaultConnected));
-  const checking = $derived(view.modelSelection ? !modelsLoaded : defaultChecking || !modelsLoaded);
+  const connected = $derived(!view.modelSelectionError && (embeddedSelection ? true : view.modelSelection ? !!selectedModel : defaultConnected));
+  const checking = $derived(defaultResolving || (view.modelSelection ? !modelsLoaded : defaultChecking || !modelsLoaded));
   const provider = $derived(selectedModel
     ? { label: selectedModel.connection.name, detail: selectedModel.model.name || selectedModel.model.id }
+    : embeddedSelection ? { label: "On this computer", detail: embeddedSelection.localModelPath.split(/[\\/]/).at(-1) || "Embedded model" }
     : assistantProvider(config));
   const contextPageId = $derived(thread.sourcePageId ?? ("pageId" in view.context ? view.context.pageId : null));
   const focusedBlockId = $derived(blockId ?? (anchor?.pageId === contextPageId ? anchor?.blockId : null));
@@ -181,10 +188,41 @@
   });
 
   $effect(() => {
-    if (!modelsLoaded || view.modelSelection !== undefined) return;
-    thread.modelSelection = modelSettings.defaultModel ? { ...modelSettings.defaultModel } : null;
-    updateAssistantConversation();
+    if (!active || !modelsLoaded || view.modelSelection !== undefined) return;
+    const destination = thread;
+    const generation = destination.generation;
+    const key = `${destination.id}:${generation}`;
+    if (defaultRequestKey === key) return;
+    defaultRequestKey = key;
+    defaultResolving = true;
+    void initializeAssistantModel(destination, modelSettings).catch(cause => {
+      if (destination.modelSelection === undefined && destination.generation === generation) {
+        destination.modelSelectionError = `Could not choose the default model: ${String(cause)}`;
+      }
+    }).finally(() => { if (defaultRequestKey === key) defaultResolving = false; updateAssistantConversation(); });
   });
+
+  async function refreshLocalModels() {
+    try { localModels = await chatLocalModels(); }
+    catch (cause) { modelsError = `Could not list local models: ${String(cause)}`; }
+  }
+  $effect(() => {
+    if (!active) return;
+    void refreshLocalModels();
+    window.addEventListener("ai-configuration-changed", refreshLocalModels);
+    return () => window.removeEventListener("ai-configuration-changed", refreshLocalModels);
+  });
+  async function browseChatModel() {
+    try {
+      const path = await chooseFile({ multiple: false, title: "Choose a local Chat GGUF", filters: [{ name: "GGUF model", extensions: ["gguf"] }] });
+      if (typeof path !== "string") return;
+      thread.modelSelection = { localModelPath: path };
+      thread.modelSelectionError = null;
+      releaseMessage = "";
+      updateAssistantConversation();
+      void persistConversation(thread);
+    } catch (cause) { modelsError = `Could not choose a local model: ${String(cause)}`; }
+  }
 
   async function releaseReservation() {
     if (!thread.modelSelection || busy || releasing) return;
@@ -744,7 +782,7 @@
     {#if connectionError && !view.modelSelection}<p class="error-message" role="alert">{connectionError}</p>{/if}
     {#if modelsError || view.modelSelectionError}<p class="error-message" role="alert">{modelsError || view.modelSelectionError}</p>{/if}
     {#if releaseMessage}<p class="status-message" role="status">{releaseMessage}</p>{/if}
-    {#if view.modelSelection && !selectedModel && modelsLoaded}<p class="error-message" role="alert">This chat's model is unavailable. Choose a model below or enable it in Settings.</p>{/if}
+    {#if view.modelSelection && !embeddedSelection && !selectedModel && modelsLoaded}<p class="error-message" role="alert">This chat's model is unavailable. Choose a model below or enable it in Settings.</p>{/if}
     {#if !checking && !connected}
       <p class="connection-notice">Connect a model to send questions. <button class="text-button" onclick={onOpenSettings}>Configure in Settings</button>. Drafts and manual Notes remain available.</p>
     {/if}
@@ -788,6 +826,12 @@
         <label class="model-choice"><span class="control-label">Chat model</span>
           <select aria-label="Chat model" value={modelSelectionValue(view.modelSelection)}
             disabled={busy || !modelsLoaded || releasing} onchange={event => {
+              if (event.currentTarget.value === "local-refresh" || event.currentTarget.value === "local-browse") {
+                const value = event.currentTarget.value;
+                event.currentTarget.value = modelSelectionValue(thread.modelSelection);
+                if (value === "local-refresh") void refreshLocalModels(); else void browseChatModel();
+                return;
+              }
               thread.modelSelection = parseModelSelection(event.currentTarget.value);
               thread.modelSelectionError = null;
               releaseMessage = "";
@@ -795,9 +839,19 @@
               void persistConversation(thread);
             }}>
             <option value="">Configured AI model</option>
-            {#if view.modelSelection && !selectedModel}
+            {#if view.modelSelection && !embeddedSelection && !selectedModel && "modelId" in view.modelSelection}
               <option value={modelSelectionValue(view.modelSelection)}>Unavailable: {view.modelSelection.modelId}</option>
             {/if}
+            <optgroup label="On this computer">
+              {#if embeddedSelection && !localModels.some(model => model.localModelPath === embeddedSelection?.localModelPath)}
+                <option value={modelSelectionValue(embeddedSelection)}>{provider.detail}</option>
+              {/if}
+              {#each localModels as model (model.localModelPath)}
+                <option value={modelSelectionValue({ localModelPath: model.localModelPath })}>{model.name}</option>
+              {/each}
+              <option value="local-browse">Choose GGUF file…</option>
+              <option value="local-refresh">Refresh local models</option>
+            </optgroup>
             {#each modelSettings.connections as connection (connection.id)}
               <optgroup label={connection.name}>
                 {#each connection.models as model (model.id)}
@@ -845,9 +899,11 @@
           </select>
         </label>
         <div class="send-actions">
-          {#if selectedModel}
-            <button type="button" class="quiet-button" title={`${provider.detail}. Requests go only to this endpoint. A cold model may take several minutes to load.`}
-              onclick={onOpenSettings}>Server model</button>
+          {#if selectedModel || embeddedSelection}
+            <button type="button" class="quiet-button" title={embeddedSelection
+              ? `${provider.detail}. Uses the shared local worker and existing acceleration settings. Loads when you send.`
+              : `${provider.detail}. Requests go only to this endpoint. A cold model may take several minutes to load.`}
+              onclick={onOpenSettings}>{embeddedSelection ? "Embedded model" : "Server model"}</button>
           {:else}{#key thread.graphPath}
             <AssistantDiagnostics bind:this={diagnostics} {active} running={busy} {provider} {connected} {checking}
               noNotesExcludesHistory={view.context.kind === "none" && view.messages.length > 0}

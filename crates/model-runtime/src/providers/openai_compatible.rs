@@ -40,6 +40,14 @@ struct ModelsResponse {
     data: Vec<OpenAiModel>,
 }
 
+#[derive(Debug, Clone, Deserialize, Serialize)]
+pub struct SparkModelStatus {
+    pub status: String,
+    pub model: Option<String>,
+    #[serde(default)]
+    pub active_requests: usize,
+}
+
 impl OpenAiCompatibleLlm {
     pub fn new(base_url: &str, model: &str, api_key: Option<String>) -> Result<Self> {
         Self::with_network(
@@ -98,6 +106,14 @@ impl OpenAiCompatibleLlm {
         models.sort_by(|a, b| a.id.cmp(&b.id));
         models.dedup_by(|a, b| a.id == b.id);
         Ok(models)
+    }
+
+    pub async fn spark_status(&self) -> Result<SparkModelStatus> {
+        let response = self
+            .endpoint
+            .send(self.request(Method::GET, "spark/status"), &None)
+            .await?;
+        http::json(http::success(response)?, self.endpoint.limits(), &None).await
     }
 
     /// Explicitly release only this session on a Spark model gateway.

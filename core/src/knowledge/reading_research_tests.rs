@@ -794,7 +794,7 @@ async fn assistant_library_refuses_remote_chat_before_retrieval() {
         .unwrap();
     let selected = settings
         .selected(
-            &crate::ai::chat_models::ChatModelSelection {
+            &crate::ai::chat_models::ChatModelSelection::Endpoint {
                 connection_id: "remote".into(),
                 model_id: "synthetic".into(),
             },

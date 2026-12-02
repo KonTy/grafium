@@ -284,7 +284,7 @@ searching, querying, graph exploration, or flashcard review.
 | Research controls | Configure search engines, source/round limits, and workflow prompts. |
 | Source-specific conversations | Each source has its own thread and draft. Answers continue while the panel is hidden or another page is open. Requests retain their initiating context and mode. Returning restores that source's conversation; **New conversation** clears it and restores the default context and no-web mode. Switching graphs stops active requests. |
 | Several conversations at once | Chat keeps a list of conversations rather than one box, with a switcher to move between them. Each is named from its opening question; configured-default chats can then get a model-written title. Server-model chats keep the question title without a hidden request to another provider. A name you type yourself is never overwritten. Right-click to rename or delete. |
-| Per-conversation server models | Discover OpenAI-compatible endpoint catalogs in AI settings, enable models, and choose one beside each Chat prompt. A new-chat default leaves existing conversations and other AI settings unchanged. Questions, research, and Chat edit planning use the selected model with no provider fallback. Cold starts allow up to 20 minutes; Spark reservation release is explicit and conversation-scoped. Private Library context remains on-device only. |
+| Per-conversation models | **Find all models** discovers OpenAI-compatible catalogs in both AI provider and Chat connection settings. Choose server models or local GGUFs beside each prompt; browse another drive without copying weights or changing global AI configuration. Spark can resolve and pin its currently loaded model for each new chat, with an explicit error when none is ready or enabled. Existing conversations stay unchanged. Questions, research, and Chat edit planning use the selected model with no provider fallback. Local requests share the native worker and queue visibly. Server cold starts allow up to 20 minutes; Spark reservation release is conversation-scoped. Private Library context remains on-device only. |
 | Clearing chats out | One trash button covers both jobs: with nothing selected it deletes every chat, and with chats ticked it deletes only those. Hover a chat for its checkbox, shift-click for a range, **Escape** to clear. The confirmation names the exact scope and warns when a conversation being deleted is still mid-answer. |
 | Conversations are stored, and stay on this machine | The 50 most recent conversations are saved in the graph's `.grafium` folder and reloaded on restart. Sync never collects them, so they do not travel to a phone, a USB stick, or a file server -- a conversation can quote notes the other end has no business receiving. |
 | Conversation memory is recency-based | A conversation that still fits is sent in full. Once it does not, the last four turns are kept and everything older is cut to its first 220 characters and gathered into a recap, capped at about 4,000 characters and shrunk further when the prompt still does not fit. The recap is truncation, not a model-written summary, and old turns are not searchable by meaning -- unlike notes, there is no semantic recall over conversation history. The full transcript stays readable on screen; the limit is on what the model is sent. |
@@ -651,8 +651,12 @@ endpoint check with `GRAFIUM_CHAT_TEST_ENDPOINT` set to an OpenAI-compatible bas
 URL and `GRAFIUM_CHAT_TEST_MODEL` set to a discovered model ID:
 `cargo test -p grafium --lib native_chat_model_endpoint -- --ignored --nocapture --test-threads=1`.
 It sends one synthetic question through the real Chat UI, checks persistence,
-and explicitly releases its own Spark reservation. It uses temporary settings
-and a throwaway graph, never personal notes.
+and explicitly releases its own Spark reservation. Spark checks use its loaded-model
+default. To also qualify embedded Chat, set `GRAFIUM_CHAT_TEST_GGUF` to an existing
+GGUF and `GRAFIUM_CHAT_TEST_WORKER` to the built Grafium executable. It exposes
+the model through an isolated catalog, submits a real local request with CPU-only
+admission and two inference threads, checks persistence, and shuts down its worker.
+It uses temporary settings and a throwaway graph, never personal notes.
 
 Background-transparency coverage is included in `test:ui`. On Linux,
 `python3 ui/tests/transparency.webkit.py` additionally checks native WebKitGTK
