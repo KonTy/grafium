@@ -26,7 +26,7 @@ for fedora in 44 45; do
     --env "EXPECTED_VERSION=$version" \
     --env "EXPECTED_ARCH=$arch" \
     "fedora:$fedora" bash -euo pipefail -c '
-      dnf -y install /tmp/grafium.rpm python3 binutils
+      dnf -y install /tmp/grafium.rpm python3 binutils diffutils
       test "$(rpm -q --queryformat "%{VERSION}" grafium)" = "$EXPECTED_VERSION"
       test "$(rpm -q --queryformat "%{ARCH}" grafium)" = "$EXPECTED_ARCH"
       test -x /usr/bin/grafium
