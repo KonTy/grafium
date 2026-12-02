@@ -109,6 +109,7 @@ jobs:
         run: |
           mkdir -p ../target/release/build/deps
           npx tauri build --no-bundle --verbose
+          cargo build --release -p grafium
 
       - name: Collect private Linux ABI dependencies
         run: |

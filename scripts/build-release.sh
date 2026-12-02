@@ -62,6 +62,7 @@ build_linux() {
   NO_STRIP=1 \
     LD_LIBRARY_PATH="$repo_root/target/release${LD_LIBRARY_PATH:+:$LD_LIBRARY_PATH}" \
     cargo tauri build --no-bundle
+  cargo build --release -p grafium
   python3 "$repo_root/scripts/linux-private-libs.py" collect \
     "$repo_root/target/release/grafium" \
     "$repo_root/target/release/bundled-libs" \
