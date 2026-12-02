@@ -477,7 +477,7 @@ mod tests {
             .collect();
         // Guards against a page being added to RESOURCES without anyone
         // checking that its links resolve below.
-        assert_eq!(markdown.len(), 56);
+        assert_eq!(markdown.len(), 57);
         let titles: HashSet<String> = markdown
             .iter()
             .map(|resource| {

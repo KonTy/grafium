@@ -3,7 +3,6 @@
 use std::collections::HashMap;
 use std::sync::{LazyLock, Mutex};
 
-use grafium_core::ai::traits::LlmProvider as _;
 use grafium_core::ai::config::{AiMode, ProviderType};
 use grafium_core::ai::writing::{
     self, WritingAnalysis, WritingCancellation, WritingInputBlock, WritingRewriteDiagnostic,
