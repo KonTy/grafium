@@ -26,9 +26,9 @@ class RelocationTest(unittest.TestCase):
         with tempfile.TemporaryDirectory() as temporary:
             root = Path(temporary)
             build = root / "build"
-            platform = root / "platform"
+            platform = root / "usr/lib"
             build.mkdir()
-            platform.mkdir()
+            platform.mkdir(parents=True)
             source = root / "fixture.c"
 
             def compile_source(text, *arguments):
@@ -89,7 +89,7 @@ class RelocationTest(unittest.TestCase):
             bundle = root / "installed-False"
             with self.assertRaisesRegex(private_libs.ValidationError, "private dependency"):
                 private_libs.validate_files(bundle / "grafium", bundle)
-            private_libs.validate_files(bundle / "grafium", bundle, [platform])
+            private_libs.validate_files(bundle / "grafium", bundle, root)
 
     def test_build_tree_runpaths_do_not_escape_the_installed_bundle(self):
         with tempfile.TemporaryDirectory() as temporary:
@@ -124,14 +124,24 @@ class RelocationTest(unittest.TestCase):
             copied = private_libs.collect(build / "grafium", bundle, [build])
             self.assertEqual(set(copied), {"libllama.so.0", "libggml-base.so.0"})
             shutil.copy2(build / "grafium", bundle / "grafium")
-            # Trusting an AppImage platform directory must not allow a private
-            # dependency's build-tree RUNPATH to escape into it.
+            appimage = root / "appimage"
+            relocated = appimage / "usr/lib"
+            relocated.mkdir(parents=True)
+            shutil.copy2(build / "libggml-base.so.0", relocated / "libggml-base.so.0")
+            subprocess.run(
+                ["patchelf", "--set-rpath", str(relocated), str(bundle / "libllama.so.0")],
+                check=True,
+            )
+            with self.assertRaisesRegex(private_libs.ValidationError, "resolved outside the bundle"):
+                private_libs.validate_files(bundle / "grafium", bundle)
+            private_libs.validate_files(bundle / "grafium", bundle, appimage)
+            # AppImage relocation must not admit an external build-cache copy.
             subprocess.run(
                 ["patchelf", "--set-rpath", str(build), str(bundle / "libllama.so.0")],
                 check=True,
             )
             with self.assertRaisesRegex(private_libs.ValidationError, "resolved outside the bundle"):
-                private_libs.validate_files(bundle / "grafium", bundle, [build])
+                private_libs.validate_files(bundle / "grafium", bundle, appimage)
             subprocess.run(
                 ["patchelf", "--set-rpath", "$ORIGIN", str(bundle / "libllama.so.0")],
                 check=True,

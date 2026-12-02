@@ -262,11 +262,11 @@ def collect(binary: Path, destination: Path, extra_paths: list[Path]) -> list[st
 
 
 def validate_files(
-    binary: Path, private_dir: Path, platform_dirs: list[Path] | None = None
+    binary: Path, private_dir: Path, appimage_root: Path | None = None
 ) -> None:
     binary = binary.resolve()
     private_dir = private_dir.resolve()
-    platform_paths = {path.resolve() for path in platform_dirs or []}
+    appimage_lib = (appimage_root.resolve() / "usr/lib") if appimage_root else None
     if not private_dir.is_dir():
         raise ValidationError(f"private library directory is missing: {private_dir}")
     if not has_origin_rpath(binary):
@@ -298,7 +298,7 @@ def validate_files(
             or (jxl_soname_family(name) and name in app_dependencies)
             or (
                 not is_system_path(resolved)
-                and not any(resolved.is_relative_to(path) for path in platform_paths)
+                and not (appimage_lib and resolved.is_relative_to(appimage_lib))
             )
         )
         if not should_be_private:
@@ -310,9 +310,12 @@ def validate_files(
         try:
             resolved.relative_to(private_dir)
         except ValueError as error:
-            raise ValidationError(
-                f"private dependency {name} resolved outside the bundle: {resolved}"
-            ) from error
+            # linuxdeploy relocates private SONAMEs beside AppImage's platform
+            # stack. They must still be in the private inventory and AppDir.
+            if not (appimage_lib and resolved.is_relative_to(appimage_lib)):
+                raise ValidationError(
+                    f"private dependency {name} resolved outside the bundle: {resolved}"
+                ) from error
 
     jxl_siblings: set[str] = set()
     for name in dependencies:
@@ -327,8 +330,8 @@ def validate_files(
         raise ValidationError("stale or unrelated private libraries: " + ", ".join(sorted(stale)))
 
 
-def validate(binary: Path, private_dir: Path, platform_dirs: list[Path] | None = None) -> None:
-    validate_files(binary, private_dir, platform_dirs)
+def validate(binary: Path, private_dir: Path, appimage_root: Path | None = None) -> None:
+    validate_files(binary, private_dir, appimage_root)
     print(f"validated {binary} against {private_dir}")
 
 
@@ -349,11 +352,9 @@ def main() -> None:
     validate_parser.add_argument("binary", type=Path)
     validate_parser.add_argument("private_dir", type=Path)
     validate_parser.add_argument(
-        "--platform-library-dir",
+        "--appimage-root",
         type=Path,
-        action="append",
-        default=[],
-        help="trusted AppImage platform-library directory; app-owned libraries must stay private",
+        help="extracted AppDir; permits linuxdeploy's platform and private relocations in usr/lib",
     )
     args = parser.parse_args()
 
@@ -361,7 +362,7 @@ def main() -> None:
         if args.command == "collect":
             collect(args.binary, args.private_dir, args.library_path)
         else:
-            validate(args.binary, args.private_dir, args.platform_library_dir)
+            validate(args.binary, args.private_dir, args.appimage_root)
     except ValidationError as error:
         raise SystemExit(f"error: {error}") from error
 
