@@ -209,7 +209,8 @@ jobs:
             test -x squashfs-root/usr/bin/grafium
             test -f squashfs-root/usr/lib/Grafium/libllama.so.0
             env -u LD_LIBRARY_PATH python3 "$GITHUB_WORKSPACE/scripts/linux-private-libs.py" validate \
-              squashfs-root/usr/bin/grafium squashfs-root/usr/lib/Grafium
+              squashfs-root/usr/bin/grafium squashfs-root/usr/lib/Grafium \
+              --platform-library-dir squashfs-root/usr/lib
           )
           cp "$APPIMAGE" target/linux-artifacts/
 

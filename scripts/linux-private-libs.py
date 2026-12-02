@@ -261,9 +261,12 @@ def collect(binary: Path, destination: Path, extra_paths: list[Path]) -> list[st
     return sorted(copied)
 
 
-def validate_files(binary: Path, private_dir: Path) -> None:
+def validate_files(
+    binary: Path, private_dir: Path, platform_dirs: list[Path] | None = None
+) -> None:
     binary = binary.resolve()
     private_dir = private_dir.resolve()
+    platform_paths = {path.resolve() for path in platform_dirs or []}
     if not private_dir.is_dir():
         raise ValidationError(f"private library directory is missing: {private_dir}")
     if not has_origin_rpath(binary):
@@ -289,10 +292,14 @@ def validate_files(binary: Path, private_dir: Path) -> None:
     dependencies = ldd_map(binary, [], preserve_library_path=False)
     for name, resolved in sorted(dependencies.items()):
         should_be_private = (
-            name.startswith(("libggml", "libllama"))
+            name in private_names
+            or name.startswith(("libggml", "libllama"))
             # A distro's WebKit may use a different JXL ABI of its own.
             or (jxl_soname_family(name) and name in app_dependencies)
-            or not is_system_path(resolved)
+            or (
+                not is_system_path(resolved)
+                and not any(resolved.is_relative_to(path) for path in platform_paths)
+            )
         )
         if not should_be_private:
             continue
@@ -320,8 +327,8 @@ def validate_files(binary: Path, private_dir: Path) -> None:
         raise ValidationError("stale or unrelated private libraries: " + ", ".join(sorted(stale)))
 
 
-def validate(binary: Path, private_dir: Path) -> None:
-    validate_files(binary, private_dir)
+def validate(binary: Path, private_dir: Path, platform_dirs: list[Path] | None = None) -> None:
+    validate_files(binary, private_dir, platform_dirs)
     print(f"validated {binary} against {private_dir}")
 
 
@@ -341,13 +348,20 @@ def main() -> None:
     validate_parser = commands.add_parser("validate")
     validate_parser.add_argument("binary", type=Path)
     validate_parser.add_argument("private_dir", type=Path)
+    validate_parser.add_argument(
+        "--platform-library-dir",
+        type=Path,
+        action="append",
+        default=[],
+        help="trusted AppImage platform-library directory; app-owned libraries must stay private",
+    )
     args = parser.parse_args()
 
     try:
         if args.command == "collect":
             collect(args.binary, args.private_dir, args.library_path)
         else:
-            validate(args.binary, args.private_dir)
+            validate(args.binary, args.private_dir, args.platform_library_dir)
     except ValidationError as error:
         raise SystemExit(f"error: {error}") from error
 

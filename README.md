@@ -604,6 +604,11 @@ that every bundled dependency resolves from `$ORIGIN` rather than an ambient
 so CMake build-cache paths cannot override the installed bundle. The synthetic
 ELF regression runs with `python3 scripts/test-linux-private-libs.py`.
 
+The AppImage check explicitly supplies its extracted `usr/lib` with
+`--platform-library-dir`; AppImage's platform stack can live there instead of
+the host's library directories. Grafium-owned SONAMEs must still resolve from
+`usr/lib/Grafium`, and build-tree escapes remain errors.
+
 Local deployment now stages the executable and its minimal private dependency
 closure in one immutable build directory. It verifies staged loader dependencies
 and build identity, records only SHA-256 receipts for displaced entry points, and

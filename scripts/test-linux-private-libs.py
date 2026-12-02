@@ -84,6 +84,12 @@ class RelocationTest(unittest.TestCase):
                             env=private_libs.loader_environment([], preserve_library_path=False),
                             check=True,
                         )
+            # AppImage supplies platform libraries outside Grafium's private
+            # directory. Only an explicitly trusted directory may do that.
+            bundle = root / "installed-False"
+            with self.assertRaisesRegex(private_libs.ValidationError, "private dependency"):
+                private_libs.validate_files(bundle / "grafium", bundle)
+            private_libs.validate_files(bundle / "grafium", bundle, [platform])
 
     def test_build_tree_runpaths_do_not_escape_the_installed_bundle(self):
         with tempfile.TemporaryDirectory() as temporary:
@@ -118,6 +124,18 @@ class RelocationTest(unittest.TestCase):
             copied = private_libs.collect(build / "grafium", bundle, [build])
             self.assertEqual(set(copied), {"libllama.so.0", "libggml-base.so.0"})
             shutil.copy2(build / "grafium", bundle / "grafium")
+            # Trusting an AppImage platform directory must not allow a private
+            # dependency's build-tree RUNPATH to escape into it.
+            subprocess.run(
+                ["patchelf", "--set-rpath", str(build), str(bundle / "libllama.so.0")],
+                check=True,
+            )
+            with self.assertRaisesRegex(private_libs.ValidationError, "resolved outside the bundle"):
+                private_libs.validate_files(bundle / "grafium", bundle, [build])
+            subprocess.run(
+                ["patchelf", "--set-rpath", "$ORIGIN", str(bundle / "libllama.so.0")],
+                check=True,
+            )
             # Keep the original artifacts present first: absolute RUNPATHs
             # must not escape to them even when the build cache still exists.
             private_libs.validate_files(bundle / "grafium", bundle)
