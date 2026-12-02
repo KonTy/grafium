@@ -209,6 +209,7 @@ export async function sendAssistantQuestion(
     thread.pendingIndex = null;
     thread.note = "";
     const answer = thread.messages[assistantIndex];
+    answer.reasoningActive = false;
     if (message) {
       thread.error = message;
       if (!thread.draft) thread.draft = question;
@@ -273,12 +274,25 @@ export async function sendAssistantQuestion(
       shouldContinue: live,
       onChunk(delta) {
         if (!live()) return;
+        thread.messages[assistantIndex].reasoningActive = false;
         thread.messages[assistantIndex].content += delta;
         dispatch(thread, { type: "delta", chars: delta.length, at: Date.now() });
+      },
+      onReasoning(delta) {
+        if (!live()) return;
+        const answer = thread.messages[assistantIndex];
+        const previous = answer.reasoning ?? "";
+        const remaining = Math.max(0, 64 * 1024 - previous.length);
+        const shown = delta.slice(0, remaining).replace(/[\uD800-\uDBFF]$/, "");
+        answer.reasoning = previous + shown;
+        answer.reasoningTruncated ||= delta.length > remaining;
+        answer.reasoningActive = true;
+        dispatch(thread, { type: "phase", phase: "thinking", at: Date.now() });
       },
       onPhase(phase) {
         if (!live()) return;
         if (isStreamPhase(phase)) {
+          if (phase !== "thinking") thread.messages[assistantIndex].reasoningActive = false;
           dispatch(thread, { type: "phase", phase, at: Date.now() });
         } else {
           console.warn("[chat] Unknown progress phase:", phase);
@@ -332,6 +346,7 @@ export async function sendAssistantQuestion(
 export async function stopAssistantConversation(thread: AssistantThread): Promise<void> {
   const requestId = thread.requestId;
   if (!assistantConversationRunning(thread)) return;
+  if (thread.pendingIndex !== null) thread.messages[thread.pendingIndex].reasoningActive = false;
   const generation = ++thread.generation;
   thread.requestId = null;
   thread.pendingIndex = null;

@@ -366,6 +366,45 @@ const cases = [
     assert.deepEqual(await page.evaluate(() => window.__assistantFixture.cancellations), [call.args.requestId]);
     await button(page, "Send").waitFor();
   }],
+  ["Chat expands transient model thinking without saving or resending it", { global: true }, async (page) => {
+    await page.evaluate(() => { window.__assistantFixture.hold = true; });
+    const call = await send(page, "Explain the synthetic pattern", true);
+    const screenshotDir = process.env.UI_TEST_SCREENSHOT_DIR;
+    if (screenshotDir) await panel(page).screenshot({
+      path: require("node:path").join(screenshotDir, "grafium-thinking-before.png"),
+    });
+    await page.evaluate(requestId => {
+      window.__assistantFixture.emit("ai://chat_stream", {
+        request_id: "unrelated", reasoning: "WRONG-THREAD", done: false,
+      });
+      window.__assistantFixture.emit("ai://chat_stream", {
+        request_id: requestId, reasoning: "I will compare the supplied examples. <script>not executable</script>", done: false,
+      });
+    }, call.args.requestId);
+    const thinking = panel(page).locator("details.model-reasoning");
+    await thinking.locator("summary").getByText("Thinking…", { exact: true }).waitFor();
+    assert.equal(await thinking.getAttribute("open"), null, "thinking starts collapsed");
+    assert.equal(await thinking.locator("summary .shimmer").count(), 1);
+    await thinking.locator("summary").click();
+    await thinking.getByText(/I will compare the supplied examples/).waitFor();
+    assert.equal(await thinking.locator("script").count(), 0, "model reasoning is plain text");
+    assert.ok(!(await panel(page).innerText()).includes("WRONG-THREAD"));
+    if (screenshotDir) await panel(page).screenshot({
+      path: require("node:path").join(screenshotDir, "grafium-thinking-after.png"),
+    });
+    await page.evaluate(requestId => window.__assistantFixture.emit("ai://chat_stream", {
+      request_id: requestId, delta: "The pattern repeats every three entries.", done: false,
+    }), call.args.requestId);
+    await thinking.locator("summary").getByText("Model thinking", { exact: true }).waitFor();
+    assert.equal(await thinking.locator(".shimmer").count(), 0, "shimmer ends when answer starts");
+    await finish(page, call.args.requestId, { delta: "", done: true });
+    await button(page, "Send").waitFor();
+    assert.ok(!(await page.evaluate(() => JSON.stringify(window.__assistantFixture.calls.filter(call => call.cmd === "save_chat_thread")))).includes("supplied examples"));
+    const followup = await send(page, "What follows?", true);
+    assert.ok(!JSON.stringify(followup.args).includes("supplied examples"), "thinking never enters history");
+    await button(page, "Stop").click();
+    await button(page, "Send").waitFor();
+  }],
   ["Chat shows streamed answer text while the model is still generating", { global: true }, async (page) => {
     await page.evaluate(() => { window.__assistantFixture.hold = true; });
     const call = await send(page, "What is love?", true);

@@ -364,11 +364,23 @@ Long sources may be only partially covered; this is not a full-book review.",
             let mut visible = crate::ai::reasoning::VisibleAnswer::default();
             let mut generating = false;
             {
-                let mut on_token = |piece: &str| {
+                let mut on_delta = |delta: crate::ai::traits::CompletionDelta<'_>| {
                     if cancel_requested(&cancel) {
                         return;
                     }
-                    match filter.push(piece) {
+                    let piece = match delta {
+                        crate::ai::traits::CompletionDelta::Reasoning(text) => {
+                            on_event(AskStreamEvent::Reasoning(text));
+                            return;
+                        }
+                        crate::ai::traits::CompletionDelta::Text(text) => text,
+                    };
+                    let step = filter.push(piece);
+                    let reasoning = filter.take_reasoning();
+                    if !reasoning.is_empty() {
+                        on_event(AskStreamEvent::Reasoning(&reasoning));
+                    }
+                    match step {
                         crate::ai::reasoning::StreamStep::Answer(delta) => {
                             if let Some(text) = visible.push(&delta) {
                                 if !std::mem::replace(&mut generating, true) {
@@ -383,7 +395,7 @@ Long sources may be only partially covered; this is not a full-book review.",
                         crate::ai::reasoning::StreamStep::Idle => {}
                     }
                 };
-                llm.complete_stream(&request.messages, &options, &mut on_token)
+                llm.complete_stream_events(&request.messages, &options, &mut on_delta)
                     .await?;
             }
             if cancel_requested(&cancel) {

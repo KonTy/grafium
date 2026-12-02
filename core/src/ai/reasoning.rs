@@ -2,14 +2,13 @@
 //!
 //! Some local chat models — Qwen3, DeepSeek-R1 and other "reasoning" GGUFs —
 //! emit an internal chain-of-thought wrapped in `<think>…</think>` before the
-//! actual answer. Left unstripped this leaks raw reasoning to the user and,
-//! worse, a model can spend its *entire* output budget inside an unterminated
+//! actual answer. A model can spend its *entire* output budget inside an unterminated
 //! `<think>` and never produce an answer at all (observed with an 8B Qwen3
 //! model: 400/400 tokens consumed reasoning, zero answer, on a plain "say
 //! hello" prompt). This module converts that raw output into either a clean
 //! answer or an explicit "the model only reasoned" signal, and provides a
-//! streaming filter so the UI can show a distinct "Thinking…" state and then
-//! real answer deltas without ever displaying the chain-of-thought.
+//! streaming filter that separates transient, provider-exposed reasoning from
+//! answer text. Reasoning must never enter saved answers or subsequent prompts.
 
 const OPEN_TAG: &str = "<think>";
 const CLOSE_TAG: &str = "</think>";
@@ -45,8 +44,6 @@ pub enum StreamStep {
 struct Scan {
     /// Text outside any `<think>` block (the answer so far), untrimmed.
     answer: String,
-    /// `<think>` nesting depth left open at the end (`> 0` == unterminated).
-    depth: usize,
     /// Whether any `<think>` open tag was seen at all.
     saw_open: bool,
 }
@@ -116,11 +113,7 @@ fn scan(raw: &str) -> Scan {
         }
     }
 
-    Scan {
-        answer,
-        depth,
-        saw_open,
-    }
+    Scan { answer, saw_open }
 }
 
 /// Strip `<think>…</think>` reasoning from a *completed* model response.
@@ -157,21 +150,21 @@ fn dangling_tag_prefix_len(s: &str) -> usize {
     best
 }
 
-/// Streaming `<think>` filter: feed it raw model token pieces in order and it
-/// forwards only answer text to the UI, reporting when the model is reasoning
-/// so the chain-of-thought is never shown. Robust to tags split across token
+/// Streaming `<think>` filter: answer text and optional display-only reasoning
+/// are separate. Robust to tags split across token
 /// boundaries (e.g. `<`, `think`, `>` arriving as three separate pieces).
 ///
-/// Implementation note: it re-scans the full accumulated output on each token
-/// rather than maintaining a hand-rolled partial-tag parser. Answers are
-/// bounded (a couple thousand tokens), so this stays cheap, and re-scanning a
-/// *complete* string sidesteps every split-tag edge case the incremental
-/// parser would have to special-case.
+/// Only an incomplete delimiter is retained between pieces; completed prefixes
+/// are never rescanned while a long reasoning stream arrives.
 #[derive(Debug, Default)]
 pub struct ThinkStreamFilter {
     raw: String,
     /// Byte length of answer text already emitted via [`StreamStep::Answer`].
     emitted: usize,
+    pending: String,
+    started: bool,
+    depth: usize,
+    reasoning_delta: String,
 }
 
 impl ThinkStreamFilter {
@@ -182,30 +175,61 @@ impl ThinkStreamFilter {
     /// Feed one raw token piece; returns what the UI should do about it.
     pub fn push(&mut self, piece: &str) -> StreamStep {
         self.raw.push_str(piece);
-        if self.emitted == 0 && possible_stray_preamble(&self.raw) {
-            return StreamStep::Idle;
+        self.pending.push_str(piece);
+        self.reasoning_delta.clear();
+        if !self.started {
+            if possible_stray_preamble(&self.pending) {
+                return StreamStep::Idle;
+            }
+            self.pending = strip_leading_stray(&self.pending).to_string();
+            self.started = true;
         }
-        let scanned = scan(&self.raw);
-
-        // Withhold a trailing partial tag: only meaningful at depth 0, where
-        // the tail sits in answer text and could still grow into `<think>`.
-        let mut answer = scanned.answer;
-        if scanned.depth == 0 {
-            let hold = dangling_tag_prefix_len(&self.raw);
-            if hold > 0 && hold <= answer.len() {
-                answer.truncate(answer.len() - hold);
+        let mut answer = String::new();
+        let mut offset = 0;
+        loop {
+            let rest = &self.pending[offset..];
+            let tag = match (rest.find(OPEN_TAG), rest.find(CLOSE_TAG)) {
+                (Some(o), Some(c)) if o < c => Some((o, OPEN_TAG)),
+                (_, Some(c)) => Some((c, CLOSE_TAG)),
+                (Some(o), None) => Some((o, OPEN_TAG)),
+                (None, None) => None,
+            };
+            let (end, delimiter) = match tag {
+                Some((end, delimiter)) => (end, Some(delimiter)),
+                None => (rest.len() - dangling_tag_prefix_len(rest), None),
+            };
+            if self.depth == 0 {
+                answer.push_str(&rest[..end]);
+            } else {
+                self.reasoning_delta.push_str(&rest[..end]);
+            }
+            offset += end;
+            match delimiter {
+                Some(delimiter) => {
+                    if delimiter == OPEN_TAG {
+                        self.depth += 1;
+                    } else {
+                        self.depth = self.depth.saturating_sub(1);
+                    }
+                    offset += delimiter.len();
+                }
+                None => break,
             }
         }
-
-        if answer.len() > self.emitted {
-            let delta = answer[self.emitted..].to_string();
-            self.emitted = answer.len();
-            StreamStep::Answer(delta)
-        } else if scanned.depth > 0 {
+        self.pending.drain(..offset);
+        self.emitted += answer.len();
+        if !answer.is_empty() {
+            StreamStep::Answer(answer)
+        } else if self.depth > 0 {
             StreamStep::Thinking
         } else {
             StreamStep::Idle
         }
+    }
+
+    /// Only the reasoning received by the latest push; never part of `finish`.
+    pub fn take_reasoning(&mut self) -> String {
+        std::mem::take(&mut self.reasoning_delta)
     }
 
     /// Finalize the stream: returns the clean answer, or
@@ -443,15 +467,54 @@ mod tests {
         // `<think>` arrives one character at a time, then `</think>` too.
         let mut f = ThinkStreamFilter::new();
         let mut answer = String::new();
+        let mut reasoning = String::new();
         for piece in [
             "<", "th", "ink", ">", "x", "<", "/", "think", ">", "Hi", " there",
         ] {
             if let StreamStep::Answer(d) = f.push(piece) {
                 answer.push_str(&d);
             }
+            reasoning.push_str(&f.take_reasoning());
         }
         assert_eq!(answer, "Hi there");
+        assert_eq!(reasoning, "x");
         assert_eq!(f.finish(), ThinkStripResult::Answer("Hi there".to_string()));
+    }
+
+    #[test]
+    fn reasoning_is_separate_for_every_utf8_split_and_nested_or_unterminated_tags() {
+        for (raw, expected_answer, expected_reasoning) in [
+            (
+                "起来<think>one<think>二</think>three</think>Final.",
+                "Final.",
+                "one二three",
+            ),
+            (
+                "Before<think>plan</think> after<think>unfinished",
+                "Before after",
+                "planunfinished",
+            ),
+            ("Normal answer.", "Normal answer.", ""),
+        ] {
+            for split in raw
+                .char_indices()
+                .map(|(index, _)| index)
+                .chain([raw.len()])
+            {
+                let mut filter = ThinkStreamFilter::new();
+                let mut answer = String::new();
+                let mut reasoning = String::new();
+                for piece in [&raw[..split], &raw[split..]] {
+                    if let StreamStep::Answer(delta) = filter.push(piece) {
+                        answer.push_str(&delta);
+                    }
+                    reasoning.push_str(&filter.take_reasoning());
+                }
+                answer.push_str(&filter.remaining_answer());
+                assert_eq!(answer, expected_answer, "{raw} at {split}");
+                assert_eq!(reasoning, expected_reasoning, "{raw} at {split}");
+            }
+        }
     }
 
     #[test]

@@ -12,7 +12,10 @@ use super::{
 };
 use crate::{
     error::{Result, RuntimeError},
-    types::{BoxFuture, ChatMessage, CompletionOptions, Embedder, LlmProvider, MessageRole},
+    types::{
+        BoxFuture, ChatMessage, CompletionDelta, CompletionOptions, Embedder, LlmProvider,
+        MessageRole,
+    },
 };
 
 pub struct OpenAiCompatibleLlm {
@@ -239,6 +242,8 @@ struct StreamChoice {
 #[derive(Deserialize)]
 struct Delta {
     content: Option<String>,
+    #[serde(alias = "reasoning")]
+    reasoning_content: Option<String>,
 }
 
 impl LlmProvider for OpenAiCompatibleLlm {
@@ -261,6 +266,22 @@ impl LlmProvider for OpenAiCompatibleLlm {
         on_token: &'a mut (dyn FnMut(&str) + Send),
     ) -> BoxFuture<'a, Result<String>> {
         Box::pin(async move {
+            self.complete_stream_events(messages, options, &mut |delta| {
+                if let CompletionDelta::Text(text) = delta {
+                    on_token(text);
+                }
+            })
+            .await
+        })
+    }
+
+    fn complete_stream_events<'a>(
+        &'a self,
+        messages: &'a [ChatMessage],
+        options: &'a CompletionOptions,
+        on_delta: &'a mut (dyn FnMut(CompletionDelta<'_>) + Send),
+    ) -> BoxFuture<'a, Result<String>> {
+        Box::pin(async move {
             let response = self.chat(messages, options, true).await?;
             let limits = self.endpoint.limits();
             let mut text = String::new();
@@ -272,7 +293,7 @@ impl LlmProvider for OpenAiCompatibleLlm {
                     &response_text(parsed)?,
                     limits,
                     &options.cancel,
-                    on_token,
+                    &mut |text| on_delta(CompletionDelta::Text(text)),
                 )?;
             } else {
                 http::frames(response, true, limits, &options.cancel, |frame| {
@@ -291,8 +312,17 @@ impl LlmProvider for OpenAiCompatibleLlm {
                                 "Unexpected completion choice index".into(),
                             ));
                         }
+                        if let Some(reasoning) = choice.delta.reasoning_content {
+                            on_delta(CompletionDelta::Reasoning(&reasoning));
+                        }
                         if let Some(delta) = choice.delta.content {
-                            http::append(&mut text, &delta, limits, &options.cancel, on_token)?;
+                            http::append(
+                                &mut text,
+                                &delta,
+                                limits,
+                                &options.cancel,
+                                &mut |text| on_delta(CompletionDelta::Text(text)),
+                            )?;
                         }
                     }
                     Ok(false)

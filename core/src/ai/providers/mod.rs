@@ -1,8 +1,8 @@
 //! AI provider implementations.
 
 use crate::ai::traits::{
-    AcceleratorStatus, BoxFuture, ChatMessage, CompletionOptions, Concurrency, Embedder,
-    LlmProvider,
+    AcceleratorStatus, BoxFuture, ChatMessage, CompletionDelta, CompletionOptions, Concurrency,
+    Embedder, LlmProvider,
 };
 use crate::error::{CoreError, Result};
 
@@ -20,6 +20,17 @@ pub mod openai_compatible;
 macro_rules! bridge_llm {
     ($($provider:ty),+ $(,)?) => {$(
         impl LlmProvider for $provider {
+            fn complete_stream_events<'a>(
+                &'a self,
+                messages: &'a [ChatMessage],
+                options: &'a CompletionOptions,
+                on_delta: &'a mut (dyn FnMut(CompletionDelta<'_>) + Send),
+            ) -> BoxFuture<'a, Result<String>> {
+                Box::pin(async move {
+                    model_runtime::types::LlmProvider::complete_stream_events(self, messages, options, on_delta)
+                        .await.map_err(CoreError::from)
+                })
+            }
             fn complete<'a>(
                 &'a self,
                 messages: &'a [ChatMessage],

@@ -85,6 +85,7 @@ export interface StreamChunk {
   /** Transient per-phase progress note (e.g. "Reading source 2/5: …") during a
    *  web-research pass. Display-only; never part of the answer text. */
   note?: string | null;
+  reasoning?: string | null;
   done: boolean;
   error?: string | null;
 }

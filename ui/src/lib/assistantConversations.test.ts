@@ -46,6 +46,39 @@ function deferred() {
 }
 
 describe("one conversation lifecycle for both placements", () => {
+  it("keeps bounded reasoning in session memory, never in persistence or follow-up prompts, and ignores it after Stop", async () => {
+    let callbacks!: ResearchStreamHandlers;
+    const waiting = deferred();
+    mocks.chat.mockImplementationOnce(async (_request: AssistantRequest, handlers: ResearchStreamHandlers) => {
+      callbacks = handlers;
+      handlers.onReasoning?.("MODEL-PLAN");
+      handlers.onChunk("Answer only.");
+      handlers.onDone();
+    });
+    const thread = getGlobalConversation(graphPath);
+    thread.modelSelection = { connectionId: "lan", modelId: "one" };
+    thread.draft = "First question";
+    await sendAssistantQuestion(thread);
+    expect(thread.messages[1]).toMatchObject({ reasoning: "MODEL-PLAN", reasoningActive: false, content: "Answer only." });
+    expect(JSON.stringify(mocks.saveChatThread.mock.calls)).not.toContain("MODEL-PLAN");
+    mocks.chat.mockImplementationOnce(async (_request: AssistantRequest, handlers: ResearchStreamHandlers) => {
+      callbacks = handlers;
+      handlers.onReasoning?.("x".repeat(70 * 1024));
+      await waiting.promise;
+    });
+    thread.draft = "Second question";
+    const pending = sendAssistantQuestion(thread);
+    await vi.waitFor(() => expect(thread.messages[3].reasoningTruncated).toBe(true));
+    expect(thread.messages[3].reasoning).toHaveLength(64 * 1024);
+    expect(JSON.stringify(mocks.chat.mock.calls[1][0])).not.toContain("MODEL-PLAN");
+    await stopAssistantConversation(thread);
+    expect(thread.messages[3].reasoningActive).toBe(false);
+    callbacks.onReasoning?.("late");
+    expect(thread.messages[3].reasoning).toHaveLength(64 * 1024);
+    waiting.resolve();
+    await pending;
+  });
+
   it("joins default resolution across placements and preserves an explicit choice made while waiting", async () => {
     const loading = deferred();
     mocks.defaultModel.mockImplementationOnce(async () => { await loading.promise; return { connectionId: "spark", modelId: "loaded" }; });

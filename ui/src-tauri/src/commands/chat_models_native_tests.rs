@@ -34,6 +34,7 @@ async fn exercise(
         "id": "synthetic-live-check", "name": "Synthetic live endpoint",
         "baseUrl": endpoint, "apiKey": null, "models": [],
     });
+    let expected_reasoning = std::env::var("GRAFIUM_CHAT_TEST_REASONING").ok();
     let script = format!(
         r#"
         window.__chatProbe = {{ done: false }};
@@ -41,6 +42,7 @@ async fn exercise(
             const internals = window.__TAURI_INTERNALS__;
             const invoke = internals.invoke;
             const connection = {settings};
+            const expectedReasoning = {expected_reasoning};
             let selected;
             let outcome;
             let released = false;
@@ -97,6 +99,15 @@ async fn exercise(
             }});
             send.click();
             await waitFor(() => document.querySelector(".assistant-conversation .msg"));
+            if (expectedReasoning) {{
+                const thinking = await waitFor(() => {{
+                    const node = document.querySelector("details.model-reasoning");
+                    return node?.textContent.includes(expectedReasoning) ? node : null;
+                }});
+                if (thinking.open) throw new Error("Thinking must start collapsed");
+                thinking.querySelector("summary").click();
+                if (!thinking.open) throw new Error("Thinking could not be expanded");
+            }}
             await waitFor(() => document.querySelector('button[aria-label="Send"]'), 1220000);
             const messages = [...document.querySelectorAll(".assistant-conversation .msg")].map(node => node.textContent);
             const errors = [...document.querySelectorAll(".assistant-conversation [role=alert]")].map(node => node.textContent);
@@ -108,6 +119,17 @@ async fn exercise(
                 if (!saved) await new Promise(resolve => setTimeout(resolve, 100));
             }}
             if (!saved) throw new Error("Native chat did not persist its model selection");
+            if (expectedReasoning) {{
+                const thinking = document.querySelector("details.model-reasoning");
+                if (!thinking || thinking.querySelector(".shimmer") ||
+                    !thinking.querySelector("summary").textContent.includes("Model thinking")) {{
+                    throw new Error("Native thinking activity did not settle");
+                }}
+                const stored = await invoke("load_chat_thread", {{ threadId: saved.id }});
+                if (JSON.stringify(stored).includes(expectedReasoning)) {{
+                    throw new Error("Model thinking leaked into saved Chat");
+                }}
+            }}
             outcome = {{ messages, errors, savedSelection: JSON.parse(saved.modelSelectionJson) }};
             const localPath = {local_path};
             if (localPath) {{
@@ -152,6 +174,7 @@ async fn exercise(
     "#,
         model = serde_json::to_string(&model).unwrap(),
         local_path = serde_json::to_string(&local_path).unwrap(),
+        expected_reasoning = serde_json::to_string(&expected_reasoning).unwrap(),
     );
     // Let the compiled application finish its ordinary startup before driving it.
     tokio::time::sleep(Duration::from_secs(3)).await;

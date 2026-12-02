@@ -312,6 +312,19 @@ impl SelectedChatModel {
 }
 
 impl LlmProvider for SelectedChatModel {
+    fn complete_stream_events<'a>(
+        &'a self,
+        messages: &'a [ChatMessage],
+        options: &'a CompletionOptions,
+        on_delta: &'a mut (dyn FnMut(crate::ai::traits::CompletionDelta<'_>) + Send),
+    ) -> BoxFuture<'a, Result<String>> {
+        Box::pin(async move {
+            self.provider
+                .complete_stream_events(messages, &self.options(options), on_delta)
+                .await
+        })
+    }
+
     fn name(&self) -> &str {
         self.provider.name()
     }

@@ -2393,16 +2393,39 @@ pub struct AskStreamChunk {
     /// `thinking`, `generating`, and — in the two-part web-research flow —
     /// `searching_web`, `reading_sources`), when this chunk reports a phase
     /// transition. `None` for a pure text delta or the terminal `done` event.
-    /// Drives the UI's evidence-based status indicator; reasoning is never sent
-    /// as `delta`, only reflected as the `thinking` phase.
+    /// Drives the UI's evidence-based status indicator.
     pub phase: Option<String>,
     /// A transient human-readable progress note for the current phase — e.g.
     /// "Reading source 2/5: …" during a web-research pass. Shown verbatim under
     /// the status label and then discarded; never appended to the answer text.
     #[serde(default)]
     pub note: Option<String>,
+    /// Transient model-provided reasoning, separate from answer and progress.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub reasoning: Option<String>,
     pub done: bool,
     pub error: Option<String>,
+}
+
+impl AskStreamChunk {
+    pub(super) fn from_event(request_id: String, event: AskStreamEvent<'_>) -> Self {
+        let mut chunk = Self {
+            request_id,
+            delta: String::new(),
+            phase: None,
+            note: None,
+            reasoning: None,
+            done: false,
+            error: None,
+        };
+        match event {
+            AskStreamEvent::Delta(text) => chunk.delta = text.to_string(),
+            AskStreamEvent::Phase(phase) => chunk.phase = Some(phase.as_str().to_string()),
+            AskStreamEvent::Note(note) => chunk.note = Some(note.to_string()),
+            AskStreamEvent::Reasoning(text) => chunk.reasoning = Some(text.to_string()),
+        }
+        chunk
+    }
 }
 
 /// A web source cited by the "From the web" research section, surfaced to the
@@ -2604,26 +2627,13 @@ pub async fn ai_ask_stream(
 
     // Forward real token deltas and phase transitions as they happen. Phase
     // events let the UI show *what* the model is doing (and prove it's alive);
-    // reasoning is surfaced only as the `thinking` phase, never as `delta`. In
-    // the research flow, `Note` carries the per-source progress line.
+    // Reasoning and per-source progress remain separate from answer deltas.
     let app_for_events = app.clone();
     let rid = request_id.clone();
     let mut on_event = move |ev: AskStreamEvent<'_>| {
-        let (delta, phase, note) = match ev {
-            AskStreamEvent::Delta(d) => (d.to_string(), None, None),
-            AskStreamEvent::Phase(p) => (String::new(), Some(p.as_str().to_string()), None),
-            AskStreamEvent::Note(n) => (String::new(), None, Some(n.to_string())),
-        };
         let _ = app_for_events.emit(
             "ai://chat_stream",
-            AskStreamChunk {
-                request_id: rid.clone(),
-                delta,
-                phase,
-                note,
-                done: false,
-                error: None,
-            },
+            AskStreamChunk::from_event(rid.clone(), ev),
         );
     };
 
@@ -2689,6 +2699,7 @@ pub async fn ai_ask_stream(
                 delta: message,
                 phase: None,
                 note: None,
+                reasoning: None,
                 done: false,
                 error: None,
             },
@@ -2703,6 +2714,7 @@ pub async fn ai_ask_stream(
             delta: String::new(),
             phase: None,
             note: None,
+            reasoning: None,
             done: true,
             error: None,
         },

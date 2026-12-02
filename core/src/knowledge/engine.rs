@@ -1993,6 +1993,8 @@ pub enum AskStreamEvent<'a> {
     Phase(AskPhase),
     /// A chunk of answer text to append in the UI.
     Delta(&'a str),
+    /// Model-provided reasoning for transient display, never answer/history data.
+    Reasoning(&'a str),
     /// A human-readable progress note for the *current* phase — e.g.
     /// "Reading source 2/5: …" during a web-research pass. Unlike `Phase` (a
     /// coarse, machine-readable state) a `Note` carries transient detail the UI
@@ -4155,6 +4157,7 @@ mod tests {
                     AskStreamEvent::Delta(d) => answer.push_str(d),
                     AskStreamEvent::Phase(p) => phases.push(p.as_str()),
                     AskStreamEvent::Note(n) => notes.push(n.to_string()),
+                    AskStreamEvent::Reasoning(_) => {}
                 },
             )
             .await?;

@@ -7,7 +7,8 @@ use serde::{Deserialize, Serialize};
 use crate::error::Result;
 
 pub use model_runtime::types::{
-    AcceleratorStatus, BoxFuture, ChatMessage, CompletionOptions, Concurrency, MessageRole,
+    AcceleratorStatus, BoxFuture, ChatMessage, CompletionDelta, CompletionOptions, Concurrency,
+    MessageRole,
 };
 
 /// Result from a vector similarity search.
@@ -133,6 +134,21 @@ pub trait LlmProvider: Send + Sync {
             let text = self.complete(messages, options).await?;
             on_token(&text);
             Ok(text)
+        })
+    }
+
+    /// Reasoning is a separate, transient display channel, not answer/history text.
+    fn complete_stream_events<'a>(
+        &'a self,
+        messages: &'a [ChatMessage],
+        options: &'a CompletionOptions,
+        on_delta: &'a mut (dyn FnMut(CompletionDelta<'_>) + Send),
+    ) -> BoxFuture<'a, Result<String>> {
+        Box::pin(async move {
+            self.complete_stream(messages, options, &mut |text| {
+                on_delta(CompletionDelta::Text(text))
+            })
+            .await
         })
     }
 

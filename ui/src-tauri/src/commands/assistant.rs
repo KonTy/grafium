@@ -131,21 +131,9 @@ pub async fn assistant_chat(
             return;
         }
 
-        let (delta, phase, note) = match event {
-            AskStreamEvent::Delta(value) => (value.to_string(), None, None),
-            AskStreamEvent::Phase(value) => (String::new(), Some(value.as_str().to_string()), None),
-            AskStreamEvent::Note(value) => (String::new(), None, Some(value.to_string())),
-        };
         let _ = app.emit(
             "ai://chat_stream",
-            AskStreamChunk {
-                request_id: request_id.clone(),
-                delta,
-                phase,
-                note,
-                done: false,
-                error: None,
-            },
+            AskStreamChunk::from_event(request_id.clone(), event),
         );
     };
     let run = async {
@@ -209,6 +197,7 @@ pub async fn assistant_chat(
             delta: String::new(),
             phase: None,
             note: None,
+            reasoning: None,
             done: true,
             error: error.clone(),
         },

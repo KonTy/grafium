@@ -46,13 +46,13 @@
   let copiedTimer: ReturnType<typeof setTimeout> | null = null;
 
   let showThinking = $derived(
-    message.role === "assistant" && streaming && !message.content.trim() && !trailed,
+    message.role === "assistant" && streaming && !message.content.trim() && !message.reasoning && !trailed,
   );
   // With a step trail above it, an empty bubble adds a second "Grafium AI"
   // heading and a placeholder that says the same thing the trail already says.
   // It appears the moment real text arrives.
   let hideBubble = $derived(
-    message.role === "assistant" && streaming && !message.content.trim() && trailed,
+    message.role === "assistant" && streaming && !message.content.trim() && !message.reasoning && trailed,
   );
   let isCompletedAssistant = $derived(
     message.role === "assistant" && !streaming && message.content.trim().length > 0,
@@ -190,12 +190,28 @@
     {/if}
   </div>
 
+  {#if message.role === "assistant" && message.reasoning}
+    <details class="model-reasoning">
+      <summary>
+        <span class:shimmer={streaming && message.reasoningActive && animateCursor}
+          class:shimmer-endless={streaming && message.reasoningActive && animateCursor}>
+          {streaming && message.reasoningActive ? "Thinking…" : "Model thinking"}
+        </span>
+      </summary>
+      <div class="reasoning-text">{message.reasoning}</div>
+      <div class="reasoning-note">
+        Model-provided text, not verified facts. Temporary; not saved or sent with future questions.
+        {#if message.reasoningTruncated}Display limited to the first 65,536 characters.{/if}
+      </div>
+    </details>
+  {/if}
+
   {#if showThinking}
     <div class="msg-content thinking-content" role="status" aria-live="polite">
       <span class="thinking-dot" class:animate={animateCursor} aria-hidden="true"></span>
       <span class:shimmer={animateCursor} class:shimmer-endless={animateCursor}>{thinkingLabel}</span>
     </div>
-  {:else if message.role === "assistant"}
+  {:else if message.role === "assistant" && message.content}
     <div class="msg-content markdown" bind:this={renderedEl}>
       {@html renderAssistantMarkdown(message.content)}
       {#if streaming}<span
@@ -204,7 +220,7 @@
         aria-hidden="true"
       ></span>{/if}
     </div>
-  {:else}
+  {:else if message.role === "user"}
     <div class="msg-content">
       {message.content}{#if streaming}<span
           class="type-cursor"
@@ -266,6 +282,28 @@
 {/if}
 
 <style>
+  .model-reasoning {
+    margin: 4px 0 8px;
+    color: var(--text-secondary);
+    font-size: 13px;
+  }
+  .model-reasoning summary {
+    cursor: pointer;
+    width: fit-content;
+    color: var(--text-primary);
+  }
+  .reasoning-text {
+    max-height: 240px;
+    overflow: auto;
+    white-space: pre-wrap;
+    overflow-wrap: anywhere;
+    margin-top: 8px;
+    line-height: 1.45;
+  }
+  .reasoning-note {
+    margin-top: 8px;
+    font-size: 11px;
+  }
   .msg {
     border: 1px solid var(--border);
     border-radius: 8px;

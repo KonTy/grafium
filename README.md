@@ -274,6 +274,11 @@ The Welcome graph includes working examples against its own sample notes.
 AI is an addition to the notebook, not a requirement for writing, linking,
 searching, querying, graph exploration, or flashcard review.
 
+Chat can expand model-provided thinking from compatible streams and embedded
+reasoning models. Its label shimmers while reasoning arrives. Thinking is
+temporary, not saved or resent as conversation history, and never fabricated
+for models that do not expose it.
+
 | Feature | What you can do |
 | --- | --- |
 | One Chat, two placements | Use the same conversation interface in the main Chat view or beside your notes. The right panel has **Chat** and **Notes** tabs. Expanding a conversation keeps its identity, messages, draft, and active request rather than starting another chat. |

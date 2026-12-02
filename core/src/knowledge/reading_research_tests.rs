@@ -1550,6 +1550,7 @@ async fn assistant_answer_streams_visible_text_before_generation_finishes() {
     )
     .unwrap();
     let mut deltas = Vec::new();
+    let mut reasoning = String::new();
     let mut generating_at = None;
     engine
         .assistant_chat_using(
@@ -1563,6 +1564,7 @@ async fn assistant_answer_streams_visible_text_before_generation_finishes() {
             &FakeBrowser::default(),
             Some(Arc::new(AtomicBool::new(false))),
             &mut |event| match event {
+                AskStreamEvent::Reasoning(text) => reasoning.push_str(text),
                 AskStreamEvent::Delta(text) => {
                     deltas.push((model.streamed.load(Ordering::SeqCst), text.to_string()))
                 }
@@ -1586,4 +1588,5 @@ async fn assistant_answer_streams_visible_text_before_generation_finishes() {
         "answer text must reach Chat while the model is still generating"
     );
     assert!(shown.iter().all(|text| !text.contains("PRIVATE-PLAN")));
+    assert_eq!(reasoning, "PRIVATE-PLAN");
 }

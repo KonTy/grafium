@@ -16,7 +16,7 @@ use model_runtime::{
         openai_compatible::{OpenAiCompatibleEmbedder, OpenAiCompatibleLlm},
         NetworkConfig, ResponseLimits,
     },
-    types::{ChatMessage, CompletionOptions, Embedder, LlmProvider, MessageRole},
+    types::{ChatMessage, CompletionDelta, CompletionOptions, Embedder, LlmProvider, MessageRole},
 };
 use serde_json::{json, Value};
 use tokio::{
@@ -36,6 +36,48 @@ fn network() -> NetworkConfig {
             .unwrap(),
         Arc::new(|_: &url::Url| Ok(())),
     )
+}
+
+#[tokio::test]
+async fn reasoning_fields_stream_separately_and_never_enter_completion_or_followup_messages() {
+    for field in ["reasoning_content", "reasoning"] {
+        let body = format!(
+            "data: {{\"choices\":[{{\"index\":0,\"delta\":{{\"{field}\":\"Plan \",\"content\":null}}}}]}}\n\n\
+             data: {{\"choices\":[{{\"index\":0,\"delta\":{{\"{field}\":\"carefully.\",\"content\":\"READY\"}}}}]}}\n\n\
+             data: [DONE]\n\n"
+        );
+        for display_reasoning in [true, false] {
+            let (base, captured) = serve_response("200 OK", "text/event-stream", &body, 1).await;
+            let provider =
+                OpenAiCompatibleLlm::with_network(&base, "synthetic", None, network()).unwrap();
+            let mut answer = String::new();
+            let mut reasoning = String::new();
+            let result = if display_reasoning {
+                provider
+                    .complete_stream_events(&messages(), &options(), &mut |delta| match delta {
+                        CompletionDelta::Text(text) => answer.push_str(text),
+                        CompletionDelta::Reasoning(text) => reasoning.push_str(text),
+                    })
+                    .await
+            } else {
+                provider
+                    .complete_stream(&messages(), &options(), &mut |text| answer.push_str(text))
+                    .await
+            };
+            assert_eq!(result.unwrap(), "READY");
+            assert_eq!(answer, "READY");
+            assert_eq!(
+                reasoning,
+                if display_reasoning {
+                    "Plan carefully."
+                } else {
+                    ""
+                }
+            );
+            let (_, request) = captured.await.unwrap();
+            assert!(!request.to_string().contains("Plan "));
+        }
+    }
 }
 
 #[tokio::test]

@@ -41,8 +41,16 @@ Markdown and sources, without the decorative icons.
   becomes a **Stop** square. It cancels that request; partial answers stay visible.
   Saving an already approved change is not interrupted.
 - **Answers appear as they are written**, including from the built-in local
-  model, so you can start reading before generation finishes. Reasoning-model
-  "thinking" text is never shown; only the answer itself streams.
+  model, so you can start reading before generation finishes.
+- **Thinking:** when the model exposes reasoning through an OpenAI-compatible
+  stream or embedded `<think>` blocks, expand **Thinking…** to see it arrive.
+  The label shimmers only while reasoning is active, then becomes **Model
+  thinking**. This is model-provided text, not verified facts or a guarantee of
+  access to its internal process. Models that do not expose reasoning keep the
+  ordinary progress indicator; Grafium does not generate an imitation.
+  Thinking stays available only in the current app session: it is not saved,
+  copied with the answer, or sent with future questions. The display is capped
+  at 65,536 characters; a visible notice identifies truncation.
 - **Activity steps** above an answer show an icon for each action, such as
   searching notes, processing context, thinking, writing, searching the web,
   or reading sources. The current step is highlighted; finished steps stay

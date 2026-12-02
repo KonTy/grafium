@@ -3,12 +3,30 @@
 use std::sync::Arc;
 
 use super::traits::{
-    AcceleratorStatus, BoxFuture, ChatMessage, CompletionOptions, Concurrency, Embedder,
-    LlmProvider,
+    AcceleratorStatus, BoxFuture, ChatMessage, CompletionDelta, CompletionOptions, Concurrency,
+    Embedder, LlmProvider,
 };
 use crate::error::{CoreError, Result};
 
 impl<T: model_runtime::types::LlmProvider + ?Sized> LlmProvider for Arc<T> {
+    fn complete_stream_events<'a>(
+        &'a self,
+        messages: &'a [ChatMessage],
+        options: &'a CompletionOptions,
+        on_delta: &'a mut (dyn FnMut(CompletionDelta<'_>) + Send),
+    ) -> BoxFuture<'a, Result<String>> {
+        Box::pin(async move {
+            model_runtime::types::LlmProvider::complete_stream_events(
+                self.as_ref(),
+                messages,
+                options,
+                on_delta,
+            )
+            .await
+            .map_err(CoreError::from)
+        })
+    }
+
     fn complete<'a>(
         &'a self,
         messages: &'a [ChatMessage],

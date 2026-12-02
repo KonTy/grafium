@@ -12,6 +12,12 @@ use crate::error::{Result, RuntimeError};
 
 pub type BoxFuture<'a, T> = Pin<Box<dyn Future<Output = T> + Send + 'a>>;
 
+#[derive(Debug, Clone, Copy)]
+pub enum CompletionDelta<'a> {
+    Text(&'a str),
+    Reasoning(&'a str),
+}
+
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct CompletionOptions {
     pub max_tokens: Option<u32>,
@@ -138,6 +144,21 @@ pub trait LlmProvider: Send + Sync {
             let text = self.complete(messages, options).await?;
             on_token(&text);
             Ok(text)
+        })
+    }
+
+    /// Provider-exposed reasoning is display-only, never completion/history text.
+    fn complete_stream_events<'a>(
+        &'a self,
+        messages: &'a [ChatMessage],
+        options: &'a CompletionOptions,
+        on_delta: &'a mut (dyn FnMut(CompletionDelta<'_>) + Send),
+    ) -> BoxFuture<'a, Result<String>> {
+        Box::pin(async move {
+            self.complete_stream(messages, options, &mut |text| {
+                on_delta(CompletionDelta::Text(text))
+            })
+            .await
         })
     }
 
