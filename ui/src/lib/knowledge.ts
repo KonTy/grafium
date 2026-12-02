@@ -17,6 +17,7 @@ import type { ChatScope } from "./chatScope";
 // ─── Types ───────────────────────────────────────────────────────────────────
 
 export interface AiConfig {
+  writing_analysis_prompt?: string | null;
   enabled: boolean;
   mode: "local" | "cloud" | "hybrid";
   local?: {
@@ -52,6 +53,7 @@ export interface AiConfig {
 }
 
 export interface AiConfigPayload {
+  writing_analysis_prompt?: string;
   enabled: boolean;
   mode: string;
   local_provider?: string;
@@ -292,6 +294,10 @@ export function aiGetConfig(): Promise<AiConfig> {
 
 export function aiDefaultConceptEdgePrompt(): Promise<string> {
   return invoke("ai_default_concept_edge_prompt");
+}
+
+export function aiDefaultWritingAnalysisPrompt(): Promise<string> {
+  return invoke("ai_default_writing_analysis_prompt");
 }
 
 export function aiSetConfig(payload: AiConfigPayload): Promise<void> {

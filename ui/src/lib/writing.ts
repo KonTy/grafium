@@ -2,6 +2,8 @@ import { invoke } from "@tauri-apps/api/core";
 import { getGraphInfo, getPage, listBlocks, type Block } from "./api";
 import type { CurrentBlockAnchor } from "./currentBlockAnchor";
 import { isFencedCodeBlock } from "./codeFence";
+import type { TokenStats } from "./aiDetection";
+import type { ModelChoice } from "./modelChoices";
 import { flushPageEditors } from "./editorPersistence";
 import type { WritingRewriteAction } from "./undoStack";
 
@@ -104,11 +106,12 @@ export function writingChanges(original: WritingInputBlock[], rewritten: Writing
   return changes;
 }
 
-export function analyzeWriting(blocks: WritingInputBlock[], operationId: string): Promise<WritingAnalysis> {
-  return invoke("ai_analyze_writing", { blocks, operationId });
+export function analyzeWriting(input: WritingInputBlock[] | string, operationId: string, model: ModelChoice | null = null): Promise<WritingAnalysis> {
+  const source = typeof input === "string" ? { kind: "selection", text: input } : { kind: "blocks", blocks: input };
+  return invoke("ai_analyze_writing", { source, operationId, model });
 }
-export function rewriteWriting(blocks: WritingInputBlock[], operationId: string): Promise<WritingRewriteResult> {
-  return invoke("ai_rewrite_writing", { blocks, operationId });
+export function rewriteWriting(blocks: WritingInputBlock[], operationId: string, model: ModelChoice | null = null): Promise<WritingRewriteResult> {
+  return invoke("ai_rewrite_writing", { blocks, operationId, model });
 }
 export function cancelWriting(operationId: string): Promise<void> {
   return invoke("ai_cancel_writing", { operationId });
@@ -117,4 +120,8 @@ export function applyWritingChanges(
   graphPath: string, pageId: string, changes: WritingContentChange[], expectedBlocks?: Block[],
 ): Promise<void> {
   return invoke("apply_writing_changes", { graphPath, pageId, changes, expectedBlocks });
+}
+export function scoreTextTokens(text: string, model: ModelChoice | null = null): Promise<TokenStats | null> {
+  return invoke<{ logProbs: number[]; ranks: number[]; entropies: number[]; variances: number[]; truncated: boolean } | null>(
+    "ai_score_text_tokens", { text, model });
 }

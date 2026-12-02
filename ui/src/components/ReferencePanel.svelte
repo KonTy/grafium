@@ -1,6 +1,7 @@
 <script lang="ts">
   import AssistantConversation from "./AssistantConversation.svelte";
   import ReadingNotesPanel from "./ReadingNotesPanel.svelte";
+  import AnalysisPanel from "./AnalysisPanel.svelte";
   import BookNotesPanel from "./BookNotesPanel.svelte";
   import SyncConflictResolution from "./SyncConflictResolution.svelte";
   import PendingMergeList from "./PendingMergeList.svelte";
@@ -21,7 +22,7 @@
     onNavigate = () => {}, onFindLinks, onExpandConversation, onOpenSettings = () => onNavigate("__settings__"),
   }: {
     visible?: boolean; pageId?: string; pageTitle?: string; originalBook?: boolean; conversationId?: string | null;
-    initialTab?: "chat" | "notes" | "references" | "ask" | "writing" | "search" | "conflicts"; focusTrigger?: number;
+    initialTab?: "chat" | "notes" | "references" | "ask" | "writing" | "search" | "conflicts" | "analysis"; focusTrigger?: number;
     noteFocusLabel?: string | null; noteFocusPageId?: string | null; noteFocusTrigger?: number;
     width?: number; preferFocusedPageForPageScope?: boolean; onClose?: () => void;
     onNavigate?: (target: PageNavigationTarget) => void;
@@ -29,7 +30,7 @@
     onExpandConversation?: (id: string) => void; onOpenSettings?: () => void;
   } = $props();
 
-  let activeTab = $state<"chat" | "notes" | "conflicts">("chat");
+  let activeTab = $state<"chat" | "notes" | "analysis" | "conflicts">("chat");
   let conflicts = $state<SyncConflict[]>([]);
   // Notes holding merge markers: resolved by editing the note, not by choosing a side.
   let pendingMerges = $state<PendingMergeNote[]>([]);
@@ -55,7 +56,7 @@
   $effect(() => {
     focusTrigger;
     if (!initialTab) return;
-    activeTab = initialTab === "notes" ? "notes" : initialTab === "conflicts" ? "conflicts" : "chat";
+    activeTab = initialTab === "notes" ? "notes" : initialTab === "conflicts" ? "conflicts" : initialTab === "analysis" ? "analysis" : "chat";
     if (initialTab === "conflicts") conflictsRequested = true;
     toolsRequested = initialTab === "writing";
   });
@@ -88,7 +89,7 @@
   const openConflict = (conflict: SyncConflict) => openSyncedNote(conflict.rel_path,
     "This conflict's source is unavailable. Compare the preserved files in the graph folder.");
   const openPendingMerge = (note: PendingMergeNote) => openSyncedNote(note.rel_path, "This note is unavailable.");
-  function selectTab(tab: "chat" | "notes" | "conflicts") {
+  function selectTab(tab: "chat" | "notes" | "analysis" | "conflicts") {
     activeTab = tab;
     if (tab === "conflicts") void loadConflicts();
     else conflictsRequested = false;
@@ -163,6 +164,7 @@
       <div class="panel-tabs" role="tablist" aria-label="Reading panel tabs">
         <button role="tab" aria-selected={activeTab === "chat"} class:active={activeTab === "chat"} onclick={() => selectTab("chat")}>Chat (AI)</button>
         <button role="tab" aria-selected={activeTab === "notes"} class:active={activeTab === "notes"} onclick={() => selectTab("notes")}>Notes</button>
+        <button role="tab" aria-selected={activeTab === "analysis"} class:active={activeTab === "analysis"} onclick={() => selectTab("analysis")}>Analysis</button>
         {#if conflictsTabVisible}
           <button role="tab" aria-selected={activeTab === "conflicts"} class:active={activeTab === "conflicts"} onclick={() => selectTab("conflicts")}>
             Conflicts{syncActivity.conflictCount ? ` (${syncActivity.conflictCount})` : ""}
@@ -187,6 +189,9 @@
           active={visible && activeTab === "notes"} {onNavigate}
           initialNoteLabel={noteFocusLabel} initialNotePageId={noteFocusPageId} {noteFocusTrigger} />
         {/if}
+      {/if}
+      {#if activeTab === "analysis"}
+        <AnalysisPanel pageId={sourcePageId} pageTitle={sourcePageId === pageId ? pageTitle : ""} />
       {/if}
       {#if activeTab === "conflicts"}
         <div class="conflicts-panel">

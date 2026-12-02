@@ -22,6 +22,7 @@ separate graph.
 - [[Help - Sync]]
 - [[Help - Search]]
 - [[Help - Printing]] - print a page, chapter, or selection, or save it as a PDF
+- [[Help - AI Analysis]] - score text for AI-likeness and scan it for hidden marks
 - [[Help - Books]] - read original books, annotate, or convert to editable Markdown
 - [[Help - Private Reader]] - external audiobook/EPUB library, listening, and private bookmarks
 - [[Help - Grafium Guide]]

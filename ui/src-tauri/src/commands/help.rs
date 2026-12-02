@@ -52,6 +52,10 @@ const HELP_PAGES: &[(&str, &str)] = &[
         include_str!("../../resources/welcome/pages/Help - Search.md"),
     ),
     (
+        "analysis",
+        include_str!("../../resources/welcome/pages/Help - AI Analysis.md"),
+    ),
+    (
         "printing",
         include_str!("../../resources/welcome/pages/Help - Printing.md"),
     ),

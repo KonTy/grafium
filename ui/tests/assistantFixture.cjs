@@ -152,6 +152,7 @@ async function installAssistantFixture(page, options = {}) {
         }
         if (cmd === "ai_get_config") { fixture.configChecks++; return structuredClone(fixture.config); }
         if (cmd === "ai_default_concept_edge_prompt") return "Extract concepts from selected notes.";
+        if (cmd === "ai_default_writing_analysis_prompt") return "Assess AI-like style independently; allow inconclusive results.";
         if (cmd === "list_local_models" || cmd === "private_voice_installed") return [];
         if (cmd === "media_get_config") return { enabled: false };
         if (cmd === "private_voice_status") return {

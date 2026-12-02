@@ -137,16 +137,17 @@ fn looks_like_english_question(question: &str) -> bool {
 }
 
 pub mod config;
-mod managed;
-pub(crate) mod runtime_config;
 pub mod embeddings;
 pub mod gpu_fit;
 pub(crate) mod language;
+mod managed;
+pub mod model_choice;
 pub mod prompt_budget;
 pub mod providers;
 pub mod reasoning;
 pub mod references;
 pub mod resources;
+pub(crate) mod runtime_config;
 pub mod text;
 pub mod traits;
 pub mod web_research;

@@ -45,6 +45,8 @@ async function installWritingFixture(page, options) {
       const writing = window.__writingState = {
         graphPath: "/synthetic/keyboard-selection", hold: false, pending: [], mode: "valid", applied: [],
         connection: options.connection, holdApply: false, applyWaiters: [],
+        assessmentScore: 67,
+        config: { enabled: true, mode: "local", local: { provider: "openai_compatible" } },
       };
       for (const block of state.blocks) {
         block.content = `I wrote this synthetic note about ${block.id}. It describes an ordinary afternoon in the garden.`;
@@ -64,8 +66,10 @@ async function installWritingFixture(page, options) {
           ({ id, page_id, parent_id, order_index, content, block_type, properties, created_at, updated_at })));
       internals.invoke = async (cmd, args = {}) => {
         const custom = ["get_graph_info", "get_app_theme", "ai_health_check", "ai_index_status",
-          "ai_analyze_writing", "ai_rewrite_writing", "ai_cancel_writing", "apply_writing_changes", "ai_ask"].includes(cmd);
-        if (custom) state.calls.push({ cmd, args: structuredClone(args) });
+          "ai_analyze_writing", "ai_rewrite_writing", "ai_cancel_writing", "apply_writing_changes", "ai_ask",
+          "ai_set_config", "ai_score_text_tokens"].includes(cmd);
+        // Tauri serializes arguments to JSON, including Svelte state proxies.
+        if (custom) state.calls.push({ cmd, args: JSON.parse(JSON.stringify(args)) });
         switch (cmd) {
           case "plugin:event|listen": {
             const id = await original(cmd, args);
@@ -86,7 +90,17 @@ async function installWritingFixture(page, options) {
             indexed_chunks: 0, total_blocks: state.blocks.length, pending_pages: 0,
             embedder_ready: true, llm_ready: true, accelerator: null,
           };
-          case "ai_get_config": return { enabled: true, mode: "local", local: { provider: "openai_compatible" } };
+          case "ai_get_config": return structuredClone(writing.config);
+          case "ai_default_concept_edge_prompt": return "Extract concepts from the selected notes.";
+          case "ai_default_writing_analysis_prompt": return "Independently assess the original text; permit inconclusive results.";
+          case "ai_set_config":
+            writing.config = { ...writing.config, writing_analysis_prompt: args.payload.writing_analysis_prompt };
+            return;
+          case "ai_list_model_options": return [
+            { choice: { kind: "embedded", model: "synthetic.gguf" }, label: "Synthetic local model", detail: "On this computer", active: false },
+            { choice: { kind: "server", model: "synthetic-server" }, label: "Synthetic server model", detail: "Server", active: false },
+          ];
+          case "ai_score_text_tokens": throw new Error("Independent assessment must not substitute token statistics.");
           case "ai_ask": return { answer: "A merged draft ready for manual review.", sources: [] };
           case "assistant_chat":
             for (const [id, listener] of listeners) {
@@ -103,17 +117,20 @@ async function installWritingFixture(page, options) {
           case "ai_rewrite_writing": {
             if (writing.hold) await new Promise((resolve) => writing.pending.push(resolve));
             if (writing.mode === "error") throw new Error("Synthetic model connection failed");
-            if (cmd === "ai_analyze_writing") return {
-              score: writing.mode === "inconclusive" ? null : 67,
+            if (cmd === "ai_analyze_writing") {
+              const sample = args.source.kind === "selection" ? args.source.text : args.source.blocks[0].content;
+              return {
+              score: writing.mode === "inconclusive" ? null : writing.assessmentScore,
               summary: "Some repeated sentence patterns; this is a subjective style assessment.",
               findings: options.longFindings ? Array.from({ length: 12 }, (_, index) => ({
                 label: `Pattern ${index + 1}`,
                 detail: "This synthetic explanation describes a repeated writing pattern and its surrounding context. ".repeat(6),
-                quote: args.blocks[0].content.split(" ").slice(index, index + 6).join(" "),
+                quote: sample.split(" ").slice(index, index + 6).join(" "),
               })) : [{ label: "Repeated rhythm", detail: "Several sentences follow the same cadence.",
-                quote: args.blocks[0].content }],
+                quote: sample }],
               wordCount: 120, analyzedWordCount: 90, chunksAnalyzed: 2, chunksTotal: 3,
-            };
+              };
+            }
             const result = args.blocks.map(({ id, content }) => ({ id, content: `Naturally revised: ${content}` }));
             if (writing.mode === "invalid-id") result[0].id = "unknown-block";
             if (writing.mode === "empty") result[0].content = " ";
@@ -239,6 +256,92 @@ async function expectNoRewrite(page, before, actions) {
 }
 
 const cases = [];
+cases.push(["independent analysis keeps procedural and LLM estimates separate across models and failures", {}, async (page) => {
+  const before = await allNotes(page);
+  await page.getByRole("tab", { name: "Analysis", exact: true }).click();
+  const panel = page.getByRole("region", { name: "AI text analysis" });
+  await panel.getByLabel("Method").selectOption("ai");
+  await panel.getByRole("combobox", { name: "Model", exact: true }).selectOption("embedded:synthetic.gguf");
+  await panel.getByRole("button", { name: "Page", exact: true }).click();
+  await panel.getByRole("img", { name: "LLM AI-likeness estimate 67 percent", exact: true }).waitFor();
+  const procedural = await panel.locator('[aria-label^="Procedural score"]').getAttribute("aria-label");
+  const first = (await calls(page, "ai_analyze_writing")).at(-1).args;
+  assert.deepEqual(first.model, { kind: "embedded", model: "synthetic.gguf" });
+  assert.equal(first.source.kind, "blocks");
+  assert.deepEqual(Object.keys(first).sort(), ["model", "operationId", "source"]);
+  assert.ok(first.source.blocks.every((block) => Object.keys(block).sort().join() === "content,id"));
+  await panel.getByRole("article", { name: "LLM explanation" }).waitFor();
+  assert.match(await panel.innerText(), /Statistical watermark: not verified/);
+  assert.match(await panel.innerText(), /Uncalibrated.*not authorship probabilities/);
+  assert.equal(await panel.locator("blockquote").first().innerText(), first.source.blocks[0].content);
+  if (process.env.UI_TEST_SCREENSHOTS) {
+    await mkdir(process.env.UI_TEST_SCREENSHOTS, { recursive: true });
+    await page.screenshot({ path: path.join(process.env.UI_TEST_SCREENSHOTS, "independent-analysis.png") });
+  }
+  await page.evaluate(() => { window.__writingState.assessmentScore = 17; });
+  await panel.getByRole("combobox", { name: "Model", exact: true }).selectOption("server:synthetic-server");
+  await panel.getByRole("button", { name: "Page", exact: true }).click();
+  await panel.getByRole("img", { name: "LLM AI-likeness estimate 17 percent", exact: true }).waitFor();
+  assert.equal(await panel.locator('[aria-label^="Procedural score"]').getAttribute("aria-label"), procedural);
+  assert.deepEqual((await calls(page, "ai_analyze_writing")).at(-1).args.model, { kind: "server", model: "synthetic-server" });
+  await page.evaluate(() => { window.__writingState.mode = "error"; });
+  await panel.getByRole("button", { name: "Page", exact: true }).click();
+  await panel.getByText("Unavailable", { exact: true }).waitFor();
+  assert.equal(await panel.locator('[aria-label^="Procedural score"]').getAttribute("aria-label"), procedural);
+  assert.equal(await panel.getByRole("article", { name: "LLM explanation" }).count(), 0, "stale explanation is not retained");
+  assert.match(await panel.innerText(), /LLM assessment unavailable:.*Synthetic model connection failed/);
+  assert.equal((await calls(page, "ai_score_text_tokens")).length, 0);
+  await expectNoRewrite(page, before, []);
+}]);
+
+cases.push(["independent analysis handles selected text and an inconclusive LLM without hiding procedural output", {}, async (page) => {
+  await page.getByRole("tab", { name: "Analysis", exact: true }).click();
+  const panel = page.getByRole("region", { name: "AI text analysis" });
+  await panel.getByLabel("Method").selectOption("ai");
+  await focus(page, "b1");
+  await page.keyboard.press("Control+a");
+  await frames(page);
+  await page.evaluate(() => { window.__writingState.mode = "inconclusive"; });
+  await panel.getByRole("button", { name: "Selected text", exact: true }).click();
+  await panel.getByRole("article", { name: "LLM explanation" }).waitFor();
+  assert.equal(await panel.locator(".pair .gauge").count(), 2);
+  assert.equal(await panel.locator(".pair .gauge").last().locator("strong").innerText(), "—");
+  const source = (await calls(page, "ai_analyze_writing")).at(-1).args.source;
+  assert.equal(source.kind, "selection");
+  assert.match(source.text, /synthetic note about b1/);
+}]);
+
+cases.push(["independent assessment prompt saves separately and resets through real Settings controls", {}, async (page) => {
+  await page.getByRole("button", { name: "Close reading panel", exact: true }).click();
+  await page.keyboard.press("Alt+s");
+  const search = page.getByRole("searchbox", { name: "Filter settings", exact: true });
+  await search.fill("AI writing assessment prompt");
+  const settings = page.locator(".ai-settings");
+  await settings.getByRole("button", { name: "AI writing assessment prompt Edit", exact: true }).click();
+  const prompt = settings.getByRole("textbox", { name: "AI writing assessment prompt", exact: true });
+  await prompt.fill("Compare evidence and human alternatives. Leave uncertain estimates inconclusive.");
+  await search.fill("");
+  await settings.getByRole("button", { name: "Save Configuration", exact: true }).click();
+  await settings.getByText("Configuration saved!", { exact: true }).waitFor();
+  assert.equal((await calls(page, "ai_set_config")).at(-1).args.payload.writing_analysis_prompt,
+    "Compare evidence and human alternatives. Leave uncertain estimates inconclusive.");
+  await page.keyboard.press("Alt+c");
+  await page.locator(".chat-view").waitFor();
+  await page.keyboard.press("Alt+s");
+  await search.waitFor();
+  await search.fill("AI writing assessment prompt");
+  if (!await prompt.count()) {
+    await settings.getByRole("button", { name: "AI writing assessment prompt Edit", exact: true }).click();
+  }
+  assert.equal(await prompt.inputValue(), "Compare evidence and human alternatives. Leave uncertain estimates inconclusive.");
+  await search.fill("");
+  await prompt.locator("..")
+    .getByRole("button", { name: "Reset to default", exact: true }).click();
+  await settings.getByRole("button", { name: "Save Configuration", exact: true }).click();
+  await page.waitForFunction(() => window.__selectionState.calls.filter(({ cmd }) => cmd === "ai_set_config").length === 2);
+  assert.equal((await calls(page, "ai_set_config")).at(-1).args.payload.writing_analysis_prompt, undefined);
+}]);
+
 async function askForToolAnswer(page) {
   const chat = page.locator(".reference-panel");
   await chat.getByRole("textbox", { name: "Message", exact: true }).fill("Explain this source.");
@@ -551,7 +654,7 @@ cases.push(["command palette opens writing assistance without losing the selecte
   await page.getByRole("button", { name: "Open writing assistance", exact: true }).click();
   await button(page, "Analyze AI style").click();
   await finish(page);
-  assert.equal((await calls(page, "ai_analyze_writing")).at(-1).args.blocks[0].id, "b1");
+  assert.equal((await calls(page, "ai_analyze_writing")).at(-1).args.source.blocks[0].id, "b1");
 }]);
 cases.push(["default block analyzes last-focused prose without mutations or web calls", {}, async (page) => {
   await focus(page, "b1");
@@ -561,11 +664,11 @@ cases.push(["default block analyzes last-focused prose without mutations or web 
   await button(page, "Analyze AI style").click();
   await finish(page);
   const request = (await calls(page, "ai_analyze_writing")).at(-1).args;
-  assert.deepEqual(request.blocks, [{ id: "b1", content: before.find((block) => block.id === "b1").content }]);
+  assert.deepEqual(request.source, { kind: "blocks", blocks: [{ id: "b1", content: before.find((block) => block.id === "b1").content }] });
   assert.ok(request.operationId);
   await page.getByRole("img", { name: "AI-like style score: 67 out of 100. Not an authorship probability.", exact: true }).waitFor();
   assert.match(await page.locator(`${PANEL} .finding`).innerText(), /Repeated rhythm/);
-  assert.equal(await page.locator(`${PANEL} blockquote`).innerText(), request.blocks[0].content);
+  assert.equal(await page.locator(`${PANEL} blockquote`).innerText(), request.source.blocks[0].content);
   assert.match(await page.locator(`${PANEL} .coverage`).innerText(), /90 of 120 words.*2 of 3 sections/);
   assert.match(await page.locator(PANEL).innerText(), /not proof of AI authorship/i);
   await expectNoRewrite(page, before, actions);
@@ -604,7 +707,7 @@ cases.push(["journal Page scope rewrites focused middle day with nested prose an
   const before = await allNotes(page);
   await button(page, "Analyze AI style").click();
   await finish(page);
-  assert.deepEqual((await calls(page, "ai_analyze_writing")).at(-1).args.blocks.map((block) => block.id),
+  assert.deepEqual((await calls(page, "ai_analyze_writing")).at(-1).args.source.blocks.map((block) => block.id),
     ["day-1-b0", "day-1-child", "day-1-b1"]);
   assert.match(await page.locator(`${PANEL} .result-target`).innerText(), /2026-09-12/);
   assert.deepEqual(await allNotes(page), before);
@@ -974,12 +1077,14 @@ if (require.main === module) (async () => {
         console.error(`FAIL ${name}\n${error.stack ?? error}`);
         if (fixture) console.error("Writing state:", JSON.stringify(await fixture.page.evaluate(() => ({
           panel: document.querySelector(".writing-panel")?.textContent,
+          analysis: document.querySelector(".analysis-panel")?.textContent,
           undo: window.__undoStack,
           activeBlock: document.activeElement?.closest(".block-item")?.dataset.blockId,
           editor: window.__activeEditorView?.state.doc.toString().slice(0, 500),
           requests: window.__selectionState.calls.filter(({ cmd }) =>
             /writing|update_block|update_page_source/.test(cmd)).slice(-6),
         })), null, 2));
+        if (process.env.UI_TEST_FAIL_FAST) break;
       } finally {
         await fixture?.page.close();
       }

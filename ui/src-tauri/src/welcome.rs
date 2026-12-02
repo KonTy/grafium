@@ -6,7 +6,7 @@ use std::fs::{self, Metadata, OpenOptions};
 use std::io::{self, Write};
 use std::path::{Component, Path};
 
-const SEED_VERSION: u8 = 99;
+const SEED_VERSION: u8 = 100;
 
 struct Resource {
     path: &'static str,
@@ -70,6 +70,7 @@ const RESOURCES: &[Resource] = &[
     resource!("pages/Help - Sync.md"),
     resource!("pages/Help - Search.md"),
     resource!("pages/Help - Printing.md"),
+    resource!("pages/Help - AI Analysis.md"),
     resource!("pages/Help - Books.md"),
     resource!("pages/Help - Private Reader.md"),
     resource!("pages/Help - Grafium Guide.md"),
@@ -476,7 +477,7 @@ mod tests {
             .collect();
         // Guards against a page being added to RESOURCES without anyone
         // checking that its links resolve below.
-        assert_eq!(markdown.len(), 56);
+        assert_eq!(markdown.len(), 57);
         let titles: HashSet<String> = markdown
             .iter()
             .map(|resource| {

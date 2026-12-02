@@ -29,11 +29,34 @@ mod reading_research;
 pub mod reading_scope;
 pub use reading_research::ResearchWebMode;
 
+/// A chat provider borrowed from the engine or built for a per-request choice.
+pub enum ResolvedLlm<'a> {
+    Active(&'a dyn LlmProvider),
+    Chosen(Box<dyn LlmProvider>),
+}
+
+impl ResolvedLlm<'_> {
+    pub fn get(&self) -> &dyn LlmProvider {
+        match self {
+            Self::Active(llm) => *llm,
+            Self::Chosen(llm) => llm.as_ref(),
+        }
+    }
+}
+
 /// The Knowledge Engine — main orchestrator for all AI/knowledge operations.
 pub struct KnowledgeEngine {
     config: AiConfig,
     runtime_manager: Option<Arc<model_runtime::manager::ModelManager>>,
     llm: Option<Box<dyn LlmProvider>>,
+    /// Manager serving the last per-request model choice, kept so repeated
+    /// requests do not reload the same model.
+    choice_cache: std::sync::Mutex<
+        Option<(
+            crate::ai::model_choice::ModelChoice,
+            Arc<model_runtime::manager::ModelManager>,
+        )>,
+    >,
     embedder: Option<Box<dyn Embedder>>,
     vector_store: Option<Arc<dyn VectorStore>>,
     pipeline: RwLock<EmbeddingPipeline>,
@@ -87,6 +110,7 @@ impl KnowledgeEngine {
             config: config.clone(),
             runtime_manager: None,
             llm: None,
+            choice_cache: Default::default(),
             embedder: None,
             vector_store: None,
             pipeline: RwLock::new(pipeline),
@@ -201,6 +225,7 @@ impl KnowledgeEngine {
         }
         persist(&config)?;
         self.config = replacement.config;
+        self.choice_cache = replacement.choice_cache;
         self.runtime_manager = replacement.runtime_manager;
         self.llm = replacement.llm;
         self.embedder = replacement.embedder;
@@ -402,6 +427,102 @@ impl KnowledgeEngine {
     /// engine — cancelling an in-flight generation, in particular.
     pub fn llm_provider(&self) -> Option<&dyn LlmProvider> {
         self.llm.as_deref()
+    }
+
+    /// The provider for one request: the one Settings selects when `choice` is
+    /// `None` or names that same model, otherwise a provider for the choice.
+    pub fn resolve_llm(
+        &self,
+        choice: Option<&crate::ai::model_choice::ModelChoice>,
+    ) -> Result<ResolvedLlm<'_>> {
+        let active = || {
+            self.llm
+                .as_deref()
+                .map(ResolvedLlm::Active)
+                .ok_or_else(|| CoreError::Other("No model is configured.".into()))
+        };
+        let Some(choice) = choice else {
+            return active();
+        };
+        let (settings, credentials) = crate::ai::model_choice::chat_runtime(&self.config, choice)?;
+        if self.llm.is_some() && self.runtime_settings()?.chat == settings.chat {
+            return active();
+        }
+        let manager = {
+            let mut cache = self
+                .choice_cache
+                .lock()
+                .map_err(|_| CoreError::Other("Model choice cache is unavailable.".into()))?;
+            match cache.as_ref() {
+                Some((cached, manager)) if cached == choice => manager.clone(),
+                _ => {
+                    use model_runtime::{
+                        manager::ModelManager, providers::NetworkConfig, settings::SettingsPolicy,
+                    };
+                    // Free the previous override before loading another.
+                    cache.take();
+                    let manager = Arc::new(ModelManager::new(
+                        crate::model_library::default_models_dir(&self.models_root),
+                        SettingsPolicy::default(),
+                        NetworkConfig::new(std::time::Duration::from_secs(120))?,
+                        Arc::new(credentials),
+                    ));
+                    manager.configure(settings)?;
+                    *cache = Some((choice.clone(), manager.clone()));
+                    manager
+                }
+            }
+        };
+        Ok(ResolvedLlm::Chosen(Box::new(manager.chat()?)))
+    }
+
+    /// Every chat model the user can pick: model files on this computer and
+    /// the models the connected server offers.
+    pub async fn list_model_options(&self) -> Vec<crate::ai::model_choice::ModelOption> {
+        use crate::ai::model_choice::{ModelChoice, ModelChoiceKind, ModelOption};
+        let active = self.runtime_settings().ok().and_then(|s| s.chat);
+        let is_active = |choice: &ModelChoice| {
+            crate::ai::model_choice::chat_runtime(&self.config, choice)
+                .ok()
+                .is_some_and(|(settings, _)| settings.chat == active)
+        };
+        let mut options = Vec::new();
+        let dir = self
+            .config
+            .local
+            .as_ref()
+            .and_then(|l| l.models_dir.clone())
+            .unwrap_or_else(|| crate::model_library::default_models_dir(&self.models_root));
+        if let Ok(models) = crate::model_library::scan_models_dir(&dir) {
+            for m in models
+                .into_iter()
+                .filter(|m| matches!(m.kind, model_runtime::models::ModelKind::Llm))
+            {
+                let choice = ModelChoice {
+                    kind: ModelChoiceKind::Embedded,
+                    model: m.file_name.clone(),
+                };
+                options.push(ModelOption {
+                    active: is_active(&choice),
+                    label: m.file_name.clone(),
+                    detail: format!("On this computer · {:.1} GB", m.size_bytes as f64 / 1e9),
+                    choice,
+                });
+            }
+        }
+        for name in crate::ai::model_choice::list_server_models(&self.config).await {
+            let choice = ModelChoice {
+                kind: ModelChoiceKind::Server,
+                model: name.clone(),
+            };
+            options.push(ModelOption {
+                active: is_active(&choice),
+                label: name,
+                detail: "Server".into(),
+                choice,
+            });
+        }
+        options
     }
 
     /// Why the embedded chat model last failed to load, if it did.
@@ -2587,6 +2708,7 @@ mod tests {
             config: config.clone(),
             runtime_manager: None,
             llm: None,
+            choice_cache: Default::default(),
             embedder: Some(embedder),
             vector_store: Some(vector_store),
             pipeline: RwLock::new(EmbeddingPipeline::new(config.embedding.clone())),
@@ -2647,6 +2769,7 @@ mod tests {
             config: config.clone(),
             runtime_manager: None,
             llm: None,
+            choice_cache: Default::default(),
             embedder: None,
             vector_store: None,
             pipeline: RwLock::new(EmbeddingPipeline::new(config.embedding.clone())),
@@ -4081,6 +4204,7 @@ mod tests {
             config: config.clone(),
             runtime_manager: None,
             llm: Some(llm),
+            choice_cache: Default::default(),
             embedder: None,
             vector_store: None,
             pipeline: RwLock::new(EmbeddingPipeline::new(config.embedding.clone())),

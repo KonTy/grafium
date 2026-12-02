@@ -21,6 +21,9 @@ pub struct AiConfig {
     pub embedding: EmbeddingConfig,
     /// Reference generation settings.
     pub references: ReferenceConfig,
+    /// Optional editorial instructions; the analysis response/evidence contract stays fixed.
+    #[serde(default)]
+    pub writing_analysis_prompt: Option<String>,
 }
 
 impl Default for AiConfig {
@@ -32,6 +35,7 @@ impl Default for AiConfig {
             cloud: None,
             embedding: EmbeddingConfig::default(),
             references: ReferenceConfig::default(),
+            writing_analysis_prompt: None,
         }
     }
 }
@@ -87,7 +91,8 @@ impl AiConfig {
         }
         if self.enabled {
             let (settings, _) = super::runtime_config::configuration(self)?;
-            settings.validate(&model_runtime::settings::SettingsPolicy::default())
+            settings
+                .validate(&model_runtime::settings::SettingsPolicy::default())
                 .map_err(model_runtime::error::RuntimeError::from)?;
         }
         Ok(())

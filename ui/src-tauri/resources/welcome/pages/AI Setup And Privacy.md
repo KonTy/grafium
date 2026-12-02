@@ -63,6 +63,12 @@ beside its prompt; Grafium never releases another conversation's reservation.
    Chat can work with keyword retrieval before embeddings are ready.
 5. Index only graph content you intend to make available to AI.
 
+**AI writing assessment prompt** has its own editable rubric and reset control.
+Save Configuration applies it to Analysis and Writing assistance, not procedural
+scoring, Chat, or concept linking. The backend retains the JSON/evidence contract.
+The LLM estimate is uncalibrated and cannot prove authorship or verify a statistical
+watermark. See [[Help - AI Analysis]] for research, coverage, and classroom limitations.
+
 Model settings are validated by Grafium's shared model manager. The current
 settings dialog stays the same; existing model paths and provider choices are
 retained. A valid configuration can still be unavailable (for example, a model

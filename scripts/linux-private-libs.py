@@ -16,7 +16,7 @@ LDD_ENTRY = re.compile(r"^\s*(\S+)\s+=>\s+(\S+)\s+\(0x[0-9a-fA-F]+\)$")
 DIRECT_LDD_ENTRY = re.compile(r"^\s*(/\S+)\s+\(0x[0-9a-fA-F]+\)$")
 SONAME_ENTRY = re.compile(r"\(SONAME\).*\[([^\]]+)\]")
 NEEDED_ENTRY = re.compile(r"\(NEEDED\).*\[([^\]]+)\]")
-RPATH_ENTRY = re.compile(r"\(RPATH\).*\[([^\]]*)\]")
+RPATH_ENTRY = re.compile(r"\((?:RPATH|RUNPATH)\).*\[([^\]]*)\]")
 
 # These are platform contracts supplied by the Linux distribution. A custom
 # copy of one of them beside Grafium would replace the loader, C/C++ runtime,

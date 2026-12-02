@@ -1016,6 +1016,7 @@ pub struct AiConfigPayload {
     pub cloud_embedding_api_key: Option<String>,
     pub cloud_embedding_model: Option<String>,
     pub concept_edge_prompt: Option<String>,
+    pub writing_analysis_prompt: Option<String>,
 }
 
 #[tauri::command]
@@ -1051,6 +1052,11 @@ pub async fn ai_runtime_settings(
 #[tauri::command]
 pub fn ai_default_concept_edge_prompt() -> String {
     grafium_core::ai::references::DEFAULT_CONCEPT_EDGE_PROMPT.to_string()
+}
+
+#[tauri::command]
+pub fn ai_default_writing_analysis_prompt() -> String {
+    grafium_core::ai::writing::DEFAULT_ANALYSIS_PROMPT.to_string()
 }
 
 #[cfg(test)]
@@ -1172,6 +1178,10 @@ pub async fn ai_set_config(
         local,
         cloud,
         references,
+        writing_analysis_prompt: payload
+            .writing_analysis_prompt
+            .map(|prompt| prompt.trim().to_string())
+            .filter(|prompt| !prompt.is_empty()),
         ..AiConfig::default()
     };
     config.validate().map_err(|error| error.to_string())?;

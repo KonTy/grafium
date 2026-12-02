@@ -82,9 +82,9 @@ describe("Unified conversation components", () => {
     expect(tools).not.toContain("await updateBlock(");
   });
 
-  it("keeps Chat and Notes tabs permanent, gates Conflicts on sync activity, and exposes other actions under tools", () => {
-    expect(panel.match(/role="tab"/g)).toHaveLength(3);
-    expect(panel).toContain('let activeTab = $state<"chat" | "notes" | "conflicts">("chat")');
+  it("keeps Chat, Notes and Analysis tabs permanent, gates Conflicts on sync activity, and exposes other actions under tools", () => {
+    expect(panel.match(/role="tab"/g)).toHaveLength(4);
+    expect(panel).toContain('let activeTab = $state<"chat" | "notes" | "analysis" | "conflicts">("chat")');
     // The Conflicts tab is noise for a graph that has never conflicted, so it
     // must stay behind a visibility guard rather than occupying a slot always.
     expect(panel).toContain("const conflictsTabVisible = $derived(conflictsRequested || shouldShowConflicts())");

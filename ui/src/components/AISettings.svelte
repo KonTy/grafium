@@ -10,6 +10,7 @@
     aiGetConfig,
     aiSetConfig,
     aiDefaultConceptEdgePrompt,
+    aiDefaultWritingAnalysisPrompt,
     aiHealthCheck,
     aiAllowGpuRetry,
     aiUseCpuForModel,
@@ -79,6 +80,9 @@
   let conceptEdgePrompt = $state("");
   let defaultConceptEdgePrompt = $state("");
   let promptAdvancedOpen = $state(false);
+  let writingAnalysisPrompt = $state("");
+  let defaultWritingAnalysisPrompt = $state("");
+  let writingPromptOpen = $state(false);
   const savedChatModel = $derived(
     config?.enabled === enabled && config?.mode === mode
     && normalizeProvider(config?.local?.provider) === localProvider
@@ -217,6 +221,7 @@
     isLoading = true;
     try {
       defaultConceptEdgePrompt = await aiDefaultConceptEdgePrompt();
+      defaultWritingAnalysisPrompt = await aiDefaultWritingAnalysisPrompt();
       config = await aiGetConfig();
       if (config) {
         enabled = config.enabled;
@@ -248,6 +253,7 @@
         }
         conceptEdgePrompt =
           config.references?.concept_edge_prompt || defaultConceptEdgePrompt;
+        writingAnalysisPrompt = config.writing_analysis_prompt || defaultWritingAnalysisPrompt;
       }
       health = await aiHealthCheck();
     } catch (e: any) {
@@ -283,6 +289,9 @@
           conceptEdgePrompt.trim() && conceptEdgePrompt.trim() !== defaultConceptEdgePrompt.trim()
             ? conceptEdgePrompt
             : undefined,
+        writing_analysis_prompt:
+          writingAnalysisPrompt.trim() && writingAnalysisPrompt.trim() !== defaultWritingAnalysisPrompt.trim()
+            ? writingAnalysisPrompt : undefined,
       };
       await aiSetConfig(payload);
       config = await aiGetConfig();
@@ -636,6 +645,27 @@
       {/if}
 
 
+      <div class="settings-section field-group">
+        <div class="help-row">
+          <button class="advanced-toggle" type="button" onclick={() => (writingPromptOpen = !writingPromptOpen)} aria-expanded={writingPromptOpen}>
+            <span>AI writing assessment prompt</span><span>{writingPromptOpen ? "Hide" : "Edit"}</span>
+          </button>
+          <SettingsHelp title="AI writing assessment prompt">
+            <p>Used for the independent LLM estimate in Analysis and Writing assistance, not for procedural scoring. Save configuration to apply it; reset restores Grafium's default rubric. Grafium appends its fixed JSON and exact-quote requirements.</p>
+            <p>The default is an original, research-informed rubric—not a validated detector. It weighs counterevidence and permits inconclusive results. Estimates are uncalibrated; models cannot verify watermarks or prove misconduct.</p>
+            <p>Research: <a href="https://arxiv.org/abs/2502.12743" target="_blank" rel="noreferrer">LLM detection and explanation limitations</a> and <a href="https://arxiv.org/abs/2304.02819" target="_blank" rel="noreferrer">bias against non-native writers</a>.</p>
+          </SettingsHelp>
+        </div>
+        {#if writingPromptOpen}
+          <div class="field-group">
+            <div class="prompt-header">
+              <label class="field-label" for="writing-analysis-prompt">AI writing assessment prompt</label>
+              <button type="button" class="browse-btn" onclick={() => (writingAnalysisPrompt = defaultWritingAnalysisPrompt)}>Reset to default</button>
+            </div>
+            <textarea id="writing-analysis-prompt" class="field-input prompt-textarea" bind:value={writingAnalysisPrompt} spellcheck="false"></textarea>
+          </div>
+        {/if}
+      </div>
       <div class="settings-section field-group">
         <div class="help-row">
         <button

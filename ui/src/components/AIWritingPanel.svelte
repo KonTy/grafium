@@ -1,4 +1,7 @@
 <script lang="ts">
+  import ModelPicker from "./ModelPicker.svelte";
+  import type { ModelChoice } from "../lib/modelChoices";
+  let model = $state<ModelChoice | null>(null);
   import { onDestroy, onMount, untrack } from "svelte";
   import { listen } from "@tauri-apps/api/event";
   import { aiHealthCheck, type HealthStatus } from "../lib/knowledge";
@@ -108,12 +111,12 @@
       if (!isCurrent()) return;
       progress = `${kind === "analyze" ? "Analyzing" : "Rewriting"} ${target.blocks.length} text block${target.blocks.length === 1 ? "" : "s"} in ${target.pageTitle}...`;
       if (kind === "analyze") {
-        const analysis = await analyzeWriting(target.blocks, id);
+        const analysis = await analyzeWriting(target.blocks, id, model);
         if (!isCurrent()) return;
         result = analysis;
         resultTarget = target;
       } else {
-        const rewritten = await rewriteWriting(target.blocks, id);
+        const rewritten = await rewriteWriting(target.blocks, id, model);
         if (!isCurrent()) return;
         const changes = writingChanges(target.blocks, rewritten.blocks);
         if (!changes.length) {
@@ -165,6 +168,7 @@
       <button class="primary" onclick={onOpenSettings}>Configure AI</button>
     </div>
   {:else}
+    <ModelPicker feature="writing" bind:choice={model} disabled={!!operation} />
     <div class="scope" role="group" aria-label="Writing scope">
       <span>Scope</span>
       <button class:chosen={scope === "block"} aria-pressed={scope === "block"} disabled={!!operation} onclick={() => scope = "block"}>Block</button>

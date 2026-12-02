@@ -35,6 +35,7 @@ async fn exercise(
         "baseUrl": endpoint, "apiKey": null, "models": [],
     });
     let expected_reasoning = std::env::var("GRAFIUM_CHAT_TEST_REASONING").ok();
+    let expected_assessment = std::env::var("GRAFIUM_CHAT_TEST_ASSESSMENT").ok();
     let script = format!(
         r#"
         window.__chatProbe = {{ done: false }};
@@ -43,6 +44,7 @@ async fn exercise(
             const invoke = internals.invoke;
             const connection = {settings};
             const expectedReasoning = {expected_reasoning};
+            const expectedAssessment = {expected_assessment};
             let selected;
             let outcome;
             let released = false;
@@ -131,6 +133,49 @@ async fn exercise(
                 }}
             }}
             outcome = {{ messages, errors, savedSelection: JSON.parse(saved.modelSelectionJson) }};
+            if (expectedAssessment !== null) {{
+                const rubric = "Assess independently and consider human alternatives. SYNTHETIC-ASSESSMENT-RUBRIC";
+                await invoke("ai_set_config", {{ payload: {{
+                    enabled: true, mode: "local", local_provider: "openai_compatible",
+                    local_base_url: connection.baseUrl, llm_model: selected.id,
+                    embedding_model: "synthetic-embedding", writing_analysis_prompt: rubric,
+                }} }});
+                const savedConfig = await invoke("ai_get_config");
+                if (savedConfig.writing_analysis_prompt !== rubric) throw new Error("Assessment prompt did not persist");
+                window.dispatchEvent(new CustomEvent("toggle-reference-panel"));
+                const tab = await waitFor(() => [...document.querySelectorAll('[role="tab"]')]
+                    .find(node => node.textContent.trim() === "Analysis"));
+                tab.click();
+                const panel = await waitFor(() => document.querySelector(".analysis-panel"));
+                const method = panel.querySelector("select");
+                method.value = "ai";
+                method.dispatchEvent(new Event("change", {{ bubbles: true }}));
+                const sample = document.createElement("p");
+                sample.textContent = "We walked along the river and watched the birds settle on the water. " +
+                    "The wind was cold but the sun warmed our hands as we stopped near the bridge. " +
+                    "I took a photograph of the old boats and then we turned back toward the village.";
+                document.body.append(sample);
+                const range = document.createRange();
+                range.selectNodeContents(sample);
+                const selection = window.getSelection();
+                selection.removeAllRanges();
+                selection.addRange(range);
+                document.dispatchEvent(new Event("selectionchange"));
+                const analyze = [...panel.querySelectorAll("button")]
+                    .find(node => node.textContent.trim() === "Selected text");
+                analyze.click();
+                await waitFor(() => panel.querySelector('[aria-label="LLM explanation"]'), 30000);
+                const gauges = [...panel.querySelectorAll(".pair .gauge strong")].map(node => node.textContent);
+                if (gauges.length !== 2 || gauges[1] !== expectedAssessment + "%") {{
+                    throw new Error("Independent native estimates were not displayed: " + panel.textContent);
+                }}
+                if (!panel.querySelector("blockquote")?.textContent.includes("We walked along the river") ||
+                    !panel.textContent.includes("Statistical watermark: not verified")) {{
+                    throw new Error("Native assessment evidence or watermark limitation was missing");
+                }}
+                outcome.assessmentScore = gauges[1];
+                sample.remove();
+            }}
             const localPath = {local_path};
             if (localPath) {{
                 await releaseReservation();
@@ -175,6 +220,7 @@ async fn exercise(
         model = serde_json::to_string(&model).unwrap(),
         local_path = serde_json::to_string(&local_path).unwrap(),
         expected_reasoning = serde_json::to_string(&expected_reasoning).unwrap(),
+        expected_assessment = serde_json::to_string(&expected_assessment).unwrap(),
     );
     // Let the compiled application finish its ordinary startup before driving it.
     tokio::time::sleep(Duration::from_secs(3)).await;
@@ -186,6 +232,26 @@ async fn exercise(
         if result["done"] == true {
             if let Some(error) = result["error"].as_str() {
                 return Err(error.into());
+            }
+            if expected_assessment.is_some() {
+                let config_path = window
+                    .app_handle()
+                    .path()
+                    .app_data_dir()
+                    .map_err(|error| error.to_string())?
+                    .join("knowledge/ai_config.json");
+                let saved: serde_json::Value = serde_json::from_slice(
+                    &std::fs::read(config_path).map_err(|error| error.to_string())?,
+                )
+                .map_err(|error| error.to_string())?;
+                if !saved["writing_analysis_prompt"]
+                    .as_str()
+                    .is_some_and(|prompt| prompt.contains("SYNTHETIC-ASSESSMENT-RUBRIC"))
+                {
+                    return Err(
+                        "The assessment rubric was not saved to the isolated config file".into(),
+                    );
+                }
             }
             if result["errors"]
                 .as_array()
@@ -261,8 +327,10 @@ fn native_chat_model_endpoint() {
         grafium_core::model_runtime::native::configure_with_options(config).unwrap();
     }
     let graph = grafium_core::Graph::open(&home.path().join("graph")).unwrap();
+    let knowledge_dir = home.path().join("data/com.grafium.app/knowledge");
+    std::fs::create_dir_all(&knowledge_dir).unwrap();
     let engine = grafium_core::KnowledgeEngine::new(
-        &home.path().join("knowledge"),
+        &knowledge_dir,
         grafium_core::ai::config::AiConfig {
             enabled: false,
             ..Default::default()
@@ -299,6 +367,10 @@ fn native_chat_model_endpoint() {
             super::super::research::research_cancel,
             super::super::knowledge::ai_health_check,
             super::super::knowledge::ai_get_config,
+            super::super::knowledge::ai_set_config,
+            super::super::writing::ai_analyze_writing,
+            super::super::writing::ai_cancel_writing,
+            super::super::writing::ai_list_model_options,
             super::super::library_index::library_chat_available,
             super::super::library_index::library_index_status,
             super::super::chat::list_chat_threads,

@@ -2,7 +2,7 @@
 
 use crate::ai::traits::{
     AcceleratorStatus, BoxFuture, ChatMessage, CompletionDelta, CompletionOptions, Concurrency,
-    Embedder, LlmProvider,
+    Embedder, LlmProvider, TokenScores,
 };
 use crate::error::{CoreError, Result};
 
@@ -68,6 +68,16 @@ macro_rules! bridge_llm {
             ) -> BoxFuture<'a, Result<Option<usize>>> {
                 Box::pin(async move {
                     model_runtime::types::LlmProvider::count_prompt_tokens(self, messages, options)
+                        .await.map_err(CoreError::from)
+                })
+            }
+            fn score_text<'a>(
+                &'a self,
+                text: &'a str,
+                options: &'a CompletionOptions,
+            ) -> BoxFuture<'a, Result<Option<TokenScores>>> {
+                Box::pin(async move {
+                    model_runtime::types::LlmProvider::score_text(self, text, options)
                         .await.map_err(CoreError::from)
                 })
             }

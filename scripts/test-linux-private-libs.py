@@ -69,7 +69,7 @@ class RelocationTest(unittest.TestCase):
                             f"-L{platform}", "-l:libwebkit-fixture.so.0",
                             *(["-l:libjxl.so.999"] if direct else []),
                             f"-Wl,-rpath-link,{platform}",
-                            f"-Wl,--disable-new-dtags,-rpath,$ORIGIN:{platform}",
+                            f"-Wl,{'--enable-new-dtags' if direct else '--disable-new-dtags'},-rpath,$ORIGIN:{platform}",
                             "-o", build / "grafium",
                         )
                         copied = private_libs.collect(build / "grafium", bundle, [build])
