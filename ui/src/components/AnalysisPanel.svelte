@@ -4,7 +4,7 @@
   import { flushPageEditors } from "../lib/editorPersistence";
   import { analyzeWriting, isWritingBlock, scoreTextTokens } from "../lib/writing";
   import {
-    analyzeProcedural, analyzeTokenStats, combineOverall, verdictFor, type DetectorScore, type Reliability,
+    aggregateSections, analyzeProcedural, analyzeTokenStats, combineOverall, splitSections, verdictFor, weightedOverall, type SectionScore, type DetectorScore, type Reliability,
   } from "../lib/aiDetection";
   import { scanWatermarks, type WatermarkReport } from "../lib/aiWatermark";
   import SettingsHelp from "./SettingsHelp.svelte";
@@ -21,6 +21,8 @@
   let source = $state("");
   let scores = $state<DetectorScore[]>([]);
   let overall = $state<number | null>(null);
+  let sections = $state<SectionScore[]>([]);
+  let aiShare = $state<number | null>(null);
   let reliability = $state<Reliability>("low");
   let wordCount = $state(0);
   let watermarks = $state<WatermarkReport | null>(null);
@@ -82,15 +84,29 @@
 
       const procedural = analyzeProcedural(text);
       wordCount = procedural.words;
+      sections = procedural.sections;
+      aiShare = procedural.aiShare;
       reliability = procedural.reliability;
       watermarks = scanWatermarks(text);
       let modelScores: DetectorScore[] = [];
       let judged: DetectorScore | null = null;
+      let modelOverride: number | null = null;
 
       if (model === "embedded") {
         try {
           const stats = await scoreTextTokens(text);
-          if (stats) modelScores = analyzeTokenStats(stats);
+          if (stats) {
+            modelScores = analyzeTokenStats(stats);
+            if (procedural.sections.length > 1) {
+              const perSection: number[] = [];
+              for (const chunk of splitSections(text)) {
+                const chunkStats = await scoreTextTokens(chunk);
+                const chunkOverall = chunkStats ? weightedOverall(analyzeTokenStats(chunkStats), { curvature: 0.45, perplexity: 0.3, rank: 0.25 }) : null;
+                if (chunkOverall !== null) perSection.push(chunkOverall);
+              }
+              modelOverride = aggregateSections(perSection);
+            }
+          }
           else notes = [...notes, "The connected model is hosted and cannot expose token probabilities. Choose an embedded model in Settings, or use the model judge."];
           if (stats?.truncated) notes = [...notes, "Text was longer than the model's context; only the start was scored."];
         } catch (cause) { notes = [...notes, `Embedded model scoring failed: ${String(cause)}`]; }
@@ -109,7 +125,7 @@
         }
       }
       scores = [...procedural.scores, ...modelScores, ...(judged ? [judged] : [])];
-      overall = combineOverall(procedural.scores, modelScores, judged);
+      overall = combineOverall(procedural.scores, modelScores, judged, { procedural: procedural.overall, model: modelOverride });
     } catch (cause) {
       error = cause instanceof Error ? cause.message : String(cause);
     } finally {
@@ -160,6 +176,16 @@
         <span>{verdictFor(overall)}</span>
         {#if reliability !== "high"}<small class="muted">Reliability: {reliability}{reliability === "low" ? " — text is short" : ""}</small>{/if}
       </div>
+      {#if sections.length > 1 && aiShare !== null}
+        <article class="method" aria-label="Sections">
+          <div class="row"><span>Sections that look AI-written</span><strong>{Math.round(aiShare * 100)}%</strong></div>
+          <p class="muted">Long text is scored in sections of about 150 words, so a human paragraph in AI text, or the reverse, does not hide it. The overall score follows the more AI-like sections.</p>
+          {#each sections as sec (sec.index)}
+            <div class="row"><span class="muted">{sec.preview}…</span><strong>{sec.score}%</strong></div>
+            <div class="bar"><div style:width="{sec.score}%"></div></div>
+          {/each}
+        </article>
+      {/if}
       {#each scores as s (s.id)}
         <article class="method" title={s.basis}>
           <div class="row"><span>{s.label}</span><strong>{s.score === null ? "n/a" : `${s.score}%`}</strong></div>

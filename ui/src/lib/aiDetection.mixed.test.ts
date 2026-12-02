@@ -17,6 +17,16 @@ Whether a persistent agent that's been running for months/years would develop so
 The embodiment question: does it need a body, or are sensors enough?
 Practical: what would it actually take to run one of these 24/7 and observe what happens over time
 **My thinking style:** I think in systems. I like drilling down from a specific example to the structural level. I'm skeptical of authority and official narratives. I care about the gap between "how it works" and "what it's like." I'm an engineer, not a philosopher, but I think the engineering constraints *are* the philosophy.`;
+const human = `
+
+well if I can a small model on DXG spark all of a sudden it beocase 11 cents perhour and I can do that all day long. I think from what you are describing the problem is not self talk, humand do this all the time, humands are lazy, etc etc,. so what you are describing is a real fenomen even for humans, I think what that project is missing, see..... humand live in an envoronemt, humand have chemicals that give emotions and feeling (phisical and emonitonal) humand experience  hot/cold love etc. So there are many`;
+
 it("flags chat-style notes with bold lead-ins above the inconclusive midpoint", () => {
   expect(analyzeProcedural(ai).overall).toBeGreaterThanOrEqual(45);
+});
+
+it("does not let one human paragraph hide AI sections", () => {
+  const mixed = analyzeProcedural(ai + human);
+  expect(mixed.overall).toBeGreaterThanOrEqual(45);
+  expect(mixed.sections.length).toBeGreaterThan(1);
 });

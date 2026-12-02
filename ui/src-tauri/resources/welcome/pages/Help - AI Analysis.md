@@ -14,6 +14,8 @@ Code blocks, queries, links and media are skipped.
 
 Each score runs from 0% (human-like) to 100% (AI-like). The large figure combines the methods available. These are estimates, **not proof**: human writing can score high, and AI text that has been edited can score low. Under about 150 words the result is marked low reliability.
 
+Longer text is also scored in sections of about 150 words. The large figure follows the more AI-like sections, and a "Sections that look AI-written" list shows each section, so one human paragraph pasted into AI text does not hide the rest.
+
 Choose what to use with the **Model** menu:
 
 - **Procedural only** - runs on your device with no model: sentence-length variation (burstiness), vocabulary variety, repetition, stock AI phrasing and structural habits.

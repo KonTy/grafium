@@ -268,8 +268,8 @@ function scoreWhole(markdown: string): ProceduralResult {
 
 const CHUNK_WORDS = 150;
 
-/** Groups lines into chunks of roughly CHUNK_WORDS words so mixed documents can be judged piecewise. */
-function chunkLines(markdown: string): string[] {
+/** Groups lines into sections of roughly CHUNK_WORDS words so mixed documents can be judged piecewise. */
+export function splitSections(markdown: string): string[] {
   const chunks: string[] = [];
   let current: string[] = [];
   let count = 0;
@@ -290,19 +290,36 @@ function chunkLines(markdown: string): string[] {
   return chunks;
 }
 
-export function analyzeProcedural(markdown: string): ProceduralResult {
+export const AI_SECTION_THRESHOLD = 60;
+
+/**
+ * Mixed documents (pasted AI text plus your own paragraphs) must not average out
+ * to "inconclusive": the upper quartile of section scores drives the result.
+ */
+export function aggregateSections(sectionScores: number[]): number | null {
+  if (!sectionScores.length) return null;
+  const sorted = [...sectionScores].sort((x, y) => x - y);
+  return sorted[Math.min(sorted.length - 1, Math.ceil(sorted.length * 0.75) - 1)];
+}
+
+export interface SectionScore { index: number; words: number; score: number; preview: string }
+
+export function analyzeProcedural(markdown: string): ProceduralResult & { sections: SectionScore[]; aiShare: number | null } {
   const whole = scoreWhole(markdown);
-  if (whole.words < CHUNK_WORDS * 2) return whole;
-  // A document that mixes pasted AI text with your own writing averages out to
-  // "inconclusive", so the strongest section also counts.
-  const chunkScores = chunkLines(markdown)
-    .map((c) => scoreWhole(c))
-    .filter((c) => c.words >= CHUNK_WORDS / 2 && c.overall !== null)
-    .map((c) => c.overall as number);
-  if (chunkScores.length < 2 || whole.overall === null) return whole;
-  const hottest = Math.max(...chunkScores);
-  const overall = Math.round(whole.overall * 0.5 + Math.max(whole.overall, hottest) * 0.5);
-  return { ...whole, overall };
+  const sections: SectionScore[] = [];
+  if (whole.words >= CHUNK_WORDS * 2) {
+    splitSections(markdown).forEach((chunk, index) => {
+      const r = scoreWhole(chunk);
+      if (r.words >= CHUNK_WORDS / 2 && r.overall !== null) {
+        sections.push({ index, words: r.words, score: r.overall, preview: plainProse(chunk).replace(/\s+/g, " ").trim().slice(0, 80) });
+      }
+    });
+  }
+  if (sections.length < 2 || whole.overall === null) return { ...whole, sections: [], aiShare: null };
+  const top = aggregateSections(sections.map((x) => x.score)) as number;
+  const overall = Math.round(whole.overall * 0.3 + Math.max(whole.overall, top) * 0.7);
+  const aiShare = sections.filter((x) => x.score >= AI_SECTION_THRESHOLD).length / sections.length;
+  return { ...whole, overall, sections, aiShare };
 }
 
 // ─── Model-based detectors ──────────────────────────────────────────────────
@@ -370,9 +387,12 @@ export function analyzeTokenStats(stats: TokenStats): DetectorScore[] {
 
 const MODEL_WEIGHTS: Record<string, number> = { curvature: 0.45, perplexity: 0.3, rank: 0.25 };
 
-export function combineOverall(procedural: DetectorScore[], model: DetectorScore[], judged: DetectorScore | null): number | null {
-  const proceduralOverall = weightedOverall(procedural, PROCEDURAL_WEIGHTS);
-  const modelOverall = weightedOverall(model, MODEL_WEIGHTS);
+export function combineOverall(
+  procedural: DetectorScore[], model: DetectorScore[], judged: DetectorScore | null,
+  overrides: { procedural?: number | null; model?: number | null } = {},
+): number | null {
+  const proceduralOverall = overrides.procedural ?? weightedOverall(procedural, PROCEDURAL_WEIGHTS);
+  const modelOverall = overrides.model ?? weightedOverall(model, MODEL_WEIGHTS);
   const parts: Array<[number, number]> = [];
   if (modelOverall !== null) parts.push([modelOverall, 0.5]);
   if (proceduralOverall !== null) parts.push([proceduralOverall, modelOverall !== null ? 0.3 : 0.8]);
