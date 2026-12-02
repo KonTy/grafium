@@ -2,6 +2,7 @@ import { invoke } from "@tauri-apps/api/core";
 import { getGraphInfo, getPage, listBlocks, type Block } from "./api";
 import type { CurrentBlockAnchor } from "./currentBlockAnchor";
 import { isFencedCodeBlock } from "./codeFence";
+import type { TokenStats } from "./aiDetection";
 import { flushPageEditors } from "./editorPersistence";
 import type { WritingRewriteAction } from "./undoStack";
 
@@ -117,4 +118,8 @@ export function applyWritingChanges(
   graphPath: string, pageId: string, changes: WritingContentChange[], expectedBlocks?: Block[],
 ): Promise<void> {
   return invoke("apply_writing_changes", { graphPath, pageId, changes, expectedBlocks });
+}
+export function scoreTextTokens(text: string): Promise<TokenStats | null> {
+  return invoke<{ logProbs: number[]; ranks: number[]; entropies: number[]; variances: number[]; truncated: boolean } | null>(
+    "ai_score_text_tokens", { text });
 }

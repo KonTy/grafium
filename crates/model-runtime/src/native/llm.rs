@@ -22,7 +22,7 @@ use super::{llama_shared::shared_backend, native_gpu};
 use crate::error::{Result, RuntimeError};
 use crate::native::policy::{self as resources, ModelWorkload};
 use crate::types::{
-    BoxFuture, ChatMessage, CompletionOptions, Concurrency, LlmProvider, MessageRole,
+    BoxFuture, ChatMessage, CompletionOptions, Concurrency, LlmProvider, MessageRole, TokenScores,
 };
 
 pub const ALL_GPU_LAYERS: u32 = super::llama_shared::OFFLOAD_ALL_LAYERS;
@@ -276,6 +276,43 @@ impl LlmProvider for LocalLlm {
         })
     }
 
+    fn score_text<'a>(
+        &'a self,
+        text: &'a str,
+        options: &'a CompletionOptions,
+    ) -> BoxFuture<'a, Result<Option<TokenScores>>> {
+        let model_path = self.model_path.clone();
+        let context_size = self.context_size;
+        let gpu_layers = self.gpu_layers;
+        let text = text.to_string();
+        let options = options.clone();
+
+        Box::pin(async move {
+            tokio::task::spawn_blocking(move || {
+                crate::native::worker::check_cancelled(options.cancel.as_deref())?;
+                resources::validate_prompt_bytes(text.len())?;
+                match crate::native::worker::execute(
+                    crate::native::worker::WorkerRequest::ScoreText {
+                        model_path,
+                        context_size,
+                        gpu_layers,
+                        text,
+                        options,
+                    },
+                    GENERATION_TIMEOUT,
+                )? {
+                    crate::native::worker::WorkerOutput::TokenScores(scores) => Ok(Some(scores)),
+                    _ => Err(RuntimeError::Other(
+                        "native AI worker returned an unexpected result for a text scoring request"
+                            .to_string(),
+                    )),
+                }
+            })
+            .await
+            .map_err(|e| RuntimeError::Other(format!("LLM scoring task panicked: {e}")))?
+        })
+    }
+
     fn health_check<'a>(&'a self) -> BoxFuture<'a, Result<bool>> {
         let model_path = self.model_path.clone();
         Box::pin(async move {
@@ -455,6 +492,102 @@ pub(crate) fn count_prompt_tokens_in_process(
         .as_ref()
         .expect("slot populated by ensure_slot for prompt counting");
     Ok(prepare_prompt_tokens(&slot.model, messages, options)?.len())
+}
+
+/// Per-token statistics for authorship analysis. The text is scored as a raw
+/// continuation after BOS, with no chat template, and cut at the context window.
+pub(crate) fn score_text_in_process(
+    slot: &mut Option<LlmSlot>,
+    model_path: &Path,
+    context_size: u32,
+    gpu_layers: u32,
+    text: &str,
+    options: &CompletionOptions,
+) -> Result<TokenScores> {
+    ensure_slot(slot, model_path, context_size, gpu_layers)?;
+    let slot = slot
+        .as_ref()
+        .expect("slot populated by ensure_slot for text scoring");
+    let ctx_size = NonZeroU32::new(context_size)
+        .ok_or_else(|| RuntimeError::Other("local LLM context cannot be zero".to_string()))?;
+    resources::validate_prompt_size(text)?;
+    let mut tokens = slot
+        .model
+        .str_to_token(text, AddBos::Always)
+        .map_err(|e| RuntimeError::Other(format!("failed to tokenize text: {e}")))?;
+    resources::validate_inference_headroom(
+        "local LLM scoring",
+        crate::resources::estimate_context_for_model(&slot.model_path, ctx_size.get())?,
+    )?;
+    if let Some(device) = &slot.device {
+        device.check_context()?;
+    }
+    let mut pressure = native_gpu::PressureWatch::new(slot.device.clone());
+    pressure.check()?;
+    let mut ctx = slot
+        .model
+        .new_context(&slot.backend, native_gpu::context_params(ctx_size, false))
+        .map_err(|e| RuntimeError::Other(format!("failed to create llama context: {e}")))?;
+
+    let limit = (ctx.n_ctx() as usize).saturating_sub(1).max(2);
+    let truncated = tokens.len() > limit;
+    tokens.truncate(limit);
+    let mut scores = TokenScores {
+        truncated,
+        ..Default::default()
+    };
+    if tokens.len() < 2 {
+        return Ok(scores);
+    }
+
+    let n_batch = (ctx.n_batch() as usize).max(1);
+    let mut batch = LlamaBatch::new(n_batch.min(tokens.len()).max(1), 1);
+    for chunk_start in (0..tokens.len()).step_by(n_batch) {
+        pressure.check()?;
+        crate::native::worker::check_cancelled(options.cancel.as_deref())?;
+        let chunk_end = (chunk_start + n_batch).min(tokens.len());
+        batch.clear();
+        for (offset, token) in tokens[chunk_start..chunk_end].iter().enumerate() {
+            let i = (chunk_start + offset) as i32;
+            batch
+                .add(*token, i, &[0], true)
+                .map_err(|e| RuntimeError::Other(format!("failed to queue token: {e}")))?;
+        }
+        ctx.decode(&mut batch)
+            .map_err(|e| RuntimeError::Other(format!("llama.cpp decode failed: {e}")))?;
+        for local in 0..(chunk_end - chunk_start) {
+            let next = chunk_start + local + 1;
+            if next >= tokens.len() {
+                break;
+            }
+            let logits = ctx.get_logits_ith(local as i32);
+            let stats = token_stats(logits, tokens[next].0 as usize);
+            scores.log_probs.push(stats.0);
+            scores.ranks.push(stats.1);
+            scores.entropies.push(stats.2);
+            scores.variances.push(stats.3);
+        }
+    }
+    Ok(scores)
+}
+
+/// (ln p(target), rank of target, entropy, variance of ln p) of softmax(logits).
+fn token_stats(logits: &[f32], target: usize) -> (f32, u32, f32, f32) {
+    let max = logits.iter().copied().fold(f32::NEG_INFINITY, f32::max);
+    let sum: f64 = logits.iter().map(|&l| f64::from(l - max).exp()).sum();
+    let log_sum = sum.ln();
+    let (mut entropy, mut second) = (0.0f64, 0.0f64);
+    for &l in logits {
+        let lp = f64::from(l - max) - log_sum;
+        let p = lp.exp();
+        entropy -= p * lp;
+        second += p * lp * lp;
+    }
+    let target_logit = logits.get(target).copied().unwrap_or(f32::NEG_INFINITY);
+    let log_p = f64::from(target_logit - max) - log_sum;
+    let rank = 1 + logits.iter().filter(|&&l| l > target_logit).count() as u32;
+    let variance = (second - entropy * entropy).max(0.0);
+    (log_p as f32, rank, entropy as f32, variance as f32)
 }
 
 fn prepare_prompt_tokens(
@@ -844,6 +977,22 @@ mod config_tests {
 #[cfg(test)]
 mod prompt_count_tests {
     use super::*;
+
+    #[test]
+    fn token_stats_match_a_known_distribution() {
+        // Uniform over 4 tokens: p = 1/4, H = ln 4, variance of ln p = 0.
+        let (lp, rank, h, v) = token_stats(&[1.0, 1.0, 1.0, 1.0], 2);
+        assert!((lp - 0.25f32.ln()).abs() < 1e-5);
+        assert_eq!(rank, 1);
+        assert!((h - 4f32.ln()).abs() < 1e-5);
+        assert!(v.abs() < 1e-5);
+        let (_, top, h_low, _) = token_stats(&[8.0, 0.0, 0.0], 0);
+        let (_, last, _, _) = token_stats(&[8.0, 0.0, -1.0], 2);
+        assert_eq!(top, 1);
+        assert_eq!(last, 3);
+        assert!(h_low < 0.1);
+    }
+
     use std::sync::atomic::AtomicBool;
 
     fn local_provider() -> LocalLlm {

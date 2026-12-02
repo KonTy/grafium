@@ -4,7 +4,7 @@ use std::sync::Arc;
 
 use super::traits::{
     AcceleratorStatus, BoxFuture, ChatMessage, CompletionOptions, Concurrency, Embedder,
-    LlmProvider,
+    LlmProvider, TokenScores,
 };
 use crate::error::{CoreError, Result};
 
@@ -62,6 +62,17 @@ impl<T: model_runtime::types::LlmProvider + ?Sized> LlmProvider for Arc<T> {
     ) -> BoxFuture<'a, Result<Option<usize>>> {
         Box::pin(async move {
             model_runtime::types::LlmProvider::count_prompt_tokens(self.as_ref(), messages, options)
+                .await
+                .map_err(CoreError::from)
+        })
+    }
+    fn score_text<'a>(
+        &'a self,
+        text: &'a str,
+        options: &'a CompletionOptions,
+    ) -> BoxFuture<'a, Result<Option<TokenScores>>> {
+        Box::pin(async move {
+            model_runtime::types::LlmProvider::score_text(self.as_ref(), text, options)
                 .await
                 .map_err(CoreError::from)
         })

@@ -243,6 +243,11 @@ fn gpu_request_identity(request: &WorkerRequest) -> Result<Option<(String, Strin
             gpu_layers,
             ..
         }
+        | WorkerRequest::ScoreText {
+            model_path,
+            gpu_layers,
+            ..
+        }
         | WorkerRequest::ValidateLlm {
             model_path,
             gpu_layers,
@@ -359,6 +364,14 @@ pub enum WorkerRequest {
         options: CompletionOptions,
     },
     #[cfg(feature = "llm-local")]
+    ScoreText {
+        model_path: PathBuf,
+        context_size: u32,
+        gpu_layers: u32,
+        text: String,
+        options: CompletionOptions,
+    },
+    #[cfg(feature = "llm-local")]
     ValidateLlm {
         model_path: PathBuf,
         context_size: u32,
@@ -396,6 +409,7 @@ impl WorkerRequest {
             #[cfg(feature = "llm-local")]
             Self::Llm { model_path, .. }
             | Self::CountPrompt { model_path, .. }
+            | Self::ScoreText { model_path, .. }
             | Self::ValidateLlm { model_path, .. }
             | Self::Embed { model_path, .. }
             | Self::EmbedConfigured { model_path, .. }
@@ -413,6 +427,7 @@ impl WorkerRequest {
             #[cfg(feature = "llm-local")]
             Self::Llm { model_path, .. }
             | Self::CountPrompt { model_path, .. }
+            | Self::ScoreText { model_path, .. }
             | Self::ValidateLlm { model_path, .. }
             | Self::Embed { model_path, .. }
             | Self::EmbedConfigured { model_path, .. }
@@ -436,6 +451,8 @@ pub enum WorkerOutput {
     Llm(String),
     #[cfg(feature = "llm-local")]
     PromptTokenCount(usize),
+    #[cfg(feature = "llm-local")]
+    TokenScores(crate::types::TokenScores),
     #[cfg(feature = "llm-local")]
     Ready,
     #[cfg(feature = "llm-local")]
@@ -569,6 +586,12 @@ impl WorkerKey {
                 ..
             }
             | WorkerRequest::CountPrompt {
+                model_path,
+                context_size,
+                gpu_layers,
+                ..
+            }
+            | WorkerRequest::ScoreText {
                 model_path,
                 context_size,
                 gpu_layers,
@@ -728,7 +751,9 @@ fn execute_with_events(
 fn request_cancel(request: &WorkerRequest) -> Option<&AtomicBool> {
     match request {
         #[cfg(feature = "llm-local")]
-        WorkerRequest::CountPrompt { options, .. } | WorkerRequest::Llm { options, .. } => {
+        WorkerRequest::CountPrompt { options, .. }
+        | WorkerRequest::ScoreText { options, .. }
+        | WorkerRequest::Llm { options, .. } => {
             options.cancel.as_deref()
         }
         _ => None,
@@ -860,6 +885,11 @@ fn request_memory(request: &WorkerRequest, admit: bool) -> Result<u64> {
             ..
         }
         | WorkerRequest::CountPrompt {
+            model_path,
+            context_size,
+            ..
+        }
+        | WorkerRequest::ScoreText {
             model_path,
             context_size,
             ..
@@ -1066,6 +1096,22 @@ fn dispatch(state: &mut ChildState, request: WorkerRequest) -> Result<WorkerOutp
             &options,
         )
         .map(WorkerOutput::PromptTokenCount),
+        #[cfg(feature = "llm-local")]
+        WorkerRequest::ScoreText {
+            model_path,
+            context_size,
+            gpu_layers,
+            text,
+            options,
+        } => crate::native::llm::score_text_in_process(
+            &mut state.llm,
+            &model_path,
+            context_size,
+            gpu_layers,
+            &text,
+            &options,
+        )
+        .map(WorkerOutput::TokenScores),
         #[cfg(feature = "llm-local")]
         WorkerRequest::ValidateLlm {
             model_path,

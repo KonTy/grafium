@@ -403,7 +403,7 @@
   let commandPaletteQuery = $state("");
   let commandPaletteIndex = $state(0);
   let referencePanelVisible = $state(false);
-  let referencePanelTab = $state<"chat" | "writing" | "notes" | "conflicts">("chat");
+  let referencePanelTab = $state<"chat" | "writing" | "notes" | "analysis" | "conflicts">("chat");
   let referencePanelFocusTrigger = $state(0);
   let readingNoteFocus = $state({ pageId: "", label: "", trigger: 0 });
   let mainContentEl: HTMLElement | null = null;
@@ -1086,7 +1086,7 @@
     globalSearchOpen = true;
   }
 
-  function openReferencePanelTab(tab: "chat" | "writing" | "notes" | "conflicts") {
+  function openReferencePanelTab(tab: "chat" | "writing" | "notes" | "analysis" | "conflicts") {
     referencePanelTab = tab;
     referencePanelFocusTrigger += 1;
     referencePanelVisible = true;
@@ -1244,6 +1244,7 @@
     commandPaletteCommands = [
       ...appCommands().map(({ id, label, bindings, run }) => ({ id, description: label, bindings, run })),
       { id: "ai-writing", description: "Open writing assistance", bindings: [], run: () => openReferencePanelTab("writing") },
+      { id: "ai-analysis", description: "Open AI text analysis", bindings: [], run: () => openReferencePanelTab("analysis") },
       { id: "reading-notes", description: "Open reading notes", bindings: [], run: () => openReferencePanelTab("notes") },
     ];
   }

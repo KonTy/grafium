@@ -3,6 +3,7 @@
 use std::collections::HashMap;
 use std::sync::{LazyLock, Mutex};
 
+use grafium_core::ai::traits::LlmProvider as _;
 use grafium_core::ai::config::{AiMode, ProviderType};
 use grafium_core::ai::writing::{
     self, WritingAnalysis, WritingCancellation, WritingInputBlock, WritingRewriteDiagnostic,
@@ -186,6 +187,25 @@ pub async fn ai_analyze_writing(
         .llm_provider()
         .ok_or("No writing model is configured.")?;
     writing::analyze_writing(llm, &blocks, configured_context(engine), &operation.cancel)
+        .await
+        .map_err(|e| e.to_string())
+}
+
+/// Per-token probabilities of `text` under the embedded model, for authorship
+/// analysis. `None` when the configured model is a hosted one that cannot
+/// expose token probabilities for supplied text.
+#[tauri::command(rename_all = "camelCase")]
+pub async fn ai_score_text_tokens(
+    state: State<'_, KnowledgeState>,
+    text: String,
+) -> Result<Option<grafium_core::ai::traits::TokenScores>, String> {
+    let guard = state.engine.read().await;
+    let engine = guard.as_ref().ok_or("AI is not initialized.")?;
+    if !engine.is_llm_ready() {
+        return Err("AI is disabled or the configured model is not ready.".into());
+    }
+    let llm = engine.llm_provider().ok_or("No model is configured.")?;
+    llm.score_text(&text, &grafium_core::ai::traits::CompletionOptions::default())
         .await
         .map_err(|e| e.to_string())
 }

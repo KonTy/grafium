@@ -7,6 +7,7 @@ use model_runtime::types::LlmProvider as RuntimeLlm;
 use crate::ai::config::{AiConfig, LocalLlmSettings};
 use crate::ai::traits::{
     AcceleratorStatus, BoxFuture, ChatMessage, CompletionOptions, Concurrency, LlmProvider,
+    TokenScores,
 };
 use crate::error::{CoreError, Result};
 use crate::model_library::{self, ModelKind};
@@ -105,6 +106,19 @@ impl LlmProvider for LocalLlm {
         Box::pin(async move {
             self.0
                 .count_prompt_tokens(messages, options)
+                .await
+                .map_err(CoreError::from)
+        })
+    }
+
+    fn score_text<'a>(
+        &'a self,
+        text: &'a str,
+        options: &'a CompletionOptions,
+    ) -> BoxFuture<'a, Result<Option<TokenScores>>> {
+        Box::pin(async move {
+            self.0
+                .score_text(text, options)
                 .await
                 .map_err(CoreError::from)
         })

@@ -1,0 +1,29 @@
+# Help - AI Analysis
+
+Open the right panel (**Ctrl+Shift+B** / **Cmd+Shift+B**) and choose the **Analysis** tab. It estimates how closely text resembles typical AI output and scans it for hidden marks.
+
+## Running an analysis
+
+- **Selected text** - select text in the editor, then press the button. The selection is kept while you click.
+- **Today** - the whole of today's journal entry.
+- **Page** - the page you are viewing.
+
+Code blocks, queries, links and media are skipped.
+
+## Scores
+
+Each score runs from 0% (human-like) to 100% (AI-like). The large figure combines the methods available. These are estimates, **not proof**: human writing can score high, and AI text that has been edited can score low. Under about 150 words the result is marked low reliability.
+
+Choose what to use with the **Model** menu:
+
+- **Procedural only** - runs on your device with no model: sentence-length variation (burstiness), vocabulary variety, repetition, stock AI phrasing and structural habits.
+- **Embedded model** - adds perplexity, GLTR token ranks and a Fast-DetectGPT-style curvature score, all from the token probabilities of your local model. Hosted models do not expose these, so this needs an embedded model.
+- **Connected model judge** - asks your connected model for its own opinion of a page or day. The text is sent to that model, whether embedded, on a server or in the cloud. Models are poor at recognising their own writing, so treat it as one weak signal.
+
+## Watermarks
+
+Grafium looks for: hidden zero-width and tag characters, messages encoded in them, look-alike letters mixed into words, unusual spaces, and chatbot residue such as citation markers or `utm_source=chatgpt.com` links.
+
+Statistical watermarks (for example Google's SynthID-Text) cannot be detected without the vendor's secret key. No public detector exists for Claude or OpenAI text. "None found" therefore does not mean text is unmarked. A narrow no-break space is only reported as possible, because it also appears in ordinary typography.
+
+Grafium only detects. It does not rewrite text to evade detectors or strip marks.

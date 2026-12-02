@@ -7,7 +7,7 @@ use serde::{Deserialize, Serialize};
 use crate::error::Result;
 
 pub use model_runtime::types::{
-    AcceleratorStatus, BoxFuture, ChatMessage, CompletionOptions, Concurrency, MessageRole,
+    AcceleratorStatus, BoxFuture, ChatMessage, CompletionOptions, Concurrency, MessageRole, TokenScores,
 };
 
 /// Result from a vector similarity search.
@@ -83,6 +83,16 @@ pub trait LlmProvider: Send + Sync {
         _messages: &'a [ChatMessage],
         _options: &'a CompletionOptions,
     ) -> BoxFuture<'a, Result<Option<usize>>> {
+        Box::pin(async { Ok(None) })
+    }
+
+    /// Per-token probabilities of `text` under this model, for authorship
+    /// analysis. `None` when the provider cannot expose them.
+    fn score_text<'a>(
+        &'a self,
+        _text: &'a str,
+        _options: &'a CompletionOptions,
+    ) -> BoxFuture<'a, Result<Option<TokenScores>>> {
         Box::pin(async { Ok(None) })
     }
 

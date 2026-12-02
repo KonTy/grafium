@@ -15,7 +15,8 @@ export type HelpContext =
   | "reader"
   | "library"
   | "search"
-  | "printing";
+  | "printing"
+  | "analysis";
 
 const HELP_PAGES: Record<HelpContext, string> = {
   general: "Help - Grafium Guide",
@@ -35,6 +36,7 @@ const HELP_PAGES: Record<HelpContext, string> = {
   library: "Help - Library",
   search: "Help - Search",
   printing: "Help - Printing",
+  analysis: "Help - AI Analysis",
 };
 
 export function isHelpContext(value: string | null): value is HelpContext {

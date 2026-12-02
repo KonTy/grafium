@@ -1533,6 +1533,7 @@ pub fn run() {
             commands::knowledge::ai_cancel_operation,
             commands::knowledge::ai_summarize_selection,
             commands::writing::ai_analyze_writing,
+            commands::writing::ai_score_text_tokens,
             commands::writing::ai_rewrite_writing,
             commands::writing::ai_cancel_writing,
             commands::writing_edits::apply_writing_changes,

@@ -18,6 +18,8 @@ import syncHelp from "../../src-tauri/resources/welcome/pages/Help - Sync.md?raw
 import syncPrivacyHelp from "../../src-tauri/resources/welcome/pages/Sync And Privacy.md?raw";
 import syncResolution from "../components/SyncConflictResolution.svelte?raw";
 import helpIndex from "../../src-tauri/resources/welcome/pages/Grafium Help.md?raw";
+import analysisPanelSource from "../components/AnalysisPanel.svelte?raw";
+import analysisHelp from "../../src-tauri/resources/welcome/pages/Help - AI Analysis.md?raw";
 import printingHelp from "../../src-tauri/resources/welcome/pages/Help - Printing.md?raw";
 import printDialogSource from "../components/PrintDialog.svelte?raw";
 import importDialog from "../components/BookImportDialog.svelte?raw";
@@ -295,6 +297,13 @@ describe("contextual help", () => {
     expect(chatHelp).toContain("Change model");
     expect(chatHelp).not.toContain("GPU safety or approval");
   });
+  it("documents the analysis tab, its limits and watermark honesty", () => {
+    for (const phrase of ["Ctrl+Shift+B", "Selected text", "Procedural", "Embedded model", "cannot be detected", "not proof"]) {
+      expect(analysisHelp).toContain(phrase);
+    }
+    expect(helpIndex).toContain("[[Help - AI Analysis]]");
+    expect(analysisPanelSource).toContain('data-help-context="analysis"');
+  });
   it("documents printing, including what is printed and the white-paper rule", () => {
     for (const phrase of [
       "Ctrl+P",
@@ -417,6 +426,7 @@ describe("contextual help", () => {
       "reader",
       "library",
       "printing",
+      "analysis",
     ];
 
     for (const context of contexts) {
