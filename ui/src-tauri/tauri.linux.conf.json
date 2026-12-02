@@ -20,7 +20,8 @@
         "depends": [
           "gtk3",
           "webkit2gtk4.1",
-          "openssl-libs",
+          "libssl.so.3()(64bit)",
+          "libcrypto.so.3()(64bit)",
           "vulkan-loader",
           "alsa-lib",
           "libstdc++",
