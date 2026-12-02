@@ -209,7 +209,7 @@ function stockLanguage(text: string, tokenCount: number): DetectorScore {
   };
 }
 
-function structuralTells(text: string, tokenCount: number, all: string[]): DetectorScore {
+function structuralTells(text: string, tokenCount: number, all: string[], markdown: string): DetectorScore {
   const base = { id: "structure", label: "Structural habits", basis: "Em-dash density, “not X but Y” framing and tidy lists of three — habits that are frequent in chat-model output." };
   if (tokenCount < 80) return { ...base, score: null, detail: "Needs at least 80 words." };
   const dashes = (text.match(/—/g) ?? []).length;
@@ -218,17 +218,20 @@ function structuralTells(text: string, tokenCount: number, all: string[]): Detec
     + (text.match(/\bit(?:'|’)?s not\b[^.!?]{0,60}\bit(?:'|’)?s\b/gi) ?? []).length;
   const triples = all.filter((s) => /\b[\p{L}-]+, [\p{L}-]+,? (?:and|or) [\p{L}-]+/u.test(s)).length;
   const tripleShare = all.length ? triples / all.length : 0;
-  const score = (squash(dashDensity, 5, 3) * 0.4) + (squash((contrast / Math.max(1, all.length)) * 100, 6, 4) * 0.3)
-    + (squash(tripleShare, 0.3, 0.12) * 0.3);
+  const lines = markdown.split("\n").filter((l) => l.trim());
+  const leadIns = lines.filter((l) => /^\s*(?:[-*+]\s+)?(?:\*\*|__)[^*_]{2,80}(?:\*\*|__)\s*(?:[:—–-]|$)|^\s*(?:[-*+]\s+)?(?:\*\*|__)[^*_]{2,80}[:—–](?:\*\*|__)/.test(l)).length;
+  const leadInShare = lines.length ? leadIns / lines.length : 0;
+  const score = (squash(dashDensity, 5, 3) * 0.3) + (squash((contrast / Math.max(1, all.length)) * 100, 6, 4) * 0.2)
+    + (squash(tripleShare, 0.3, 0.12) * 0.2) + (squash(leadInShare, 0.25, 0.1) * 0.3);
   return {
     ...base,
     score: Math.round(score),
-    detail: `${dashDensity.toFixed(1)} em dashes per 1,000 words, ${contrast} “not X but Y” framings, ${pct(tripleShare)} of sentences list three items.`,
+    detail: `${dashDensity.toFixed(1)} em dashes per 1,000 words, ${contrast} “not X but Y” framings, ${pct(tripleShare)} of sentences list three items, ${pct(leadInShare)} of lines open with a bold label.`,
   };
 }
 
 const PROCEDURAL_WEIGHTS: Record<string, number> = {
-  burstiness: 0.3, stock: 0.3, repetition: 0.15, structure: 0.15, lexical: 0.1,
+  burstiness: 0.3, stock: 0.25, repetition: 0.15, structure: 0.25, lexical: 0.05,
 };
 
 export function weightedOverall(scores: DetectorScore[], weights: Record<string, number>): number | null {
@@ -245,7 +248,7 @@ export function weightedOverall(scores: DetectorScore[], weights: Record<string,
 
 export interface ProceduralResult { scores: DetectorScore[]; overall: number | null; words: number; reliability: Reliability }
 
-export function analyzeProcedural(markdown: string): ProceduralResult {
+function scoreWhole(markdown: string): ProceduralResult {
   const text = plainProse(markdown);
   const tokens = words(text);
   const all = sentences(text);
@@ -253,10 +256,53 @@ export function analyzeProcedural(markdown: string): ProceduralResult {
     burstiness(all),
     stockLanguage(text, tokens.length),
     repetition(tokens, all),
-    structuralTells(text, tokens.length, all),
+    structuralTells(text, tokens.length, all, markdown),
     lexicalDiversity(tokens),
   ];
-  return { scores, overall: weightedOverall(scores, PROCEDURAL_WEIGHTS), words: tokens.length, reliability: reliabilityFor(tokens.length) };
+  const base = weightedOverall(scores, PROCEDURAL_WEIGHTS);
+  // Tell-tale phrasing and chat-style formatting are specific enough that one strong hit should not be averaged away.
+  const tells = scores.filter((x) => (x.id === "stock" || x.id === "structure") && x.score !== null).map((x) => x.score as number);
+  const overall = base === null || !tells.length ? base : Math.round(base * 0.5 + Math.max(base, ...tells) * 0.5);
+  return { scores, overall, words: tokens.length, reliability: reliabilityFor(tokens.length) };
+}
+
+const CHUNK_WORDS = 150;
+
+/** Groups lines into chunks of roughly CHUNK_WORDS words so mixed documents can be judged piecewise. */
+function chunkLines(markdown: string): string[] {
+  const chunks: string[] = [];
+  let current: string[] = [];
+  let count = 0;
+  for (const line of markdown.split("\n")) {
+    current.push(line);
+    count += words(plainProse(line)).length;
+    if (count >= CHUNK_WORDS) {
+      chunks.push(current.join("\n"));
+      current = [];
+      count = 0;
+    }
+  }
+  const rest = current.join("\n");
+  if (rest.trim()) {
+    if (chunks.length && count < CHUNK_WORDS / 2) chunks[chunks.length - 1] += `\n${rest}`;
+    else chunks.push(rest);
+  }
+  return chunks;
+}
+
+export function analyzeProcedural(markdown: string): ProceduralResult {
+  const whole = scoreWhole(markdown);
+  if (whole.words < CHUNK_WORDS * 2) return whole;
+  // A document that mixes pasted AI text with your own writing averages out to
+  // "inconclusive", so the strongest section also counts.
+  const chunkScores = chunkLines(markdown)
+    .map((c) => scoreWhole(c))
+    .filter((c) => c.words >= CHUNK_WORDS / 2 && c.overall !== null)
+    .map((c) => c.overall as number);
+  if (chunkScores.length < 2 || whole.overall === null) return whole;
+  const hottest = Math.max(...chunkScores);
+  const overall = Math.round(whole.overall * 0.5 + Math.max(whole.overall, hottest) * 0.5);
+  return { ...whole, overall };
 }
 
 // ─── Model-based detectors ──────────────────────────────────────────────────
