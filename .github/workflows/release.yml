@@ -425,31 +425,24 @@ jobs:
   build-android:
     needs: [prepare-version]
     if: needs.prepare-version.outputs.is_tag_build == 'true'
-    runs-on: ubuntu-22.04
-    env:
-      ANDROID_KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
-      ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
-      ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
-      ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
+    runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@v4
         with:
           ref: ${{ needs.prepare-version.outputs.source_sha }}
 
-      - name: Apply CI version
-        run: |
-          set -euo pipefail
-          VER="${{ needs.prepare-version.outputs.semver }}"
-          sed -i -E 's/^version = "[0-9]+\.[0-9]+\.[0-9]+"/version = "'"$VER"'"/' Cargo.toml
-          sed -i -E '0,/^version = "[0-9]+\.[0-9]+\.[0-9]+"/s//version = "'"$VER"'"/' ui/src-tauri/Cargo.toml
-          sed -i -E 's/"version": "[0-9]+\.[0-9]+\.[0-9]+"/"version": "'"$VER"'"/' ui/src-tauri/tauri.conf.json
-          sed -i -E 's/"version": "[0-9]+\.[0-9]+\.[0-9]+"/"version": "'"$VER"'"/' ui/package.json
-
+      # The Android APK is built only by scripts/build-android-release.sh, the
+      # same reproducible path F-Droid uses (fdroid/com.grafium.app.yml). It
+      # must run on the unmodified tag, so there is no "Apply CI version" step:
+      # prepare-version already requires the tag to match the committed version.
+      # CI does not sign it; the release key never leaves the maintainer's
+      # machine (scripts/sign-android-release.sh), and the signed APK is
+      # attached to the release afterwards.
       - name: Setup Java
         uses: actions/setup-java@v4
         with:
           distribution: temurin
-          java-version: 17
+          java-version: 21
 
       - name: Setup Android SDK
         uses: android-actions/setup-android@v4
@@ -470,15 +463,11 @@ jobs:
           sdkmanager --uninstall "ndk;27.0.12077973" || true
           sdkmanager --channel=0 --install "ndk;27.0.12077973"
 
-      - name: Setup Rust
-        uses: dtolnay/rust-toolchain@stable
-        with:
-          targets: aarch64-linux-android,armv7-linux-androideabi,x86_64-linux-android
-
-      - name: Rust cache
-        uses: swatinem/rust-cache@v2
-        with:
-          workspaces: ui/src-tauri
+      - name: Install pinned Rust and tauri-cli
+        run: |
+          set -euo pipefail
+          rustup toolchain install 1.100.0 --profile minimal --target aarch64-linux-android
+          cargo +1.100.0 install tauri-cli --version 2.11.1 --locked --root "$RUNNER_TEMP/tauri-cli"
 
       - name: Setup Node.js
         uses: actions/setup-node@v4
@@ -487,45 +476,17 @@ jobs:
           cache: npm
           cache-dependency-path: ui/package-lock.json
 
-      - name: Install frontend dependencies
-        working-directory: ui
-        run: npm ci
-
-      - name: Initialize Tauri Android
-        working-directory: ui
-        run: npx tauri android init
-
-      - name: Build Android APK
-        working-directory: ui
+      - name: Build reproducible Android APK
         env:
           NDK_HOME: ${{ env.ANDROID_HOME }}/ndk/27.0.12077973
-        run: ../scripts/prepare-android.sh && npx tauri android build --apk
-
-      - name: Sign Android APK
-        if: env.ANDROID_KEYSTORE_BASE64 != ''
-        run: |
-          set -euo pipefail
-          echo "$ANDROID_KEYSTORE_BASE64" | base64 -d > "$RUNNER_TEMP/release.jks"
-          BUILD_TOOLS=$(ls -d "$ANDROID_HOME"/build-tools/* | sort -V | tail -1)
-          UNSIGNED=$(find ui/src-tauri/gen/android -name '*-release-unsigned.apk' | head -1)
-          SIGNED="ui/src-tauri/gen/android/Grafium-release.apk"
-          "$BUILD_TOOLS/zipalign" -f 4 "$UNSIGNED" "$SIGNED"
-          "$BUILD_TOOLS/apksigner" sign \
-            --ks "$RUNNER_TEMP/release.jks" \
-            --ks-pass env:ANDROID_KEYSTORE_PASSWORD \
-            --ks-key-alias "$ANDROID_KEY_ALIAS" \
-            --key-pass env:ANDROID_KEY_PASSWORD \
-            "$SIGNED"
-          "$BUILD_TOOLS/apksigner" verify --verbose "$SIGNED"
+        run: GRAFIUM_TAURI_CLI="$RUNNER_TEMP/tauri-cli/bin/cargo-tauri" ./scripts/build-android-release.sh
 
       - name: Upload Android artifacts
         uses: actions/upload-artifact@v4
         with:
           name: android-artifacts
-          path: |
-            ui/src-tauri/gen/android/Grafium-release.apk
-            ui/src-tauri/gen/android/app/build/outputs/apk/**/*.apk
-          if-no-files-found: warn
+          path: target/android-release/*-unsigned.apk
+          if-no-files-found: error
 
   release:
     needs: [prepare-version, build-linux, build-linux-arm64, build-windows, build-android]
@@ -559,5 +520,4 @@ jobs:
             artifacts/linux-arm64-artifacts/*.json
             artifacts/linux-arm64-artifacts/SHA256SUMS-linux-arm64.txt
             artifacts/windows-artifacts/**/*
-            artifacts/android-artifacts/**/Grafium-release.apk
-            artifacts/android-artifacts/**/*-release-unsigned.apk
+            artifacts/android-artifacts/**/*-unsigned.apk
