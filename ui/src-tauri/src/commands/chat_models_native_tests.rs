@@ -12,6 +12,24 @@ async fn exercise(
     model: String,
     local_path: Option<std::path::PathBuf>,
 ) -> Result<(), String> {
+    let path = super::settings_path(window.app_handle())?;
+    std::fs::create_dir_all(path.parent().unwrap()).map_err(|error| error.to_string())?;
+    let legacy = serde_json::to_vec(&serde_json::json!({
+        "connections": [],
+        "defaultModel": { "connectionId": "legacy", "modelId": "legacy" },
+        "defaultLoadedConnectionId": "legacy",
+    }))
+    .unwrap();
+    std::fs::write(&path, &legacy).map_err(|error| error.to_string())?;
+    let loaded = super::load_settings(window.app_handle())?;
+    if loaded.default_model.is_some()
+        || loaded.default_loaded_connection_id.as_deref() != Some("legacy")
+        || std::fs::read(&path).map_err(|error| error.to_string())? != legacy
+    {
+        return Err(
+            "Reading a loaded default changed or activated the older app's fixed default".into(),
+        );
+    }
     let settings = serde_json::json!({
         "id": "synthetic-live-check", "name": "Synthetic live endpoint",
         "baseUrl": endpoint, "apiKey": null, "models": [],

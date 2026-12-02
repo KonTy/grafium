@@ -15,8 +15,16 @@ fn settings_path(app: &AppHandle) -> Result<std::path::PathBuf, String> {
 
 pub fn load_settings(app: &AppHandle) -> Result<ChatModelSettings, String> {
     match std::fs::read(settings_path(app)?) {
-        Ok(bytes) => serde_json::from_slice(&bytes)
-            .map_err(|error| format!("Could not read Chat models: {error}")),
+        Ok(bytes) => {
+            let mut settings: ChatModelSettings = serde_json::from_slice(&bytes)
+                .map_err(|error| format!("Could not read Chat models: {error}"))?;
+            // Keep the disk's fixed default readable by an older running app.
+            // This app uses only the loaded policy; the next save normalizes it.
+            if settings.default_loaded_connection_id.is_some() {
+                settings.default_model = None;
+            }
+            Ok(settings)
+        }
         Err(error) if error.kind() == std::io::ErrorKind::NotFound => {
             Ok(ChatModelSettings::default())
         }
