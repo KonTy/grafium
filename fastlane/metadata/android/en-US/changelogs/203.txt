@@ -1,0 +1,3 @@
+First F-Droid release.
+- Location stamps use Android's own location service; Google Play Services is no longer needed.
+- Reproducible release build, signed with Grafium's own release key.

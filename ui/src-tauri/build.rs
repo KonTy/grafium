@@ -43,7 +43,17 @@ fn main() {
 /// answer is to assume it is current and unknowingly test stale code.
 fn emit_build_stamp() {
     let sha = git(&["rev-parse", "--short=7", "HEAD"]).unwrap_or_else(|| "unknown".to_string());
-    let dirty = git(&["status", "--porcelain", "--untracked-files=no"])
+    // The deprecated standalone `android/` companion is not an input to this
+    // binary. F-Droid's source scanner deletes its Gradle wrapper before the
+    // build, which must not mark F-Droid's rebuild "dirty" while ours is clean:
+    // the stamp is embedded, so the two APKs would no longer be identical.
+    let dirty = git(&[
+        "status",
+        "--porcelain",
+        "--untracked-files=no",
+        "--",
+        ":(top,exclude)android",
+    ])
         .map(|status| !status.is_empty())
         .unwrap_or(false);
 
@@ -103,11 +113,22 @@ fn git(args: &[&str]) -> Option<String> {
     Some(text.trim().to_string())
 }
 
+/// Reproducible builds (F-Droid, release APKs) pin the stamp to the commit
+/// time through the standard `SOURCE_DATE_EPOCH`; ordinary builds use now.
 fn build_timestamp() -> String {
-    let seconds = std::time::SystemTime::now()
-        .duration_since(std::time::UNIX_EPOCH)
-        .map(|since_epoch| since_epoch.as_secs() as i64)
-        .unwrap_or(0);
+    println!("cargo:rerun-if-env-changed=SOURCE_DATE_EPOCH");
+    let seconds = match env::var("SOURCE_DATE_EPOCH") {
+        Ok(epoch) => epoch
+            .trim()
+            .parse::<i64>()
+            .ok()
+            .filter(|seconds| *seconds >= 0)
+            .unwrap_or_else(|| panic!("invalid SOURCE_DATE_EPOCH: {epoch:?}")),
+        Err(_) => std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .map(|since_epoch| since_epoch.as_secs() as i64)
+            .unwrap_or(0),
+    };
     format_utc(seconds)
 }
 

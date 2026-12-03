@@ -30,18 +30,34 @@ install -m 0644 "$tracked/AndroidManifest.xml" "$manifest"
 install -m 0644 "$tracked/reader-rules.pro" "$repo_root/ui/src-tauri/gen/android/app/reader-rules.pro"
 
 # sherpa-onnx is an in-process offline runtime, not Android's system/cloud TTS.
-# Pin the upstream AAR digest; voice models remain separate explicit user imports/downloads.
-speech_aar="$repo_root/ui/src-tauri/gen/android/app/libs/sherpa-onnx-1.13.8.aar"
-speech_sha="633c24321e06b1fe79feafa03ea16cbc0f8a286641e2da3559bac91bdb13bd96"
-if [[ ! -f "$speech_aar" ]] || [[ "$(sha256sum "$speech_aar" | cut -d ' ' -f 1)" != "$speech_sha" ]]; then
-  mkdir -p "$(dirname "$speech_aar")"
-  curl --fail --location --proto '=https' --tlsv1.2 --retry 2 \
-    "https://github.com/k2-fsa/sherpa-onnx/releases/download/v1.13.8/sherpa-onnx-1.13.8.aar" \
-    --output "$speech_aar.part"
-  [[ "$(sha256sum "$speech_aar.part" | cut -d ' ' -f 1)" == "$speech_sha" ]] ||
-    { echo "error: offline speech runtime SHA-256 mismatch" >&2; exit 1; }
-  mv "$speech_aar.part" "$speech_aar"
-fi
+# Gradle resolves the upstream release AAR from JitPack (a plain repackaging of
+# the GitHub release asset), so no prebuilt binary lives in the tree; Gradle
+# dependency verification pins its SHA-256. Voice models remain separate
+# explicit user imports/downloads.
+rm -f "$repo_root/ui/src-tauri/gen/android/app/libs/sherpa-onnx-1.13.8.aar"
+install -d "$repo_root/ui/src-tauri/gen/android/gradle"
+cat >"$repo_root/ui/src-tauri/gen/android/gradle/verification-metadata.xml" <<'XML'
+<?xml version="1.0" encoding="UTF-8"?>
+<verification-metadata xmlns="https://schema.gradle.org/dependency-verification"
+                       xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+                       xsi:schemaLocation="https://schema.gradle.org/dependency-verification https://schema.gradle.org/dependency-verification/dependency-verification-1.3.xsd">
+   <configuration>
+      <verify-metadata>false</verify-metadata>
+      <verify-signatures>false</verify-signatures>
+      <trusted-artifacts>
+         <!-- Google Maven and Maven Central only; the JitPack artifact below is pinned. -->
+         <trust group="^(?!com[.]github[.]k2-fsa[.]sherpa-onnx$).*$" regex="true"/>
+      </trusted-artifacts>
+   </configuration>
+   <components>
+      <component group="com.github.k2-fsa.sherpa-onnx" name="sherpa-onnx" version="v1.13.8">
+         <artifact name="sherpa-onnx-v1.13.8.aar">
+            <sha256 value="633c24321e06b1fe79feafa03ea16cbc0f8a286641e2da3559bac91bdb13bd96" origin="k2-fsa/sherpa-onnx v1.13.8 GitHub release"/>
+         </artifact>
+      </component>
+   </components>
+</verification-metadata>
+XML
 
 # Keep dependency versions tracked, idempotently injected into either generated DSL.
 python3 - "$repo_root/ui/src-tauri/gen/android/app" <<'PY'
@@ -63,11 +79,16 @@ if start in text:
 text = text.rstrip() + """
 
 // BEGIN GRAFIUM PRIVATE READER
+repositories {
+    maven("https://jitpack.io") {
+        content { includeModule("com.github.k2-fsa.sherpa-onnx", "sherpa-onnx") }
+    }
+}
 dependencies {
     implementation("androidx.media3:media3-exoplayer:1.5.1")
     implementation("androidx.media3:media3-session:1.5.1")
     implementation("androidx.webkit:webkit:1.12.1")
-    implementation(files("libs/sherpa-onnx-1.13.8.aar"))
+    implementation("com.github.k2-fsa.sherpa-onnx:sherpa-onnx:v1.13.8@aar")
     testImplementation("junit:junit:4.13.2")
     testImplementation("org.robolectric:robolectric:4.14.1")
 }

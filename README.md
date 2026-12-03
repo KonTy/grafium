@@ -458,7 +458,7 @@ menus and dialogs keep their own keyboard navigation. Graph controls are unchang
 | Linux x86-64 | AppImage, Debian package (`.deb`), and Fedora RPM (`.x86_64.rpm`) |
 | Linux ARM64 (for example NVIDIA DGX Spark) | AppImage, Debian package (`_arm64.deb`), and Fedora RPM (`.aarch64.rpm`) |
 | Windows | Installer (`.exe`) and MSI |
-| Android | APK; check the release's signing status before installing |
+| Android | APK (arm64), signed with Grafium's release key; F-Droid submission pending |
 
 Grafium is in active development. This README describes the current source;
 packaged releases may not include the newest additions. Android's embedded desktop
@@ -651,9 +651,27 @@ cargo run -p grafium-tui -- /path/to/your/graph
 Pass a graph path explicitly: without one, the terminal interface uses the current
 directory. It is a separate interface, not a claim of desktop feature parity.
 
-Android builds use Tauri's Android tooling and require the JDK, Android SDK/NDK,
-and target Rust toolchains. See the actual build steps in the
-[release workflow](.github/workflows/release.yml).
+Android builds use Tauri's Android tooling and require JDK 21, the Android SDK,
+NDK 27.0.12077973, Rust 1.100.0 with the `aarch64-linux-android` target, and
+`tauri-cli` 2.11.1 (`cargo install tauri-cli --version 2.11.1 --locked`).
+The canonical, reproducible release APK is built from a clean checkout with:
+
+```bash
+./scripts/build-android-release.sh      # -> target/android-release/*-unsigned.apk
+./scripts/sign-android-release.sh target/android-release/grafium-<version>-arm64-v8a-unsigned.apk
+```
+
+The build pins every toolchain, takes timestamps from the commit
+(`SOURCE_DATE_EPOCH`), remaps build paths and drops build IDs, so two clean
+checkouts of the same commit produce byte-identical unsigned APKs. F-Droid
+rebuilds it from source and ships the developer-signed APK only when they match;
+its draft recipe is in [`fdroid/`](fdroid/) and the store text in
+[`fastlane/`](fastlane/metadata/android/en-US). The signing key never enters the
+repository. The sign script defaults to `/mnt/development/keys/grafium/`
+(`grafium-release.p12`, its `.password` file, alias `grafium`); override it with
+`GRAFIUM_KEYSTORE`, `GRAFIUM_KEYSTORE_PASS` and `GRAFIUM_KEY_ALIAS`. The Android build uses no Google
+Play Services: geolocation comes from a vendored, patched
+`tauri-plugin-geolocation` (see its `GRAFIUM-PATCH.md`).
 The old standalone `android/` companion is deprecated; it is not the current app.
 
 </details>
