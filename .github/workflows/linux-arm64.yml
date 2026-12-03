@@ -223,8 +223,8 @@ jobs:
             sha256sum ./*.AppImage >> SHA256SUMS-linux-arm64.txt
           fi
           if compgen -G '*.rpm' >/dev/null; then
-            sha256sum ./*.rpm > SHA256SUMS-fedora-rpm.txt
-            sha256sum --check SHA256SUMS-fedora-rpm.txt
+            sha256sum ./*.rpm > SHA256SUMS-fedora-rpm-arm64.txt
+            sha256sum --check SHA256SUMS-fedora-rpm-arm64.txt
           fi
           sha256sum --check SHA256SUMS-linux-arm64.txt
 

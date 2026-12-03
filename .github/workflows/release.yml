@@ -275,6 +275,45 @@ jobs:
       ref: ${{ needs.prepare-version.outputs.source_sha }}
       version: ${{ needs.prepare-version.outputs.semver }}
 
+  package-arch:
+    needs: [prepare-version, build-linux]
+    runs-on: ubuntu-22.04
+    container: archlinux:base-devel
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ needs.prepare-version.outputs.source_sha }}
+
+      - uses: actions/download-artifact@v4
+        with:
+          name: linux-artifacts
+          path: linux-artifacts
+
+      - name: Build Arch package from the verified DEB
+        env:
+          VERSION: ${{ needs.prepare-version.outputs.semver }}
+        run: |
+          set -euo pipefail
+          pacman -Syu --noconfirm --needed binutils zstd
+          useradd -m builder
+          mkdir -p /build && cp packaging/arch/PKGBUILD /build/
+          cp "linux-artifacts/Grafium_${VERSION}_amd64.deb" /build/
+          sed -i "s/^pkgver=.*/pkgver=${VERSION}/" /build/PKGBUILD
+          chown -R builder /build
+          cd /build
+          su builder -c 'makepkg --nodeps --nocheck --skipchecksums --noconfirm'
+          mkdir -p "$GITHUB_WORKSPACE/arch-artifacts"
+          cp ./*.pkg.tar.zst "$GITHUB_WORKSPACE/arch-artifacts/"
+          cd "$GITHUB_WORKSPACE/arch-artifacts"
+          sha256sum ./*.pkg.tar.zst > SHA256SUMS-arch.txt
+          bsdtar -tf ./*.pkg.tar.zst | grep -qx 'usr/bin/grafium'
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: arch-artifacts
+          path: arch-artifacts/
+          if-no-files-found: error
+
   build-windows:
     needs: [prepare-version]
     if: needs.prepare-version.outputs.is_tag_build == 'true'
@@ -490,7 +529,7 @@ jobs:
           if-no-files-found: error
 
   release:
-    needs: [prepare-version, build-linux, build-linux-arm64, build-windows, build-android]
+    needs: [prepare-version, build-linux, build-linux-arm64, package-arch, build-windows, build-android]
     if: needs.prepare-version.outputs.is_tag_build == 'true'
     runs-on: ubuntu-22.04
     steps:
@@ -514,10 +553,15 @@ jobs:
           files: |
             artifacts/linux-artifacts/*.deb
             artifacts/linux-artifacts/*.AppImage
+            artifacts/linux-artifacts/*.rpm
+            artifacts/linux-artifacts/SHA256SUMS-fedora-rpm.txt
+            artifacts/arch-artifacts/*
             artifacts/linux-artifacts/*.json
             artifacts/linux-artifacts/SHA256SUMS-linux.txt
             artifacts/linux-arm64-artifacts/*.deb
             artifacts/linux-arm64-artifacts/*.AppImage
+            artifacts/linux-arm64-artifacts/*.rpm
+            artifacts/linux-arm64-artifacts/SHA256SUMS-fedora-rpm-arm64.txt
             artifacts/linux-arm64-artifacts/*.json
             artifacts/linux-arm64-artifacts/SHA256SUMS-linux-arm64.txt
             artifacts/windows-artifacts/**/*
