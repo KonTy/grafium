@@ -428,7 +428,9 @@ jobs:
         shell: pwsh
         run: |
           # Keep the short Cargo path while satisfying tauri.windows.conf.json.
-          New-Item -ItemType Directory -Force "$env:CARGO_TARGET_DIR/release/bundled-libs", "target/release" | Out-Null
+          # llama-cpp-sys-2's build script hard-links its DLLs into release/deps,
+          # which Cargo has not created yet on a cold target directory.
+          New-Item -ItemType Directory -Force "$env:CARGO_TARGET_DIR/release/bundled-libs", "$env:CARGO_TARGET_DIR/release/deps", "target/release" | Out-Null
           New-Item -ItemType Junction -Path target/release/bundled-libs `
             -Target "$env:CARGO_TARGET_DIR/release/bundled-libs" | Out-Null
 
