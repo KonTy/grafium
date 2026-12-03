@@ -428,9 +428,9 @@ jobs:
         shell: pwsh
         run: |
           # Keep the short Cargo path while satisfying tauri.windows.conf.json.
-          # llama-cpp-sys-2's build script hard-links its DLLs into release/deps,
-          # which Cargo has not created yet on a cold target directory.
-          New-Item -ItemType Directory -Force "$env:CARGO_TARGET_DIR/release/bundled-libs", "$env:CARGO_TARGET_DIR/release/deps", "target/release" | Out-Null
+          # llama-cpp-sys-2's build script hard-links its DLLs into release/build/deps
+          # (three levels above OUT_DIR), which Cargo never creates itself.
+          New-Item -ItemType Directory -Force "$env:CARGO_TARGET_DIR/release/bundled-libs", "$env:CARGO_TARGET_DIR/release/build/deps", "target/release" | Out-Null
           New-Item -ItemType Junction -Path target/release/bundled-libs `
             -Target "$env:CARGO_TARGET_DIR/release/bundled-libs" | Out-Null
 
@@ -521,7 +521,14 @@ jobs:
       - name: Build reproducible Android APK
         env:
           NDK_HOME: ${{ env.ANDROID_HOME }}/ndk/27.0.12077973
-        run: GRAFIUM_TAURI_CLI="$RUNNER_TEMP/tauri-cli/bin/cargo-tauri" ./scripts/build-android-release.sh
+        run: |
+          # Maven Central rate-limits shared runner IPs (HTTP 429); retry with backoff.
+          for attempt in 1 2 3; do
+            GRAFIUM_TAURI_CLI="$RUNNER_TEMP/tauri-cli/bin/cargo-tauri" ./scripts/build-android-release.sh && exit 0
+            echo "::warning::Android build attempt $attempt failed"
+            sleep $((attempt * 60))
+          done
+          exit 1
 
       - name: Upload Android artifacts
         uses: actions/upload-artifact@v4
