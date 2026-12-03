@@ -18,7 +18,6 @@
 //! [`crate::media::types::TranscriptSource`]).
 
 use std::path::Path;
-use std::process::{Command, Stdio};
 
 use crate::error::{CoreError, Result};
 use crate::media::tooling;
@@ -37,10 +36,12 @@ pub struct VideoMetadata {
 /// in the generated note's frontmatter regardless of which transcript
 /// source ends up being used.
 pub fn fetch_metadata(url: &str) -> Result<VideoMetadata> {
-    let output = Command::new("yt-dlp")
-        .args(["--dump-json", "--skip-download", "--no-playlist", url])
-        .stdin(Stdio::null())
-        .output()
+    let base_args = vec![
+        "--dump-json".to_string(),
+        "--skip-download".to_string(),
+        "--no-playlist".to_string(),
+    ];
+    let output = tooling::yt_dlp_with_browser_fallback(&base_args, url, true)
         .map_err(|e| tooling::missing_tool_error("yt-dlp", tooling::YT_DLP_INSTALL_HINT, e))?;
     if !output.status.success() {
         return Err(CoreError::Other(format!(
@@ -135,21 +136,18 @@ fn fetch_caption_track(
     let job_id = uuid::Uuid::new_v4();
     let output_template = workdir.join(format!("{job_id}.%(ext)s"));
 
-    let output = Command::new("yt-dlp")
-        .args([
-            kind.yt_dlp_flag(),
-            "--sub-lang",
-            lang,
-            "--sub-format",
-            "vtt",
-            "--skip-download",
-            "--no-playlist",
-            "-o",
-            &output_template.to_string_lossy(),
-            url,
-        ])
-        .stdin(Stdio::null())
-        .output()
+    let base_args = vec![
+        kind.yt_dlp_flag().to_string(),
+        "--sub-lang".to_string(),
+        lang.to_string(),
+        "--sub-format".to_string(),
+        "vtt".to_string(),
+        "--skip-download".to_string(),
+        "--no-playlist".to_string(),
+        "-o".to_string(),
+        output_template.to_string_lossy().to_string(),
+    ];
+    let output = tooling::yt_dlp_with_browser_fallback(&base_args, url, true)
         .map_err(|e| tooling::missing_tool_error("yt-dlp", tooling::YT_DLP_INSTALL_HINT, e))?;
     if !output.status.success() {
         return Err(CoreError::Other(format!(

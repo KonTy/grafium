@@ -43,6 +43,8 @@ Media imported by URL is filed under `ImportedMedia/`, not scattered across the 
 
 Importing into today's journal instead puts the transcript in the journal, as before, and does not use the folder.
 
+URL imports use `yt-dlp` without your browser cookies. Only if the site refuses because it wants you signed in (a bot check, age gate, or private or members-only video) does the desktop app retry once with the cookies of an installed browser — Brave, Firefox, Chromium, Vivaldi, Opera, Edge, or Chrome, in that order — so videos you can watch while signed in can still be imported. Other failures never read cookies, and Android never does this. Cookies stay on this computer; `yt-dlp` sends only that site's cookies to it.
+
 Media imports run one at a time. Each one converts audio and transcribes it with
 the same local model Chat uses, so running several at once would slow all of
 them and Chat. Start as many as you like: later ones wait in **Jobs** as
