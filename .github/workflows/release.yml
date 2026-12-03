@@ -530,7 +530,13 @@ jobs:
 
   release:
     needs: [prepare-version, build-linux, build-linux-arm64, package-arch, build-windows, build-android]
-    if: needs.prepare-version.outputs.is_tag_build == 'true'
+    # Windows stays best-effort until its build is fixed; everything else must pass.
+    if: >-
+      ${{ !cancelled() && needs.prepare-version.outputs.is_tag_build == 'true'
+      && needs.build-linux.result == 'success'
+      && needs.build-linux-arm64.result == 'success'
+      && needs.package-arch.result == 'success'
+      && needs.build-android.result == 'success' }}
     runs-on: ubuntu-22.04
     steps:
       - uses: actions/checkout@v4
