@@ -41,6 +41,14 @@
     window.addEventListener("chat-models-changed", refreshConnections);
     return () => window.removeEventListener("chat-models-changed", refreshConnections);
   });
+  const sameUrl = (a: string, b: string) => a.replace(/\/+$/, "") === b.replace(/\/+$/, "");
+  const notesConnection = $derived(connections.find(c => sameUrl(c.baseUrl, localBaseUrl)));
+  function useNotesConnection(id: string) {
+    const c = connections.find(x => x.id === id);
+    if (!c) return;
+    localProvider = "openai_compatible"; localBaseUrl = c.baseUrl; localApiKey = c.apiKey ?? "";
+    if (c.models.length && !c.models.some(m => m.id === llmModel)) llmModel = c.models[0].id;
+  }
   const knownModels = $derived(
     connections.filter(c => c.baseUrl === (mode === "local" ? localBaseUrl : cloudBaseUrl)).flatMap(c => c.models),
   );
@@ -434,7 +442,6 @@
     {/each}
   </div>
   <p class="field-hint tab-hint">{AI_TABS.find(t => t.id === tab)?.hint}</p>
-  <div hidden={tab !== "chat" || chatSource !== "network"}><ChatModelSettings /></div>
 
   {#if isLoading}
     <div class="loading shimmer">Loading configuration...</div>
@@ -487,24 +494,13 @@
           {/each}
         </div>
       </div>
+      {#if chatSource === "network"}<ChatModelSettings />{/if}
       {/if}
 
       <!-- Local settings -->
       {#if mode === "local" && (tab === "chat" || tab === "search")}
         <div class="settings-section">
-          <h4>{tab === "chat" ? (chatSource === "network" ? "Default server for notes AI" : "Local chat model") : "Local search model"}</h4>
-          {#if tab === "chat" && chatSource === "network"}
-          <div class="field-group">
-            <div class="help-row">
-              <span class="field-label" id="ai-local-provider-label">Server type</span>
-              <SettingsHelp title="Local AI provider"><p>{LOCAL_PROVIDER_DESCRIPTIONS[localProvider]}</p></SettingsHelp>
-            </div>
-            <div class="choice-row" role="group" aria-labelledby="ai-local-provider-label">
-              <button class="choice-btn" class:active={localProvider === "openai_compatible"} onclick={() => selectLocalProvider("openai_compatible")}>OpenAI-compatible server (vLLM, LM Studio)</button>
-              <button class="choice-btn" class:active={localProvider === "ollama"} onclick={() => selectLocalProvider("ollama")}>Ollama server</button>
-            </div>
-          </div>
-          {/if}
+          <h4>{tab === "chat" ? (chatSource === "network" ? "Server for notes AI (writing analysis, indexing)" : "Local chat model") : "Local search model"}</h4>
 
           {#if localProvider === "huggingface"}
             <!-- Embedded (llama.cpp): no server/URL/key involved at all. -->
@@ -574,18 +570,18 @@
             <!-- Ollama / vLLM-OpenAI-compatible: a real endpoint to reach. -->
             {#if tab === "chat"}
             <div class="field-group">
-              <label class="field-label" for="ai-local-base-url">Base URL</label>
-              <input type="text" id="ai-local-base-url" bind:value={localBaseUrl} class="field-input" placeholder={LOCAL_BASE_URL_DEFAULTS[localProvider]} />
+              <label class="field-label" for="ai-notes-connection">Server</label>
+              <select id="ai-notes-connection" class="field-select" value={notesConnection?.id ?? ""} onchange={e => useNotesConnection(e.currentTarget.value)}>
+                <option value="" disabled>Choose a connection above</option>
+                {#each connections as c (c.id)}<option value={c.id}>{c.name || c.baseUrl}</option>{/each}
+              </select>
             </div>
-            {#if localProvider === "openai_compatible"}
-              <div class="field-group">
-                <label class="field-label" for="ai-local-api-key">API Key (optional)</label>
-                <input type="password" id="ai-local-api-key" bind:value={localApiKey} class="field-input" placeholder="****** if endpoint requires auth" />
-              </div>
-            {/if}
             <div class="field-group">
-              <label class="field-label" for="ai-local-llm-model">Chat model</label>
-              <input type="text" id="ai-local-llm-model" bind:value={llmModel} list="ai-known-models" class="field-input" placeholder="qwen2.5-coder-14b-instruct-awq, llama3.2, etc." />
+              <label class="field-label" for="ai-local-llm-model">Model</label>
+              <select id="ai-local-llm-model" class="field-select" bind:value={llmModel} disabled={!notesConnection}>
+                {#if !notesConnection?.models.some(m => m.id === llmModel)}<option value={llmModel}>{llmModel}</option>{/if}
+                {#each notesConnection?.models ?? [] as m (m.id)}<option value={m.id}>{m.name || m.id}</option>{/each}
+              </select>
             </div>
             {:else}
             <div class="field-group">

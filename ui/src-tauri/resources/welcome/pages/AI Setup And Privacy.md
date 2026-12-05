@@ -38,9 +38,9 @@ chats, and **Save Chat models**. Each conversation has its own model picker.
 Existing conversations keep their previous choice. Indexing, embedding,
 transcription, and other AI defaults below are not replaced.
 
-Below the connections, **Default server for notes AI** holds the single server used by
-writing analysis and indexing; its model box suggests models found by discovery above.
-**Save Configuration** applies it separately. Spark imports default new chats to **Use
+Below the connections, **Server for notes AI** is chosen from those same connections
+(server and model); writing analysis and indexing use it. **Save Configuration** applies it
+separately. Spark imports default new chats to **Use
 currently loaded model**: readiness is read once per new conversation, never polled
 per token. No ready or enabled loaded model means an actionable error, not a switch.
 

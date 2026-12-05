@@ -15,7 +15,7 @@ In **AI / Knowledge Engine > Chat model connections**, discover and enable
 OpenAI-compatible models and choose the default for new chats. These settings
 do not change existing conversations or other AI features. See
 [[AI Setup And Privacy]] and [[Help - Chat]] for data flow and reservations.
-The **Default server for notes AI** below it is a separate setting. Spark new-chat defaults can reuse
+The **Server for notes AI** below it picks one of those connections and is saved with Save Configuration. Spark new-chat defaults can reuse
 the currently loaded model. Chat also lists local GGUF files and can browse a
 specific file on another drive without changing general AI settings.
 In Asset Cleanup, **Completion history** has its own help button explaining
