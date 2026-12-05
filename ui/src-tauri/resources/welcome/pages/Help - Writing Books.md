@@ -5,7 +5,7 @@ ordinary pages in your graph, so it is plain Markdown that syncs, searches and
 links like everything else. (The **Reading** shelf is the separate private
 reader for books you read.)
 
-New to writing? Follow [[Help - Writing Walkthroughs]]: a paper and a novel, start to finish.
+Press **F1** on any tab for how-to steps with two worked examples (a scientific paper and a LitRPG novel).
 
 ## What each tab means
 

@@ -1,6 +1,6 @@
 # Release notes
 
-## 0.0.225 - Write books and papers in Grafium
+## 0.0.226 - Write books and papers in Grafium
 
 **Library > My books** is a new workspace for writing a book, novel or scientific
 paper, with an AI co-writer that has read your whole project.
@@ -24,8 +24,8 @@ paper, with an AI co-writer that has read your whole project.
 - **Export.** Markdown, EPUB, print / PDF, or **Add EPUB to Library** to read and
   listen to your finished book.
 - **Navigation.** Back and forward now step through books and tabs.
-- **Help.** New [[Help - Writing Walkthroughs]]: complete step-by-step guides for
-  writing a scientific paper and a LitRPG novel.
+- **F1 help.** Press F1 on any My books tab for how-to steps with worked examples
+  (a scientific paper and a LitRPG novel).
 
 Also in this series: LUFS (-16) loudness normalization for audio and video, an AI
 analysis tab, network/local search sources, a Whisper crash fix, and a release

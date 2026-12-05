@@ -73,7 +73,6 @@ const RESOURCES: &[Resource] = &[
     resource!("pages/Help - AI Analysis.md"),
     resource!("pages/Help - Books.md"),
     resource!("pages/Help - Writing Books.md"),
-    resource!("pages/Help - Writing Walkthroughs.md"),
     resource!("pages/Help - Private Reader.md"),
     resource!("pages/Help - Grafium Guide.md"),
     resource!("pages/Help - Journal Guide.md"),
@@ -479,7 +478,7 @@ mod tests {
             .collect();
         // Guards against a page being added to RESOURCES without anyone
         // checking that its links resolve below.
-        assert_eq!(markdown.len(), 59);
+        assert_eq!(markdown.len(), 58);
         let titles: HashSet<String> = markdown
             .iter()
             .map(|resource| {

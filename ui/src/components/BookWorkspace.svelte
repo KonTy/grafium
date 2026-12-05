@@ -157,7 +157,7 @@
   </li>
 {/snippet}
 
-<section class="workspace">
+<section class="workspace" data-help-context={`writing-${tab}`}>
   <header>
     <button type="button" class="back" onclick={onBack} aria-label="Back to my books">←</button>
     <h2>{book?.name ?? "Book"}</h2>

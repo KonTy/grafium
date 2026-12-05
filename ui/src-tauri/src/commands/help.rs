@@ -71,6 +71,38 @@ const HELP_PAGES: &[(&str, &str)] = &[
         "library",
         include_str!("../../resources/welcome/pages/Help - Library.md"),
     ),
+    (
+        "writing",
+        include_str!("../../resources/welcome/pages/Help - Writing Books.md"),
+    ),
+    (
+        "writing-manuscript",
+        include_str!("../../resources/help/writing-manuscript.md"),
+    ),
+    (
+        "writing-codex",
+        include_str!("../../resources/help/writing-codex.md"),
+    ),
+    (
+        "writing-arcs",
+        include_str!("../../resources/help/writing-arcs.md"),
+    ),
+    (
+        "writing-plot",
+        include_str!("../../resources/help/writing-plot.md"),
+    ),
+    (
+        "writing-brainstorm",
+        include_str!("../../resources/help/writing-brainstorm.md"),
+    ),
+    (
+        "writing-notes",
+        include_str!("../../resources/help/writing-notes.md"),
+    ),
+    (
+        "writing-export",
+        include_str!("../../resources/help/writing-export.md"),
+    ),
 ];
 
 #[tauri::command(rename_all = "camelCase")]
@@ -90,6 +122,15 @@ mod tests {
         assert!(page.contains("IQ = 100 + 15z"));
         assert!(page.contains("Pack-supplied norms are unverified"));
         assert!(page.contains("grafium-iq.json"));
+    }
+
+    #[test]
+    fn every_writing_tab_has_help_with_both_examples() {
+        for tab in ["manuscript", "codex", "arcs", "plot", "brainstorm", "notes", "export"] {
+            let page = super::help_get_page(format!("writing-{tab}")).unwrap();
+            assert!(page.contains("scientific paper") && page.contains("LitRPG"), "{tab}");
+        }
+        assert!(super::help_get_page("writing".into()).is_ok());
     }
 
     #[test]

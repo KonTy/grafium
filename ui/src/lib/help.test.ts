@@ -24,6 +24,7 @@ import printingHelp from "../../src-tauri/resources/welcome/pages/Help - Printin
 import printDialogSource from "../components/PrintDialog.svelte?raw";
 import importDialog from "../components/BookImportDialog.svelte?raw";
 import appSource from "../App.svelte?raw";
+import workspaceSource from "../components/BookWorkspace.svelte?raw";
 import recoverySource from "../components/RuntimeRecovery.svelte?raw";
 import searchSource from "../components/GlobalSearchDialog.svelte?raw";
 import journalGuideHelp from "../../src-tauri/resources/welcome/pages/Help - Journal Guide.md?raw";
@@ -144,6 +145,9 @@ describe("contextual help", () => {
     expect(isHelpContext("writing")).toBe(true);
     expect(appSource).toContain('data-help-context="writing"');
     expect(helpIndex).toContain("[[Help - Writing Books]]");
+    expect(helpPageTitle("writing-brainstorm")).toBe("Writing books: Brainstorm");
+    expect(isHelpContext("writing-codex")).toBe(true);
+    expect(workspaceSource).toContain("data-help-context={`writing-${tab}`}");
   });
   it("routes Library independently and explains reference-only study plans", async () => {
     expect(helpPageTitle("library")).toBe("Help - Library");
