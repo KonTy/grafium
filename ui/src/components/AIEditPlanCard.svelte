@@ -155,8 +155,8 @@
     padding: 4px 14px;
     border-radius: 4px;
     border: 1px solid var(--accent, #6b8afd);
-    background: var(--accent, #6b8afd);
-    color: #fff;
+    background: var(--btn-primary-bg, var(--accent));
+    color: var(--btn-primary-fg, var(--bg-primary));
     cursor: pointer;
   }
   .apply-button:disabled {

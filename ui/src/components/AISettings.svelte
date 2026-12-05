@@ -481,16 +481,16 @@
       <!-- Local settings -->
       {#if mode === "local"}
         <div class="settings-section">
-          <h4>Local Provider</h4>
+          <h4>Local AI</h4>
           <div class="field-group">
             <div class="help-row">
-              <span class="field-label" id="ai-local-provider-label">Provider</span>
+              <span class="field-label" id="ai-local-provider-label">Where the chat model runs</span>
               <SettingsHelp title="Local AI provider"><p>{LOCAL_PROVIDER_DESCRIPTIONS[localProvider]}</p></SettingsHelp>
             </div>
             <div class="choice-row" role="group" aria-labelledby="ai-local-provider-label">
-              <button class="choice-btn" class:active={localProvider === "openai_compatible"} onclick={() => selectLocalProvider("openai_compatible")}>vLLM / OpenAI-compatible</button>
-              <button class="choice-btn" class:active={localProvider === "ollama"} onclick={() => selectLocalProvider("ollama")}>Ollama</button>
-              <button class="choice-btn" class:active={localProvider === "huggingface"} onclick={() => selectLocalProvider("huggingface")}>Embedded</button>
+              <button class="choice-btn" class:active={localProvider === "openai_compatible"} onclick={() => selectLocalProvider("openai_compatible")}>OpenAI-compatible server (vLLM, LM Studio)</button>
+              <button class="choice-btn" class:active={localProvider === "ollama"} onclick={() => selectLocalProvider("ollama")}>Ollama server</button>
+              <button class="choice-btn" class:active={localProvider === "huggingface"} onclick={() => selectLocalProvider("huggingface")}>Built into Grafium</button>
             </div>
           </div>
 
@@ -513,8 +513,8 @@
             </div>
             <div class="field-group">
               <div class="help-row">
-                <label class="field-label" for="ai-local-model-file">Embedded LLM Model File (GGUF)</label>
-                <SettingsHelp title="Embedded chat model">
+                <label class="field-label" for="ai-local-model-file">Chat model — writes, summarizes, answers</label>
+                <SettingsHelp title="Chat model">
                   <p>Download a chat GGUF file into the Models Directory above,
                     then hit Refresh — it'll show up here instead of needing to be typed by hand.</p>
                 </SettingsHelp>
@@ -539,10 +539,11 @@
             </div>
             <div class="field-group">
               <div class="help-row">
-                <label class="field-label" for="ai-local-embedding-model-file">Embedding Model File (GGUF)</label>
-                <SettingsHelp title="Embedding model">
-                  <p>Powers semantic search, indexing, and "Analyze this Page" — separate from the
-                    chat model above.</p>
+                <label class="field-label" for="ai-local-embedding-model-file">Search model — finds related notes by meaning</label>
+                <SettingsHelp title="Search model (embedding)">
+                  <p>A small model that turns each page into numbers describing its meaning, so Grafium
+                    can find related notes and power "Analyze this Page". It never writes text, and it
+                    is separate from the chat model above. If you switch it, pages are re-indexed.</p>
                   <p>Download an embedding GGUF file (e.g. nomic-embed-text-v1.5-GGUF or
                     bge-small-en-v1.5-gguf from Hugging Face) into the Models Directory above, then
                     hit Refresh.</p>
@@ -557,8 +558,9 @@
                 </select>
               {:else}
                 <p class="field-hint warning">
-                  No embedding GGUF file found yet, so semantic search / "Analyze this Page"
-                  is disabled.
+                  No search model found in this folder, so finding related notes and "Analyze this
+                  Page" are off. Add a small embedding model (for example nomic-embed-text-v1.5, 84 MB),
+                  then press Refresh.
                 </p>
               {/if}
             </div>
@@ -579,7 +581,7 @@
               {/if}
             {/if}
             <div class="field-group">
-              <label class="field-label" for="ai-local-llm-model">LLM Model</label>
+              <label class="field-label" for="ai-local-llm-model">Chat model</label>
               {#if endpointModels.length}
                 <select id="ai-local-llm-model" class="field-select" bind:value={llmModel}>
                   {#if !endpointModels.some(model => model.id === llmModel)}<option value={llmModel}>{llmModel} — choose a discovered model</option>{/if}
@@ -590,7 +592,7 @@
               {/if}
             </div>
             <div class="field-group">
-              <label class="field-label" for="ai-local-embedding-model">Embedding Model</label>
+              <label class="field-label" for="ai-local-embedding-model">Search model (embedding)</label>
               <input type="text" id="ai-local-embedding-model" bind:value={embeddingModel} class="field-input" placeholder="nomic-embed-text" />
             </div>
           {/if}
@@ -747,7 +749,7 @@
          all, and is the thing "Import Video" reaches for regardless. -->
     <div class="settings-section">
       <div class="help-row">
-        <h4>Whisper Transcription (video/audio import)</h4>
+        <h4>Transcription model (Whisper) — video/audio import</h4>
         <SettingsHelp title="Whisper transcription">
           <p>When importing a video/audio URL, Grafium scrapes existing captions
             first (fast, free). If none exist, it falls back to transcribing the
@@ -1094,8 +1096,9 @@
   }
 
   .action-btn.primary {
-    background: var(--accent-color, #7c3aed);
+    background: var(--btn-primary-bg, var(--accent));
     border-color: transparent;
+    color: var(--btn-primary-fg, var(--bg-primary));
   }
 
   .action-btn.primary:hover:not(:disabled) {
