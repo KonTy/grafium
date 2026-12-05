@@ -73,7 +73,7 @@ const HELP_PAGES: &[(&str, &str)] = &[
     ),
     (
         "writing",
-        include_str!("../../resources/welcome/pages/Help - Writing Books.md"),
+        include_str!("../../resources/help/writing.md"),
     ),
     (
         "writing-manuscript",

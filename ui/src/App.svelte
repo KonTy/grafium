@@ -1357,6 +1357,14 @@
     }
   }
 
+  // Focus may be on <body>; the deepest mounted writing area is the visible tab.
+  function openWritingContext(): HelpContext | null {
+    if (currentView !== "library") return null;
+    const all = document.querySelectorAll('[data-help-context^="writing"]');
+    const value = all.length ? all[all.length - 1].getAttribute("data-help-context") : null;
+    return isHelpContext(value) ? value : null;
+  }
+
   function openCurrentContextualHelp(eventTarget: EventTarget | null) {
     const section =
       eventTarget instanceof Element
@@ -1366,6 +1374,7 @@
     const currentContext: HelpContext =
       context ||
       (document.querySelector('[data-help-context="iq"]') ? "iq" : null) ||
+      openWritingContext() ||
       (currentView === "library" && privateBookId ? "reader" : null) ||
       ((
         {
