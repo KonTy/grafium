@@ -25,6 +25,7 @@ separate graph.
 - [[Help - AI Analysis]] - score text for AI-likeness and scan it for hidden marks
 - [[Help - Books]] - read original books, annotate, or convert to editable Markdown
 - [[Help - Writing Books]] - write a book with a manuscript, story bible and outline
+- [[Help - Writing Walkthroughs]] - step by step: a scientific paper and a LitRPG novel
 - [[Help - Private Reader]] - external audiobook/EPUB library, listening, and private bookmarks
 - [[Help - Grafium Guide]]
 - [[Help - Journal Guide]]
