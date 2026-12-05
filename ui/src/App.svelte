@@ -2256,6 +2256,7 @@
       showImportMediaDialog = false;
       importMediaUrl = "";
       showToast("Media import job added", "info");
+      void navigateToPage("__jobs__");
     } catch (e) {
       importMediaError = e instanceof Error ? e.message : String(e);
     } finally {
@@ -2944,6 +2945,7 @@
         onQueued={() => {
           showImportBooksDialog = false;
           showToast("Book import job added", "info");
+          void navigateToPage("__jobs__");
         }}
       />
     {/snippet}
