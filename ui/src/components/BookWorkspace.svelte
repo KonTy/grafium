@@ -1,24 +1,41 @@
 <script lang="ts">
+  import type { PageNavigationTarget } from "../lib/navigation";
   import { onMount } from "svelte";
   import TabBar from "./TabBar.svelte";
+  import BookBrainstorm from "./BookBrainstorm.svelte";
   import { listBlocks } from "../lib/api";
+  import { downloadText, manuscriptHtml } from "../lib/bookExport";
+  import { mountPrintDocument, sendToPrinter, unmountPrintDocument } from "../lib/printing";
   import {
-    BOOK_STATUSES, CODEX_KINDS, bookEntryCreate, bookProjectOpen, bookProjectUpdate, bookSectionPages, buildToc,
+    BOOK_STATUSES, CODEX_KINDS, bookEntryCreate, bookExportMarkdown, bookStyleCatalog,
+    type BookField, type BookStyle, bookProjectOpen, bookProjectUpdate, bookSectionPages, buildToc,
     type BookDetail, type BookEntry, type BookSection, type CodexKind, type TocNode,
   } from "../lib/bookProjects";
 
-  let { bookId, onNavigate, onBack }: { bookId: string; onNavigate: (title: string) => void; onBack: () => void } = $props();
+  let { bookId, onNavigate, onBack }: { bookId: string; onNavigate: (target: PageNavigationTarget) => void; onBack: () => void } = $props();
 
-  const TABS: { id: BookSection; label: string }[] = [
+  type Tab = BookSection | "brainstorm" | "export";
+  const TABS: { id: Tab; label: string }[] = [
     { id: "manuscript", label: "Manuscript" },
     { id: "codex", label: "Codex" },
+    { id: "arcs", label: "Arcs" },
     { id: "plot", label: "Plot" },
+    { id: "brainstorm", label: "Brainstorm" },
     { id: "notes", label: "Notes" },
+    { id: "export", label: "Export" },
   ];
-  const ADD_LABEL: Record<BookSection, string> = { manuscript: "New chapter", codex: "New entry", plot: "New page", notes: "New note" };
+  const ADD_LABEL: Partial<Record<Tab, string>> = {
+    manuscript: "New chapter", codex: "New entry", arcs: "New arc", plot: "New page", notes: "New note",
+  };
+  const SECTION_PAGE: Partial<Record<Tab, string>> = { arcs: "Arcs", plot: "Plot", notes: "Notes" };
 
   let book = $state<BookDetail | null>(null);
-  let tab = $state<BookSection>("manuscript");
+  let tab = $state<Tab>("manuscript");
+  let styles = $state<BookStyle[]>([]);
+  let fields = $state<BookField[]>([]);
+  let pickable = $state<BookEntry[]>([]);
+  let voice = $state("");
+  let exportBusy = $state(false);
   let toc = $state<TocNode[]>([]);
   let entries = $state<BookEntry[]>([]);
   let error = $state("");
@@ -31,15 +48,42 @@
     if (!book) return;
     try {
       if (tab === "manuscript") toc = buildToc(await listBlocks(book.manuscript_id));
-      else entries = await bookSectionPages(book.id, tab);
+      else if (tab === "brainstorm") pickable = await sectionChoices(book);
+      else if (tab !== "export") entries = await bookSectionPages(book.id, tab);
       error = "";
     } catch (e) {
       error = String(e);
     }
   }
 
-  async function add() {
+  async function sectionChoices(b: BookDetail): Promise<BookEntry[]> {
+    const chapters = buildToc(await listBlocks(b.manuscript_id));
+    const flat = (nodes: TocNode[]): BookEntry[] =>
+      nodes.flatMap((n) => [{ id: n.title, title: n.title, name: n.name, kind: null, updated_at: 0 }, ...flat(n.children)]);
+    return [...flat(chapters), ...(await bookSectionPages(b.id, "codex")), ...(await bookSectionPages(b.id, "arcs"))];
+  }
+
+  async function runExport(kind: "md" | "pdf") {
     if (!book) return;
+    exportBusy = true;
+    try {
+      const markdown = await bookExportMarkdown(book.id);
+      if (kind === "md") downloadText(`${book.name}.md`, markdown, "text/markdown");
+      else {
+        mountPrintDocument(manuscriptHtml(markdown), "mono");
+        try { await sendToPrinter("printer", undefined, book.name); } finally { unmountPrintDocument(); }
+      }
+      error = "";
+    } catch (e) {
+      error = String(e);
+    } finally {
+      exportBusy = false;
+    }
+  }
+
+  async function add() {
+    const label = ADD_LABEL[tab];
+    if (!book || !label || tab === "brainstorm" || tab === "export") return;
     try {
       const created = await bookEntryCreate(book.id, tab, name, {
         kind: tab === "codex" ? kind : undefined,
@@ -53,7 +97,7 @@
     }
   }
 
-  async function setMeta(patch: { status?: string }) {
+  async function setMeta(patch: { status?: string; style?: string; field?: string; voice?: string }) {
     if (!book) return;
     try {
       await bookProjectUpdate(book.id, patch);
@@ -63,7 +107,7 @@
     }
   }
 
-  function select(id: BookSection) {
+  function select(id: Tab) {
     tab = id;
     name = "";
     void refresh();
@@ -76,6 +120,8 @@
   onMount(async () => {
     try {
       book = await bookProjectOpen(bookId);
+      voice = book.voice;
+      [styles, fields] = await bookStyleCatalog();
       await refresh();
     } catch (e) {
       error = String(e);
@@ -102,10 +148,35 @@
       </select>
     {/if}
   </header>
+  {#if book}
+    <details class="style">
+      <summary>Style: {styles.find((x) => x.id === book!.style)?.label ?? book.style}{book.field ? ` · ${fields.find((x) => x.id === book!.field)?.label ?? book.field}` : ""}</summary>
+      <div class="add">
+        <select value={book.style} onchange={(e) => setMeta({ style: e.currentTarget.value })} aria-label="Writing style">
+          {#each styles as x (x.id)}<option value={x.id}>{x.label}</option>{/each}
+        </select>
+        <select value={book.field} onchange={(e) => setMeta({ field: e.currentTarget.value })} aria-label="Field of study">
+          <option value="">No field</option>
+          {#each fields as x (x.id)}<option value={x.id}>{x.label}</option>{/each}
+        </select>
+        <input bind:value={voice} maxlength="400" placeholder="Voice, e.g. dry, close third person" aria-label="Voice"
+          onchange={() => setMeta({ voice })} />
+      </div>
+    </details>
+  {/if}
   <TabBar tabs={TABS} value={tab} label="Book sections" onChange={select} />
   {#if error}<p class="error" role="alert">{error}</p>{/if}
 
   {#if book}
+    {#if tab === "brainstorm"}
+      <BookBrainstorm {book} sections={pickable} {onNavigate} />
+    {:else if tab === "export"}
+      <p class="muted">Joins the manuscript in table-of-contents order.</p>
+      <div class="add">
+        <button type="button" disabled={exportBusy} onclick={() => runExport("md")}>Save as Markdown</button>
+        <button type="button" disabled={exportBusy} onclick={() => runExport("pdf")}>Print / save as PDF</button>
+      </div>
+    {:else}
     <form class="add" onsubmit={(e) => { e.preventDefault(); void add(); }}>
       <input placeholder={ADD_LABEL[tab]} bind:value={name} aria-label={ADD_LABEL[tab]} />
       {#if tab === "codex"}
@@ -135,7 +206,8 @@
     {:else}
       {#if entries.length === 0}<p class="muted">Nothing here yet.</p>{/if}
       <ul class="toc">{#each entries as item (item.id)}<li><button type="button" class="link" onclick={() => onNavigate(item.title)}>{item.name}</button></li>{/each}</ul>
-      <button type="button" class="link" onclick={() => onNavigate(tab === "plot" ? book!.title + "/Plot" : book!.title + "/Notes")}>Open {tab} page</button>
+      <button type="button" class="link" onclick={() => onNavigate(`${book!.title}/${SECTION_PAGE[tab]}`)}>Open {tab} page</button>
+    {/if}
     {/if}
   {/if}
 </section>
@@ -149,6 +221,8 @@
   .add input { flex: 1 1 180px; }
   input, select, button:not(.link):not(.back) { padding: 6px 8px; border: 1px solid var(--border); border-radius: 6px; background: var(--bg-primary); color: var(--text-primary); font: inherit; }
   .back { background: none; border: 0; color: var(--text-primary); font-size: 1.2em; cursor: pointer; }
+  .style { margin: 8px 0; }
+  .style summary { cursor: pointer; color: var(--text-secondary); }
   .toc, .toc ul { list-style: none; margin: 0; padding: 0; }
   .toc li { padding-top: 4px; }
   .link { background: none; border: 0; padding: 2px 0; color: var(--accent); cursor: pointer; font: inherit; text-align: left; }

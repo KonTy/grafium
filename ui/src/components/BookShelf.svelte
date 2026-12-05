@@ -1,12 +1,13 @@
 <script lang="ts">
+  import type { PageNavigationTarget } from "../lib/navigation";
   import { onMount } from "svelte";
   import BookWorkspace from "./BookWorkspace.svelte";
   import {
-    BOOK_CATEGORIES, BOOK_STATUSES, bookProjectCreate, bookProjectsList, categoriesOf, filterBooks,
+    BOOK_CATEGORIES, BOOK_STATUSES, bookProjectCreate, bookProjectsList, bookStyleCatalog, type BookField, type BookStyle, categoriesOf, filterBooks,
     type BookSort, type BookSummary,
   } from "../lib/bookProjects";
 
-  let { onNavigate }: { onNavigate: (title: string) => void } = $props();
+  let { onNavigate }: { onNavigate: (target: PageNavigationTarget) => void } = $props();
 
   let books = $state<BookSummary[]>([]);
   let loading = $state(true);
@@ -18,6 +19,11 @@
   let creating = $state(false);
   let newName = $state("");
   let newCategory = $state("novel");
+  let newStyle = $state("general");
+  let newField = $state("");
+  let styles = $state<BookStyle[]>([]);
+  let fields = $state<BookField[]>([]);
+  const paper = $derived(styles.find((x) => x.id === newStyle)?.family === "paper");
   let openId = $state<string | null>(null);
 
   const visible = $derived(filterBooks(books, { category, status, query, sort }));
@@ -36,7 +42,7 @@
 
   async function create() {
     try {
-      const book = await bookProjectCreate(newName, newCategory);
+      const book = await bookProjectCreate(newName, newCategory, newStyle, paper ? newField : "");
       creating = false;
       newName = "";
       openId = book.id;
@@ -46,7 +52,7 @@
     }
   }
 
-  onMount(load);
+  onMount(() => { void load(); void bookStyleCatalog().then(([a, b]) => { styles = a; fields = b; }); });
 </script>
 
 {#if openId}
@@ -63,6 +69,15 @@
         <select bind:value={newCategory} aria-label="Category">
           {#each BOOK_CATEGORIES as c (c)}<option value={c}>{c}</option>{/each}
         </select>
+        <select bind:value={newStyle} aria-label="Writing style">
+          {#each styles as x (x.id)}<option value={x.id}>{x.label}</option>{/each}
+        </select>
+        {#if paper}
+          <select bind:value={newField} aria-label="Field of study">
+            <option value="">No field</option>
+            {#each fields as x (x.id)}<option value={x.id}>{x.label}</option>{/each}
+          </select>
+        {/if}
         <button type="submit" class="primary" disabled={!newName.trim()}>Create</button>
       </form>
     {/if}

@@ -13,13 +13,34 @@ reader for books you read.)
 - **Codex** - your story bible: one page per character, place, item, piece of
   lore or subplot. Each starts from a short template. Keep facts here so you
   never have to re-read the manuscript to remember an eye colour.
-- **Plot** - the outline and structure: premise, acts, turning points, and notes
-  on what must be set up and paid off.
+- **Arcs** - how a character or storyline changes from start to end: where
+  it begins, each turning point, where it lands. Check it against the chapters.
+- **Plot** - the outline and structure: premise, acts (or IMRaD sections for a
+  paper), turning points, and what must be set up and paid off.
+- **Brainstorm** - an AI chat that has read your book. Pick a section, then
+  click a prompt ("Ideas for this section", "How do I finish the plot?",
+  "Continuity check") or type your own. Every question carries your style,
+  Codex, Arcs, Plot, chapter list and the chosen section.
 - **Notes** - everything else: research, ideas, deleted scenes.
+- **Export** - join the manuscript in table-of-contents order and save it as
+  Markdown, or print / save as PDF.
 
-Planned next: **Arcs** (how a character or storyline changes), **Brainstorm**
-(AI ideas that use your Codex), **Check** (continuity across chapters) and
-**Export**.
+## Style and field
+
+Choose a **writing style** when you create a book (literary fiction, thriller,
+fantasy, memoir, popular non-fiction, scientific paper, review article, white
+paper, grant proposal, thesis chapter). For papers, also choose a **field**
+(microbiology, geology, medicine...). The style and field shape every AI answer
+and the starting outline, and decide which prompts are offered. Change them or
+add a one-line **voice** from **Style** under the book title.
+
+## Prompts
+
+Brainstorm groups prompts as Brainstorm, Write, Check and Research. Research
+prompts search the web (for example PubMed and NIH papers on a topic) and list
+only sources actually found; always open the links to verify. Add your own on the
+book's **Prompts** page, one block each, as `Label => prompt`. Use `{{section}}`
+and `{{topic}}` where the chosen section or topic should go.
 
 ## Where the table of contents is stored
 
@@ -43,4 +64,4 @@ names, so renaming a chapter never reorders the book.
 ## Files
 
 A book `My Novel` is stored under `Books/My Novel/` as `Manuscript/`, `Codex/`,
-`Plot/` and `Notes/` folders. Names cannot contain `/ \ [ ] # | : * ? " < >`.
+`Arcs/`, `Plot/`, `Notes/` and `Prompts/` folders. Names cannot contain `/ \ [ ] # | : * ? " < >`.

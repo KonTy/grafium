@@ -5,7 +5,38 @@ use crate::AppState;
 use grafium_core::knowledge::book_project::{
     BookDetail, BookEntry, BookPatch, BookSection, BookSummary, CodexKind,
 };
+use grafium_core::knowledge::book_ai::{BookAiContext, BookPrompt};
+use grafium_core::knowledge::book_style::{Field, Style, FIELDS, STYLES};
 use tauri::State;
+
+#[tauri::command]
+pub fn book_style_catalog() -> (Vec<Style>, Vec<Field>) {
+    (STYLES.to_vec(), FIELDS.to_vec())
+}
+
+#[tauri::command]
+pub fn book_prompts(state: State<AppState>, book_id: String) -> Result<Vec<BookPrompt>, String> {
+    let graph = state.graph.lock().map_err(|e| e.to_string())?;
+    graph.book_prompts(&book_id).map_err(|e| e.to_string())
+}
+
+#[tauri::command]
+pub fn book_ai_context(
+    state: State<AppState>,
+    book_id: String,
+    focus_title: Option<String>,
+) -> Result<BookAiContext, String> {
+    let graph = state.graph.lock().map_err(|e| e.to_string())?;
+    graph
+        .book_ai_context(&book_id, focus_title.as_deref())
+        .map_err(|e| e.to_string())
+}
+
+#[tauri::command]
+pub fn book_export_markdown(state: State<AppState>, book_id: String) -> Result<String, String> {
+    let graph = state.graph.lock().map_err(|e| e.to_string())?;
+    graph.book_export_markdown(&book_id).map_err(|e| e.to_string())
+}
 
 #[tauri::command]
 pub fn book_projects_list(state: State<AppState>) -> Result<Vec<BookSummary>, String> {
