@@ -15,7 +15,7 @@
 {/if}
 
 <style>
-  .memory-warning { color: var(--warning, #a76d16); margin: 0; }
+  .memory-warning { color: var(--warning-color, #a76d16); margin: 0; }
   .runtime-details { width: 100%; font-size: 12px; color: var(--text-secondary); }
   summary { cursor: pointer; }
   summary:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }

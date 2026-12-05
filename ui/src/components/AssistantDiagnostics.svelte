@@ -280,9 +280,9 @@
 
 <style>
   .model-status-trigger { display: inline-grid; place-items: center; flex: 0 0 32px; width: 32px; height: 32px; padding: 0; color: var(--text-secondary); }
-  .model-status-trigger[data-status="ready"] { color: var(--success, var(--text-primary)); }
+  .model-status-trigger[data-status="ready"] { color: var(--accent-green, var(--text-primary)); }
   .model-status-trigger[data-status="working"] { color: var(--accent); }
-  [data-status="warning"], .runtime-warning { color: var(--warning, #a76d16); }
+  [data-status="warning"], .runtime-warning { color: var(--warning-color, #a76d16); }
   [data-status="error"], [role="alert"] { color: var(--danger, #c0392b); }
   .diagnostics { position: fixed; inset: auto; box-sizing: border-box; margin: 0; width: 360px; max-width: calc(100vw - 16px); max-height: calc(100dvh - 16px); overflow: auto; overscroll-behavior: contain; padding: 12px; background: var(--bg-secondary); border: 1px solid var(--border); border-radius: 8px; color: var(--text-secondary); font-size: 12px; text-align: left; box-shadow: 0 8px 28px rgb(0 0 0 / .25); }
   header { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-bottom: 10px; }

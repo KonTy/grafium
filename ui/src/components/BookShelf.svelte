@@ -133,7 +133,7 @@
   .create input { flex: 1 1 200px; }
   .filters input { flex: 1 1 160px; }
   input, select { padding: 6px 8px; border: 1px solid var(--border); border-radius: 6px; background: var(--bg-primary); color: var(--text-primary); font: inherit; }
-  .primary { padding: 6px 14px; border: 0; border-radius: 6px; background: var(--accent); color: var(--accent-contrast, #fff); cursor: pointer; font: inherit; }
+  .primary { padding: 6px 14px; border: 0; border-radius: 6px; background: var(--btn-primary-bg); color: var(--btn-primary-fg); cursor: pointer; font: inherit; }
   .primary:disabled { opacity: 0.5; cursor: default; }
   .books { list-style: none; padding: 0; margin: 12px 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); gap: 10px; }
   .book { width: 100%; text-align: left; display: flex; flex-direction: column; gap: 4px; padding: 12px; border: 1px solid var(--border); border-radius: 8px; background: var(--bg-secondary); color: var(--text-primary); cursor: pointer; font: inherit; }

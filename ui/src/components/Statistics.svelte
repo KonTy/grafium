@@ -996,7 +996,7 @@
   /* Direction only, never a percentage: a hard number invites reading an
      ordinary quiet week as a failure. */
   .trend.up {
-    color: var(--success, #3fb950);
+    color: var(--accent-green, #3fb950);
   }
 
   .trend.down {
