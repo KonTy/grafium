@@ -38,6 +38,16 @@ pub fn book_export_markdown(state: State<AppState>, book_id: String) -> Result<S
     graph.book_export_markdown(&book_id).map_err(|e| e.to_string())
 }
 
+/// Writes the EPUB to `path` (a save-dialog choice or a temp file for Library import).
+#[tauri::command]
+pub fn book_export_epub(state: State<AppState>, book_id: String, path: String) -> Result<(), String> {
+    let bytes = {
+        let graph = state.graph.lock().map_err(|e| e.to_string())?;
+        graph.book_export_epub(&book_id).map_err(|e| e.to_string())?
+    };
+    std::fs::write(path, bytes).map_err(|e| e.to_string())
+}
+
 #[tauri::command]
 pub fn book_projects_list(state: State<AppState>) -> Result<Vec<BookSummary>, String> {
     let graph = state.graph.lock().map_err(|e| e.to_string())?;

@@ -23,7 +23,8 @@ reader for books you read.)
   Codex, Arcs, Plot, chapter list and the chosen section.
 - **Notes** - everything else: research, ideas, deleted scenes.
 - **Export** - join the manuscript in table-of-contents order and save it as
-  Markdown, or print / save as PDF.
+  Markdown, EPUB, or print / save as PDF. "Add EPUB to Library" imports the finished
+  book into your Library so you can read it there and have it read aloud.
 
 ## Style and field
 

@@ -1402,6 +1402,7 @@ pub fn run() {
             commands::book_projects::book_prompts,
             commands::book_projects::book_ai_context,
             commands::book_projects::book_export_markdown,
+            commands::book_projects::book_export_epub,
             commands::blocks::list_blocks,
             commands::blocks::get_block,
             commands::blocks::create_block,

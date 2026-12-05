@@ -116,6 +116,7 @@ export const bookPrompts = (bookId: string) => invoke<BookPrompt[]>("book_prompt
 export const bookAiContext = (bookId: string, focusTitle?: string) =>
   invoke<{ system: string; context: string }>("book_ai_context", { bookId, focusTitle });
 export const bookExportMarkdown = (bookId: string) => invoke<string>("book_export_markdown", { bookId });
+export const bookExportEpub = (bookId: string, path: string) => invoke<void>("book_export_epub", { bookId, path });
 
 /** Fill `{{section}}` and `{{topic}}`; a prompt that needs one is not runnable without it. */
 export function fillPrompt(template: string, values: { section: string; topic: string }): string {

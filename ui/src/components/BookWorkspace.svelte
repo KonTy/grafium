@@ -3,11 +3,14 @@
   import { onMount } from "svelte";
   import TabBar from "./TabBar.svelte";
   import BookBrainstorm from "./BookBrainstorm.svelte";
+  import { save } from "@tauri-apps/plugin-dialog";
+  import { join, tempDir } from "@tauri-apps/api/path";
+  import { queueBookImport } from "../lib/bookImport";
   import { listBlocks } from "../lib/api";
   import { downloadText, manuscriptHtml } from "../lib/bookExport";
   import { mountPrintDocument, sendToPrinter, unmountPrintDocument } from "../lib/printing";
   import {
-    BOOK_STATUSES, CODEX_KINDS, bookEntryCreate, bookExportMarkdown, bookStyleCatalog,
+    BOOK_STATUSES, CODEX_KINDS, bookEntryCreate, bookExportEpub, bookExportMarkdown, bookStyleCatalog,
     type BookField, type BookStyle, bookProjectOpen, bookProjectUpdate, bookSectionPages, buildToc,
     type BookDetail, type BookEntry, type BookSection, type CodexKind, type TocNode,
   } from "../lib/bookProjects";
@@ -63,10 +66,25 @@
     return [...flat(chapters), ...(await bookSectionPages(b.id, "codex")), ...(await bookSectionPages(b.id, "arcs"))];
   }
 
-  async function runExport(kind: "md" | "pdf") {
+  let exportNote = $state("");
+
+  async function runExport(kind: "md" | "pdf" | "epub" | "library") {
     if (!book) return;
     exportBusy = true;
+    exportNote = "";
     try {
+      if (kind === "epub") {
+        const path = await save({ defaultPath: `${book.name}.epub`, filters: [{ name: "EPUB", extensions: ["epub"] }] });
+        if (path) { await bookExportEpub(book.id, path); exportNote = "Saved."; }
+        return;
+      }
+      if (kind === "library") {
+        const path = await join(await tempDir(), `${book.name.replace(/[\\/:*?"<>|]/g, "_")}.epub`);
+        await bookExportEpub(book.id, path);
+        await queueBookImport("original", path);
+        exportNote = "Import started. The EPUB appears in your Library shortly (see Jobs).";
+        return;
+      }
       const markdown = await bookExportMarkdown(book.id);
       if (kind === "md") downloadText(`${book.name}.md`, markdown, "text/markdown");
       else {
@@ -174,8 +192,11 @@
       <p class="muted">Joins the manuscript in table-of-contents order.</p>
       <div class="add">
         <button type="button" disabled={exportBusy} onclick={() => runExport("md")}>Save as Markdown</button>
+        <button type="button" disabled={exportBusy} onclick={() => runExport("epub")}>Save as EPUB</button>
+        <button type="button" disabled={exportBusy} onclick={() => runExport("library")}>Add EPUB to Library</button>
         <button type="button" disabled={exportBusy} onclick={() => runExport("pdf")}>Print / save as PDF</button>
       </div>
+      {#if exportNote}<p class="muted" role="status">{exportNote}</p>{/if}
     {:else}
     <form class="add" onsubmit={(e) => { e.preventDefault(); void add(); }}>
       <input placeholder={ADD_LABEL[tab]} bind:value={name} aria-label={ADD_LABEL[tab]} />

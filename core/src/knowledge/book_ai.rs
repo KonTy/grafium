@@ -202,6 +202,19 @@ impl Graph {
         }
         Ok(out)
     }
+
+    /// The manuscript as an EPUB, chapters in table-of-contents order.
+    pub fn book_export_epub(&self, book_id: &str) -> Result<Vec<u8>> {
+        let book = self.book_page(book_id)?;
+        let detail = self.book_project_open(book_id)?;
+        let mut chapters = Vec::new();
+        for (_, title) in self.book_toc(&detail.manuscript_id)? {
+            let Ok(page) = self.db.get_page_by_title(&title) else { continue };
+            let markdown = self.page_text(&page.id, usize::MAX)?;
+            chapters.push(super::book_epub::EpubChapter { title: last_segment(&title).to_string(), markdown });
+        }
+        super::book_epub::build_epub(last_segment(&book.title), book_id, &chapters)
+    }
 }
 
 fn link_target(content: &str) -> Option<String> {
