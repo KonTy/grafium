@@ -113,6 +113,21 @@ pub struct WhisperDownloadOption {
     pub label: String,
 }
 
+#[derive(serde::Serialize)]
+pub struct OcrToolsStatus {
+    pub missing: Vec<String>,
+}
+
+#[tauri::command]
+pub fn ocr_tools_status() -> OcrToolsStatus {
+    OcrToolsStatus {
+        missing: grafium_core::import::books::missing_pdf_ocr_tools()
+            .into_iter()
+            .map(String::from)
+            .collect(),
+    }
+}
+
 #[tauri::command]
 pub fn media_whisper_downloads() -> Vec<WhisperDownloadOption> {
     WHISPER_DOWNLOADS

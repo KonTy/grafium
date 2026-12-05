@@ -21,7 +21,7 @@
     type AiConfigPayload,
     type HealthStatus,
   } from "../lib/knowledge";
-  import { mediaGetConfig, mediaSetConfig, listLocalModels, mediaWhisperDownloads, mediaDownloadWhisperModel, type MediaConfigPayload, type LocalModelInfo, type WhisperDownloadOption } from "../lib/api";
+  import { mediaGetConfig, mediaSetConfig, listLocalModels, mediaWhisperDownloads, mediaDownloadWhisperModel, ocrToolsStatus, type MediaConfigPayload, type LocalModelInfo, type WhisperDownloadOption } from "../lib/api";
 
   let config = $state<AiConfig | null>(null);
   let health = $state<HealthStatus | null>(null);
@@ -224,6 +224,20 @@
     void refreshMediaModelOptions();
   });
 
+  type AiTab = "chat" | "search" | "transcription" | "ocr";
+  const AI_TABS: { id: AiTab; label: string; hint: string }[] = [
+    { id: "chat", label: "Chat", hint: "Models that write, summarize and answer: on this computer, on your network, or in the cloud." },
+    { id: "search", label: "Search", hint: "The model that finds related notes by meaning." },
+    { id: "transcription", label: "Transcription", hint: "Turns audio and video into text on import." },
+    { id: "ocr", label: "Scanned PDFs", hint: "Reads PDFs that have no text layer." },
+  ];
+  let tab = $state<AiTab>("chat");
+  let ocrTools = $state<{ missing: string[] } | null>(null);
+  async function refreshOcrTools() {
+    try { ocrTools = await ocrToolsStatus(); } catch { ocrTools = null; }
+  }
+  $effect(() => { if (tab === "ocr" && !ocrTools) void refreshOcrTools(); });
+
   // Load config on mount
   $effect(() => {
     loadConfig();
@@ -420,13 +434,20 @@
 
 <div class="ai-settings" data-help-context="ai">
   <h3>AI / Knowledge Engine</h3>
-  <ChatModelSettings bind:this={chatSettings} />
+  <div class="tab-bar" role="tablist" aria-label="AI settings">
+    {#each AI_TABS as t (t.id)}
+      <button type="button" role="tab" class="tab-btn" class:active={tab === t.id} aria-selected={tab === t.id}
+        onclick={() => (tab = t.id)}>{t.label}</button>
+    {/each}
+  </div>
+  <p class="field-hint tab-hint">{AI_TABS.find(t => t.id === tab)?.hint}</p>
+  <div hidden={tab !== "chat"}><ChatModelSettings bind:this={chatSettings} /></div>
 
   {#if isLoading}
     <div class="loading shimmer">Loading configuration...</div>
   {:else}
     <!-- Status -->
-    {#if health}
+    {#if health && (tab === "chat" || tab === "search")}
       <div class="status-bar" class:active={health.enabled && health.llm_available}>
         <span class="status-dot"></span>
         <span>
@@ -460,13 +481,14 @@
     {/if}
 
     <!-- Enable toggle -->
-    <label class="toggle-row">
+    <label class="toggle-row" hidden={tab !== "chat" && tab !== "search"}>
       <input type="checkbox" bind:checked={enabled} />
       <span>Enable AI features</span>
     </label>
 
     {#if enabled}
       <!-- Mode selection -->
+      {#if tab === "chat"}
       <div class="field-group">
         <div class="help-row">
           <span class="field-label" id="ai-mode-label">Mode</span>
@@ -477,11 +499,13 @@
           <button class="choice-btn" class:active={mode === "cloud"} onclick={() => (mode = "cloud")}>Cloud</button>
         </div>
       </div>
+      {/if}
 
       <!-- Local settings -->
-      {#if mode === "local"}
+      {#if mode === "local" && (tab === "chat" || tab === "search")}
         <div class="settings-section">
-          <h4>Local AI</h4>
+          <h4>{tab === "chat" ? "Local chat model" : "Local search model"}</h4>
+          {#if tab === "chat"}
           <div class="field-group">
             <div class="help-row">
               <span class="field-label" id="ai-local-provider-label">Where the chat model runs</span>
@@ -493,6 +517,7 @@
               <button class="choice-btn" class:active={localProvider === "huggingface"} onclick={() => selectLocalProvider("huggingface")}>Built into Grafium</button>
             </div>
           </div>
+          {/if}
 
           {#if localProvider === "huggingface"}
             <!-- Embedded (llama.cpp): no server/URL/key involved at all. -->
@@ -511,6 +536,7 @@
                 <button type="button" class="browse-btn" onclick={refreshLocalModelOptions} title="Re-scan this folder">Refresh</button>
               </div>
             </div>
+            {#if tab === "chat"}
             <div class="field-group">
               <div class="help-row">
                 <label class="field-label" for="ai-local-model-file">Chat model — writes, summarizes, answers</label>
@@ -537,6 +563,8 @@
                 </p>
               {/if}
             </div>
+            {/if}
+            {#if tab === "search"}
             <div class="field-group">
               <div class="help-row">
                 <label class="field-label" for="ai-local-embedding-model-file">Search model — finds related notes by meaning</label>
@@ -564,8 +592,10 @@
                 </p>
               {/if}
             </div>
+            {/if}
           {:else}
             <!-- Ollama / vLLM-OpenAI-compatible: a real endpoint to reach. -->
+            {#if tab === "chat"}
             <div class="field-group">
               <label class="field-label" for="ai-local-base-url">Base URL</label>
               <input type="text" id="ai-local-base-url" bind:value={localBaseUrl} class="field-input" placeholder={LOCAL_BASE_URL_DEFAULTS[localProvider]} />
@@ -591,18 +621,21 @@
                 <input type="text" id="ai-local-llm-model" bind:value={llmModel} class="field-input" placeholder="qwen2.5-coder-14b-instruct-awq, llama3.2, etc." />
               {/if}
             </div>
+            {:else}
             <div class="field-group">
               <label class="field-label" for="ai-local-embedding-model">Search model (embedding)</label>
               <input type="text" id="ai-local-embedding-model" bind:value={embeddingModel} class="field-input" placeholder="nomic-embed-text" />
             </div>
+            {/if}
           {/if}
         </div>
       {/if}
 
       <!-- Cloud settings -->
-      {#if mode === "cloud"}
+      {#if mode === "cloud" && (tab === "chat" || tab === "search")}
         <div class="settings-section">
-          <h4>Cloud Provider</h4>
+          <h4>{tab === "chat" ? "Cloud chat model" : "Cloud search model"}</h4>
+          {#if tab === "chat"}
           <div class="field-group">
             <span class="field-label" id="ai-cloud-provider-label">Provider</span>
             <div class="choice-row" role="group" aria-labelledby="ai-cloud-provider-label">
@@ -637,6 +670,7 @@
               <button type="button" class="browse-btn" disabled={savingChatEndpoint} onclick={useEndpointInChat}>Save endpoint for Chat</button>
             {/if}
           {/if}
+          {:else}
           <div class="field-group">
             <span class="field-label" id="ai-cloud-embedding-provider-label">Embedding Provider</span>
             <div class="choice-row" role="group" aria-labelledby="ai-cloud-embedding-provider-label">
@@ -656,10 +690,12 @@
             <label class="field-label" for="ai-cloud-embedding-api-key">Embedding API Key (optional)</label>
             <input type="password" id="ai-cloud-embedding-api-key" bind:value={cloudEmbeddingApiKey} class="field-input" placeholder="defaults to cloud API key" />
           </div>
+          {/if}
         </div>
       {/if}
 
 
+      {#if tab === "chat"}
       <div class="settings-section field-group">
         <div class="help-row">
           <button class="advanced-toggle" type="button" onclick={() => (writingPromptOpen = !writingPromptOpen)} aria-expanded={writingPromptOpen}>
@@ -718,11 +754,15 @@
         {/if}
       </div>
 
+      {/if}
+
       <!-- Actions -->
+      {#if tab === "chat" || tab === "search"}
       <div class="actions-section">
         <button class="action-btn primary" onclick={saveConfig} disabled={isSaving}>
           {isSaving ? "Saving..." : "Save Configuration"}
         </button>
+        {#if tab === "search"}
         <button
           class="action-btn"
           onclick={indexAll}
@@ -736,9 +776,11 @@
         <button class="action-btn" onclick={createSchemas}>
           Create Default Schemas
         </button>
+        {/if}
       </div>
+      {/if}
 
-      {#if indexCount !== null}
+      {#if tab === "search" && indexCount !== null}
         <div class="index-result">Indexed {indexCount} chunks into vector store.</div>
       {/if}
     {/if}
@@ -747,6 +789,7 @@
          chat/search "Enable AI features" toggle above, since importing a
          video and transcribing it locally doesn't need chat or search at
          all, and is the thing "Import Video" reaches for regardless. -->
+    {#if tab === "transcription"}
     <div class="settings-section">
       <div class="help-row">
         <h4>Transcription model (Whisper) — video/audio import</h4>
@@ -819,6 +862,27 @@
         </button>
       </div>
     </div>
+    {/if}
+
+    {#if tab === "ocr"}
+    <div class="settings-section">
+      <div class="help-row">
+        <h4>Scanned PDFs (OCR)</h4>
+        <SettingsHelp title="OCR for scanned PDFs">
+          <p>When a PDF has no text layer, Grafium rasterizes each page and reads it with the
+            Tesseract program. It needs <code>pdftoppm</code> (poppler) and <code>tesseract</code> on your PATH.</p>
+          <p>A vision-model proofreading pass is planned; it needs a vision-capable model and is not available yet.</p>
+        </SettingsHelp>
+      </div>
+      {#if ocrTools}
+        <p class="field-hint" class:warning={ocrTools.missing.length > 0}>
+          {#if ocrTools.missing.length === 0}Ready: Tesseract and pdftoppm were found.
+          {:else}Missing: {ocrTools.missing.join(", ")}. Install them to import scanned PDFs.{/if}
+        </p>
+      {/if}
+      <button type="button" class="browse-btn" onclick={refreshOcrTools}>Check again</button>
+    </div>
+    {/if}
 
     {#if message}
       <div class="message" class:error={messageType === "error"}>
@@ -829,6 +893,10 @@
 </div>
 
 <style>
+  .tab-bar { display: flex; flex-wrap: wrap; gap: 6px; margin: 8px 0 4px; border-bottom: 1px solid var(--border); }
+  .tab-btn { background: none; border: 1px solid transparent; border-bottom: 2px solid transparent; color: var(--text-secondary); padding: 8px 14px; cursor: pointer; font: inherit; }
+  .tab-btn.active { color: var(--text-primary); border-bottom-color: var(--accent); font-weight: 600; }
+  .tab-hint { margin: 4px 0 8px; }
   .help-row {
     display: flex;
     align-items: center;

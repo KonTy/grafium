@@ -882,6 +882,10 @@ export interface WhisperDownloadOption {
   label: string;
 }
 
+export function ocrToolsStatus(): Promise<{ missing: string[] }> {
+  return invoke("ocr_tools_status");
+}
+
 export function mediaWhisperDownloads(): Promise<WhisperDownloadOption[]> {
   return invoke("media_whisper_downloads");
 }

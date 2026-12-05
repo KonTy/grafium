@@ -116,7 +116,7 @@
           settings.defaultLoadedConnectionId = value.startsWith("loaded:") ? value.slice(7) : null;
           settings.defaultModel = settings.defaultLoadedConnectionId ? null : parseModelSelection(value);
         }}>
-        <option value="">Configured AI model</option>
+        <option value="">Local or Cloud model set above</option>
         {#if settings.defaultModel && !selectedEndpointModel(settings, settings.defaultModel)}
           <option value={modelSelectionValue(settings.defaultModel)}>Unavailable default — choose another model</option>
         {/if}
@@ -124,7 +124,7 @@
           <option value={`loaded:${settings.defaultLoadedConnectionId}`}>Unavailable loaded-model default — choose a connection</option>
         {/if}
         {#each settings.connections as connection (connection.id)}
-          <optgroup label={connection.name || "New connection"}>
+          <optgroup label={`Network — ${connection.name || "New connection"}`}>
             {#if connection.models.some(model => model.owned_by === "spark-model-gateway")}
               <option value={`loaded:${connection.id}`}>Use currently loaded model — {connection.name}</option>
             {/if}

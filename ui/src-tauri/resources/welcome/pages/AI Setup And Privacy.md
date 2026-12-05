@@ -16,8 +16,21 @@ Chat's **Library** context for that request. See [[Help - Private Reader]] and
 
 ## Set up AI
 
-For additional Chat-only server models, open **Chat model connections** in the
-AI settings. Add an OpenAI-compatible base URL ending in `/v1`, an optional API
+**Settings → AI / Knowledge Engine** has four tabs, one per job:
+
+- **Chat** — the models that write, summarize and answer. Local (on this
+  computer), Network (a server such as vLLM, Ollama or Spark) and Cloud models
+  are all set up here, and the model picker beside Chat's prompt lists them
+  together, each labelled **Local**, **Network** or **Cloud**.
+- **Search** — the embedding model that finds related notes by meaning, and the
+  index controls. It never writes text.
+- **Transcription** — the Whisper model for audio and video import, with a
+  download button.
+- **Scanned PDFs** — shows whether Tesseract and poppler are installed for
+  reading PDFs that have no text layer.
+
+For additional Chat-only server models, open **Chat model connections** on the
+**Chat** tab. Add an OpenAI-compatible base URL ending in `/v1`, an optional API
 key, and select **Find all models**. Discovery reads `GET /models` without
 inference or note text. Enable the returned models, choose a default for new
 chats, and **Save Chat models**. Each conversation has its own model picker.

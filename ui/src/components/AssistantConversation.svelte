@@ -202,7 +202,23 @@
     }).finally(() => { if (defaultRequestKey === key) defaultResolving = false; updateAssistantConversation(); });
   });
 
+  let configuredLabel = $state("Configured AI model");
+  async function refreshConfiguredLabel() {
+    try {
+      const config = await aiGetConfig();
+      if (!config?.enabled) { configuredLabel = "Configured AI model"; return; }
+      if (config.mode === "cloud") {
+        configuredLabel = `Cloud · ${config.cloud?.llm_model || "configured model"}`;
+      } else if (config.local?.provider === "huggingface") {
+        const file = (config.local.local_llm?.model || "").split(/[\\/]/).at(-1);
+        configuredLabel = `Local · ${file || "auto-detected model"}`;
+      } else {
+        configuredLabel = `Network · ${config.local?.llm_model || "configured model"}`;
+      }
+    } catch { configuredLabel = "Configured AI model"; }
+  }
   async function refreshLocalModels() {
+    void refreshConfiguredLabel();
     try { localModels = await chatLocalModels(); }
     catch (cause) { modelsError = `Could not list local models: ${String(cause)}`; }
   }
@@ -838,11 +854,11 @@
               updateAssistantConversation();
               void persistConversation(thread);
             }}>
-            <option value="">Configured AI model</option>
+            <option value="">{configuredLabel}</option>
             {#if view.modelSelection && !embeddedSelection && !selectedModel && "modelId" in view.modelSelection}
               <option value={modelSelectionValue(view.modelSelection)}>Unavailable: {view.modelSelection.modelId}</option>
             {/if}
-            <optgroup label="On this computer">
+            <optgroup label="Local — on this computer">
               {#if embeddedSelection && !localModels.some(model => model.localModelPath === embeddedSelection?.localModelPath)}
                 <option value={modelSelectionValue(embeddedSelection)}>{provider.detail}</option>
               {/if}
@@ -853,7 +869,7 @@
               <option value="local-refresh">Refresh local models</option>
             </optgroup>
             {#each modelSettings.connections as connection (connection.id)}
-              <optgroup label={connection.name}>
+              <optgroup label={`Network — ${connection.name}`}>
                 {#each connection.models as model (model.id)}
                   <option value={modelSelectionValue({ connectionId: connection.id, modelId: model.id })}>{model.name || model.id}</option>
                 {/each}
