@@ -434,6 +434,12 @@
 
 <div class="ai-settings" data-help-context="ai">
   <h3>AI / Knowledge Engine</h3>
+  {#if !isLoading}
+    <label class="toggle-row master-toggle">
+      <input type="checkbox" bind:checked={enabled} onchange={() => void saveConfig()} />
+      <span>Enable AI features</span>
+    </label>
+  {/if}
   <div class="tab-bar" role="tablist" aria-label="AI settings">
     {#each AI_TABS as t (t.id)}
       <button type="button" role="tab" class="tab-btn" class:active={tab === t.id} aria-selected={tab === t.id}
@@ -479,12 +485,6 @@
       {#if speedError}<p class="warning" role="alert">Couldn't change model speed. Let current work finish, then try again.</p>{/if}
       <RuntimeWarnings warnings={health.runtime_warnings ?? []} details={[health.llm_load_error ?? "", speedError]} />
     {/if}
-
-    <!-- Enable toggle -->
-    <label class="toggle-row" hidden={tab !== "chat" && tab !== "search"}>
-      <input type="checkbox" bind:checked={enabled} />
-      <span>Enable AI features</span>
-    </label>
 
     {#if enabled}
       <!-- Mode selection -->
@@ -896,6 +896,7 @@
   .tab-bar { display: flex; flex-wrap: wrap; gap: 6px; margin: 8px 0 4px; border-bottom: 1px solid var(--border); }
   .tab-btn { background: none; border: 1px solid transparent; border-bottom: 2px solid transparent; color: var(--text-secondary); padding: 8px 14px; cursor: pointer; font: inherit; }
   .tab-btn.active { color: var(--text-primary); border-bottom-color: var(--accent); font-weight: 600; }
+  .master-toggle { margin: 4px 0 8px; }
   .tab-hint { margin: 4px 0 8px; }
   .help-row {
     display: flex;
