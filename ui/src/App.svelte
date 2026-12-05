@@ -93,6 +93,13 @@
   let shuttingDown = $state(false);
   let privateBookId = $state<string | null>(null);
   let libraryShelf = $state<"reading" | "books">("reading");
+  let bookView = $state<{ id: string | null; tab: string }>({ id: null, tab: "manuscript" });
+  let bookViewKey = $state(0);
+
+  function onBookView(id: string | null, tab: string) {
+    bookView = { id, tab };
+    pushHistoryEntry({ kind: "library", scrollTop: 0, shelf: "books", bookView });
+  }
   let privateBookmarkId = $state<string | undefined>();
   let privateOpenTarget = $state<{ nonce: number; bookId: string; trackId?: string | null; startMs?: number | null; quote?: string | null; chapter?: string | null } | null>(null);
   let privateLibraryRef: { focusSearch: () => boolean } | undefined = $state();
@@ -424,6 +431,8 @@
     sourcePageTitle?: string;
     conversationId?: string | null;
     bookId?: string;
+    shelf?: "reading" | "books";
+    bookView?: { id: string | null; tab: string };
   };
 
   type LinkNavigateDetail = {
@@ -814,7 +823,7 @@
       return { kind: "studies", scrollTop: currentScrollTop() };
     }
     if (currentView === "library") {
-      return { kind: "library", scrollTop: currentScrollTop(), bookId: privateBookId ?? undefined };
+      return { kind: "library", scrollTop: currentScrollTop(), bookId: privateBookId ?? undefined, shelf: libraryShelf, bookView };
     }
     if (currentView === "settings") {
       return { kind: "settings", scrollTop: currentScrollTop() };
@@ -1887,6 +1896,14 @@
       loading = false;
       error = null;
       if (!skipHistory) pushHistoryEntry({ kind: "library", scrollTop: 0 });
+      if (restoreEntry?.shelf) {
+        libraryShelf = restoreEntry.shelf;
+        bookView = restoreEntry.bookView ?? { id: null, tab: "manuscript" };
+        bookViewKey += 1;
+      } else if (!restoreEntry) {
+        bookView = { id: null, tab: "manuscript" };
+        bookViewKey += 1;
+      }
       if (restoreEntry?.bookId) {
         try {
           await refreshPrivateLibrary();
@@ -2604,7 +2621,7 @@
           <button type="button" role="tab" class:active={libraryShelf === "books"} aria-selected={libraryShelf === "books"} onclick={() => (libraryShelf = "books")}>My books</button>
         </div>
         {#if libraryShelf === "books"}
-          <div data-help-context="writing"><BookShelf onNavigate={handleNavigate} /></div>
+          <div data-help-context="writing">{#key bookViewKey}<BookShelf initialId={bookView.id} initialTab={bookView.tab} onView={onBookView} onNavigate={handleNavigate} />{/key}</div>
         {:else}
         <PrivateReaderLibrary bind:this={privateLibraryRef} onOpen={(bookId, position) => { void openPrivateBook(bookId, undefined, position); }}
           onSettings={openPrivateLibrarySettings} onAddToStudies={book => { void addLibraryToStudies(book); }} />

@@ -15,7 +15,7 @@
     type BookDetail, type BookEntry, type BookSection, type CodexKind, type TocNode,
   } from "../lib/bookProjects";
 
-  let { bookId, onNavigate, onBack }: { bookId: string; onNavigate: (target: PageNavigationTarget) => void; onBack: () => void } = $props();
+  let { bookId, initialTab = "manuscript", onTab, onNavigate, onBack }: { bookId: string; initialTab?: Tab; onTab?: (tab: Tab) => void; onNavigate: (target: PageNavigationTarget) => void; onBack: () => void } = $props();
 
   type Tab = BookSection | "brainstorm" | "export";
   const TABS: { id: Tab; label: string }[] = [
@@ -33,7 +33,7 @@
   const SECTION_PAGE: Partial<Record<Tab, string>> = { arcs: "Arcs", plot: "Plot", notes: "Notes" };
 
   let book = $state<BookDetail | null>(null);
-  let tab = $state<Tab>("manuscript");
+  let tab = $state<Tab>(initialTab);
   let styles = $state<BookStyle[]>([]);
   let fields = $state<BookField[]>([]);
   let pickable = $state<BookEntry[]>([]);
@@ -127,6 +127,7 @@
 
   function select(id: Tab) {
     tab = id;
+    onTab?.(id);
     name = "";
     void refresh();
   }

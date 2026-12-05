@@ -7,7 +7,10 @@
     type BookSort, type BookSummary,
   } from "../lib/bookProjects";
 
-  let { onNavigate }: { onNavigate: (target: PageNavigationTarget) => void } = $props();
+  let { initialId = null, initialTab = "manuscript", onView, onNavigate }: {
+    initialId?: string | null; initialTab?: string; onView?: (id: string | null, tab: string) => void;
+    onNavigate: (target: PageNavigationTarget) => void;
+  } = $props();
 
   let books = $state<BookSummary[]>([]);
   let loading = $state(true);
@@ -24,7 +27,13 @@
   let styles = $state<BookStyle[]>([]);
   let fields = $state<BookField[]>([]);
   const paper = $derived(styles.find((x) => x.id === newStyle)?.family === "paper");
-  let openId = $state<string | null>(null);
+  let openId = $state<string | null>(initialId);
+  let openTab = $state(initialTab);
+  function setView(id: string | null, tab = "manuscript") {
+    openId = id;
+    openTab = tab;
+    onView?.(id, tab);
+  }
 
   const visible = $derived(filterBooks(books, { category, status, query, sort }));
   const categories = $derived(categoriesOf(books));
@@ -45,7 +54,7 @@
       const book = await bookProjectCreate(newName, newCategory, newStyle, paper ? newField : "");
       creating = false;
       newName = "";
-      openId = book.id;
+      setView(book.id);
       await load();
     } catch (e) {
       error = String(e);
@@ -56,7 +65,7 @@
 </script>
 
 {#if openId}
-  <BookWorkspace bookId={openId} {onNavigate} onBack={() => { openId = null; void load(); }} />
+  <BookWorkspace bookId={openId} initialTab={openTab as never} onTab={(t) => setView(openId, t)} {onNavigate} onBack={() => { setView(null); void load(); }} />
 {:else}
   <section class="shelf">
     <header>
@@ -106,7 +115,7 @@
     {:else}
       <ul class="books">
         {#each visible as book (book.id)}
-          <li><button type="button" class="book" onclick={() => (openId = book.id)}>
+          <li><button type="button" class="book" onclick={() => setView(book.id)}>
             <strong>{book.name}</strong>
             <span>{book.category} · {book.status} · {book.entries} {book.entries === 1 ? "chapter" : "chapters"}</span>
           </button></li>
