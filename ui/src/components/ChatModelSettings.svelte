@@ -30,18 +30,6 @@
       ? `loaded:${settings.defaultLoadedConnectionId}` : modelSelectionValue(settings.defaultModel);
   }
 
-  export async function useConnection(connection: ChatConnection) {
-    if (!loaded || busy) throw new Error("Wait for Chat settings to finish loading or saving.");
-    const existing = settings.connections.find(value => value.baseUrl.replace(/\/+$/, "") === connection.baseUrl.replace(/\/+$/, ""));
-    const saved = { ...connection, id: existing?.id || crypto.randomUUID(), name: existing?.name || connection.name };
-    settings.connections = [...settings.connections.filter(value => value.id !== saved.id), saved];
-    catalogs = { ...catalogs, [saved.id]: saved.models };
-    if (saved.models.some(model => model.owned_by === "spark-model-gateway")) {
-      settings.defaultLoadedConnectionId = saved.id; settings.defaultModel = null;
-    }
-    if (!await save()) throw new Error(error);
-  }
-
   async function save(): Promise<boolean> {
     if (busy) return false;
     busy = true; error = ""; message = "";

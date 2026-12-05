@@ -545,15 +545,7 @@
 </div>
 
 <style>
-  .help-row {
-    display: flex;
-    align-items: center;
-    gap: 8px;
-  }
 
-  .help-row h4 {
-    margin: 0;
-  }
 
   .research-settings {
     display: flex;
@@ -588,51 +580,12 @@
     padding: 12px 0;
   }
 
-  .settings-section {
-    background: var(--bg-secondary, #252535);
-    border: 1px solid var(--border, #333);
-    border-radius: 8px;
-    padding: 12px;
-    display: flex;
-    flex-direction: column;
-    gap: 8px;
-  }
 
-  .field-group {
-    display: flex;
-    flex-direction: column;
-    gap: 4px;
-  }
 
-  .field-label {
-    font-size: 12px;
-    color: var(--text-muted, #888);
-  }
 
-  .field-hint {
-    font-size: 11px;
-    color: var(--text-muted, #888);
-    margin: 2px 0 0;
-    line-height: 1.4;
-  }
 
-  .field-hint.warning {
-    color: var(--accent-yellow, #fbbf24);
-  }
 
-  .field-input {
-    background: var(--bg-input, #1e1e2e);
-    border: 1px solid var(--border, #333);
-    color: var(--text-primary, #fff);
-    padding: 8px 10px;
-    border-radius: 6px;
-    font-size: 13px;
-    outline: none;
-  }
 
-  .field-input:focus {
-    border-color: var(--accent, #7c3aed);
-  }
 
   .field-textarea {
     background: var(--bg-input, #1e1e2e);
@@ -781,26 +734,8 @@
     background: color-mix(in srgb, var(--accent, #7c3aed) 6%, transparent);
   }
 
-  .choice-row {
-    display: flex;
-    flex-wrap: wrap;
-    gap: 8px;
-  }
 
-  .choice-btn {
-    background: var(--bg-input, #252536);
-    border: 1px solid var(--border, #333);
-    color: var(--text-primary, #fff);
-    border-radius: 6px;
-    padding: 7px 10px;
-    font-size: 12px;
-    cursor: pointer;
-  }
 
-  .choice-btn.active {
-    background: color-mix(in srgb, var(--accent, #7c3aed) 22%, var(--bg-input, #252536));
-    border-color: var(--accent, #7c3aed);
-  }
 
   .draft-errors {
     margin: 0;
@@ -842,15 +777,6 @@
     text-decoration: underline;
   }
 
-  .toggle-row {
-    display: flex;
-    align-items: center;
-    gap: 8px;
-    font-size: 14px;
-    cursor: pointer;
-    color: var(--text-primary, #fff);
-    margin-top: 4px;
-  }
 
   /* Actions */
   .actions-section {
@@ -859,53 +785,15 @@
     gap: 8px;
   }
 
-  .action-btn {
-    background: var(--bg-input, #252535);
-    border: 1px solid var(--border, #333);
-    color: var(--text-primary, #fff);
-    padding: 8px 14px;
-    border-radius: 6px;
-    cursor: pointer;
-    font-size: 13px;
-    transition: background 0.15s;
-  }
 
-  .action-btn:hover:not(:disabled) {
-    background: var(--bg-hover, #2a2a3e);
-  }
 
-  .action-btn:disabled {
-    opacity: 0.5;
-    cursor: not-allowed;
-  }
 
-  .action-btn.primary {
-    background: var(--accent, #7c3aed);
-    border-color: transparent;
-    color: var(--btn-primary-fg, #fff);
-  }
 
-  .action-btn.primary:hover:not(:disabled) {
-    opacity: 0.9;
-  }
 
   .action-btn.danger:hover:not(:disabled) {
     border-color: var(--accent-red, #f87171);
     color: var(--accent-red, #f87171);
   }
 
-  .message {
-    font-size: 12px;
-    padding: 8px 12px;
-    border-radius: 6px;
-    background: color-mix(in srgb, var(--accent-green, #4ade80) 12%, transparent);
-    border: 1px solid color-mix(in srgb, var(--accent-green, #4ade80) 30%, transparent);
-    color: var(--accent-green, #4ade80);
-  }
 
-  .message.error {
-    background: color-mix(in srgb, var(--accent-red, #f87171) 12%, transparent);
-    border: 1px solid color-mix(in srgb, var(--accent-red, #f87171) 30%, transparent);
-    color: var(--accent-red, #f87171);
-  }
 </style>

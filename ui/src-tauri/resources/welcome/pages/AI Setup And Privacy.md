@@ -38,10 +38,9 @@ chats, and **Save Chat models**. Each conversation has its own model picker.
 Existing conversations keep their previous choice. Indexing, embedding,
 transcription, and other AI defaults below are not replaced.
 
-The general OpenAI-compatible provider form also has **Find all models** and a
-discovered **LLM Model** menu. **Save endpoint for Chat** saves its catalog without
-applying the general provider or embedding settings. **Save Configuration** applies
-those general settings separately. Spark imports default new chats to **Use
+Below the connections, **Default server for notes AI** holds the single server used by
+writing analysis and indexing; its model box suggests models found by discovery above.
+**Save Configuration** applies it separately. Spark imports default new chats to **Use
 currently loaded model**: readiness is read once per new conversation, never polled
 per token. No ready or enabled loaded model means an actionable error, not a switch.
 

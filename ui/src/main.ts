@@ -1,4 +1,5 @@
 import "./styles/global.css";
+import "./styles/settings.css";
 import "./styles/print.css";
 import App from "./App.svelte";
 import { mount } from "svelte";
