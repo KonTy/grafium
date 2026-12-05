@@ -21,7 +21,7 @@
     type AiConfigPayload,
     type HealthStatus,
   } from "../lib/knowledge";
-  import { mediaGetConfig, mediaSetConfig, listLocalModels, type MediaConfigPayload, type LocalModelInfo } from "../lib/api";
+  import { mediaGetConfig, mediaSetConfig, listLocalModels, mediaWhisperDownloads, mediaDownloadWhisperModel, type MediaConfigPayload, type LocalModelInfo, type WhisperDownloadOption } from "../lib/api";
 
   let config = $state<AiConfig | null>(null);
   let health = $state<HealthStatus | null>(null);
@@ -176,6 +176,19 @@
       mediaModelOptions = all.filter((m) => m.kind === "whisper");
     } catch {
       mediaModelOptions = [];
+    }
+  }
+
+  let whisperDownloads = $state<WhisperDownloadOption[]>([]);
+  let whisperDownloadChoice = $state("ggml-large-v3-turbo.bin");
+  void mediaWhisperDownloads().then((o) => (whisperDownloads = o)).catch(() => {});
+
+  async function downloadWhisperModel() {
+    try {
+      await mediaDownloadWhisperModel(whisperDownloadChoice, mediaModelsDir || undefined);
+      showMessage("Download started. Follow it in the Jobs view, then press Refresh.", "success");
+    } catch (e: any) {
+      showMessage("Could not start the download: " + e, "error");
     }
   }
 
@@ -766,7 +779,8 @@
             <label class="field-label" for="media-model-file">Whisper Model File</label>
             <SettingsHelp title="Whisper model file">
               <p>Download a Whisper model into the Models Directory above
-                (e.g. ggml-base.en.bin), then hit Refresh.</p>
+                (e.g. ggml-base.en.bin), then hit Refresh. Or pick one below and let Grafium download it
+                from Hugging Face (whisper.cpp) into that folder.</p>
             </SettingsHelp>
           </div>
           {#if mediaModelOptions.length > 0}
@@ -780,6 +794,16 @@
             <p class="field-hint">
               No Whisper model files found yet in the Models Directory above.
             </p>
+          {/if}
+          {#if whisperDownloads.length > 0}
+            <div class="browse-row">
+              <select bind:value={whisperDownloadChoice} class="field-select" aria-label="Whisper model to download">
+                {#each whisperDownloads as d (d.file_name)}
+                  <option value={d.file_name}>{d.label}</option>
+                {/each}
+              </select>
+              <button type="button" class="browse-btn" onclick={downloadWhisperModel}>Download from Hugging Face</button>
+            </div>
           {/if}
         </div>
         <div class="field-group">

@@ -1588,6 +1588,8 @@ pub fn run() {
             commands::jobs::jobs_clear_finished,
             commands::media::media_get_config,
             commands::media::media_set_config,
+            commands::media::media_whisper_downloads,
+            commands::media::media_download_whisper_model,
             commands::ui_log,
             commands::model_library::list_local_models,
             commands::model_library::detect_gpu_info,
