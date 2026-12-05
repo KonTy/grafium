@@ -4,6 +4,7 @@
 
 pub mod assistant_scope;
 pub mod book_project;
+pub mod book_style;
 pub mod chat_title;
 pub mod collections;
 pub mod conversation;

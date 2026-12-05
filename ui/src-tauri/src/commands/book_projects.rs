@@ -3,7 +3,7 @@
 
 use crate::AppState;
 use grafium_core::knowledge::book_project::{
-    BookDetail, BookEntry, BookSection, BookSummary, CodexKind,
+    BookDetail, BookEntry, BookPatch, BookSection, BookSummary, CodexKind,
 };
 use tauri::State;
 
@@ -18,10 +18,12 @@ pub fn book_project_create(
     state: State<AppState>,
     name: String,
     category: Option<String>,
+    style: Option<String>,
+    field: Option<String>,
 ) -> Result<BookDetail, String> {
     let graph = state.graph.lock().map_err(|e| e.to_string())?;
     graph
-        .book_project_create(&name, category.as_deref())
+        .book_project_create(&name, category.as_deref(), style.as_deref(), field.as_deref())
         .map_err(|e| e.to_string())
 }
 
@@ -35,13 +37,10 @@ pub fn book_project_open(state: State<AppState>, book_id: String) -> Result<Book
 pub fn book_project_update(
     state: State<AppState>,
     book_id: String,
-    category: Option<String>,
-    status: Option<String>,
+    patch: BookPatch,
 ) -> Result<(), String> {
     let graph = state.graph.lock().map_err(|e| e.to_string())?;
-    graph
-        .book_project_update(&book_id, category.as_deref(), status.as_deref())
-        .map_err(|e| e.to_string())
+    graph.book_project_update(&book_id, &patch).map_err(|e| e.to_string())
 }
 
 #[tauri::command]

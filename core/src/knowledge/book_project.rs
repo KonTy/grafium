@@ -33,6 +33,9 @@ pub const BOOKS_ROOT: &str = "Books";
 pub const CATEGORY_KEY: &str = "book-category";
 pub const STATUS_KEY: &str = "collection-status";
 pub const CODEX_KEY: &str = "codex";
+pub const STYLE_KEY: &str = "book-style";
+pub const FIELD_KEY: &str = "book-field";
+pub const VOICE_KEY: &str = "book-voice";
 const MAX_NAME_CHARS: usize = 120;
 const DEFAULT_CATEGORY: &str = "novel";
 const STATUSES: [&str; 4] = ["draft", "revising", "complete", "shelved"];
@@ -42,19 +45,30 @@ const STATUSES: [&str; 4] = ["draft", "revising", "complete", "shelved"];
 pub enum BookSection {
     Manuscript,
     Codex,
+    Arcs,
     Plot,
     Notes,
+    Prompts,
 }
 
 impl BookSection {
-    pub const ALL: [BookSection; 4] = [Self::Manuscript, Self::Codex, Self::Plot, Self::Notes];
+    pub const ALL: [BookSection; 6] = [
+        Self::Manuscript,
+        Self::Codex,
+        Self::Arcs,
+        Self::Plot,
+        Self::Notes,
+        Self::Prompts,
+    ];
 
     pub fn folder(self) -> &'static str {
         match self {
             Self::Manuscript => "Manuscript",
             Self::Codex => "Codex",
+            Self::Arcs => "Arcs",
             Self::Plot => "Plot",
             Self::Notes => "Notes",
+            Self::Prompts => "Prompts",
         }
     }
 
@@ -62,8 +76,10 @@ impl BookSection {
         match self {
             Self::Manuscript => "manuscript",
             Self::Codex => "codex",
+            Self::Arcs => "arcs",
             Self::Plot => "plot",
             Self::Notes => "notes",
+            Self::Prompts => "prompts",
         }
     }
 }
@@ -126,6 +142,9 @@ pub struct BookSummary {
     pub name: String,
     pub category: String,
     pub status: String,
+    pub style: String,
+    pub field: String,
+    pub voice: String,
     pub updated_at: i64,
     /// Linked chapters and scenes in the manuscript's table of contents.
     pub entries: i64,
@@ -137,8 +156,21 @@ pub struct BookDetail {
     pub summary: BookSummary,
     pub manuscript_id: String,
     pub codex_id: String,
+    pub arcs_id: String,
     pub plot_id: String,
     pub notes_id: String,
+    pub prompts_id: String,
+}
+
+/// Fields of the book root that the user can change; `None` leaves a field as is.
+#[derive(Debug, Clone, Default, Deserialize)]
+#[serde(default)]
+pub struct BookPatch {
+    pub category: Option<String>,
+    pub status: Option<String>,
+    pub style: Option<String>,
+    pub field: Option<String>,
+    pub voice: Option<String>,
 }
 
 #[derive(Debug, Clone, Serialize)]
@@ -213,10 +245,9 @@ fn section_content(section: BookSection) -> String {
     format!("collection:: {}\n", section.kind())
 }
 
-const OUTLINE: &str = "- Premise\n- Act 1: setup, and the event that changes everything\n- Act 2: complications, midpoint, low point\n- Act 3: climax and resolution\n";
-
 /// The pages a new book starts with, root last so its links resolve.
-pub fn scaffold(title: &str, category: &str) -> Vec<ScaffoldPage> {
+/// `outline` is the style's starting outline (acts for fiction, IMRaD for a paper).
+pub fn scaffold(title: &str, category: &str, style: &str, field: &str, outline: &str) -> Vec<ScaffoldPage> {
     let mut pages: Vec<ScaffoldPage> = BookSection::ALL
         .iter()
         .map(|section| ScaffoldPage {
@@ -226,22 +257,23 @@ pub fn scaffold(title: &str, category: &str) -> Vec<ScaffoldPage> {
         .collect();
     pages.push(ScaffoldPage {
         title: format!("{}/Outline", section_title(title, BookSection::Plot)),
-        content: OUTLINE.into(),
+        content: outline.into(),
     });
     let links: String = BookSection::ALL
         .iter()
         .map(|section| format!("- [[{}]]\n", section_title(title, *section)))
         .collect();
+    let field_line = if field.is_empty() { String::new() } else { format!("{FIELD_KEY}:: {field}\n") };
     pages.push(ScaffoldPage {
         title: title.into(),
         content: format!(
-            "collection:: {BOOK_KIND}\n{STATUS_KEY}:: draft\n{CATEGORY_KEY}:: {category}\n\n{links}"
+            "collection:: {BOOK_KIND}\n{STATUS_KEY}:: draft\n{CATEGORY_KEY}:: {category}\n{STYLE_KEY}:: {style}\n{field_line}\n{links}"
         ),
     });
     pages
 }
 
-fn prop<'a>(page: &'a Page, key: &str) -> Option<&'a str> {
+pub(super) fn prop<'a>(page: &'a Page, key: &str) -> Option<&'a str> {
     page.properties
         .get(key)
         .and_then(|value| value.as_str())
@@ -257,24 +289,27 @@ fn display_name(title: &str) -> &str {
     title.strip_prefix("Books/").unwrap_or(title)
 }
 
-fn summarize(page: &Page, entries: i64) -> BookSummary {
+pub(super) fn summarize(page: &Page, entries: i64) -> BookSummary {
     BookSummary {
         id: page.id.clone(),
         title: page.title.clone(),
         name: display_name(&page.title).into(),
         category: clean_category(prop(page, CATEGORY_KEY)),
         status: prop(page, STATUS_KEY).unwrap_or("draft").into(),
+        style: prop(page, STYLE_KEY).unwrap_or("general").into(),
+        field: prop(page, FIELD_KEY).unwrap_or("").into(),
+        voice: prop(page, VOICE_KEY).unwrap_or("").into(),
         updated_at: page.updated_at,
         entries,
     }
 }
 
-fn last_segment(title: &str) -> &str {
+pub(super) fn last_segment(title: &str) -> &str {
     title.rsplit('/').next().unwrap_or(title)
 }
 
 impl Graph {
-    fn book_page(&self, book_id: &str) -> Result<Page> {
+    pub(super) fn book_page(&self, book_id: &str) -> Result<Page> {
         let page = self.db.get_page_by_id(book_id)?;
         if !is_book(&page) {
             return Err(CoreError::Other("That page is not a book.".into()));
@@ -302,10 +337,24 @@ impl Graph {
         Ok(books)
     }
 
-    pub fn book_project_create(&self, name: &str, category: Option<&str>) -> Result<BookDetail> {
+    pub fn book_project_create(
+        &self,
+        name: &str,
+        category: Option<&str>,
+        style: Option<&str>,
+        field: Option<&str>,
+    ) -> Result<BookDetail> {
         let name = clean_name(name)?;
         let title = book_title(&name);
-        let pages = scaffold(&title, &clean_category(category));
+        let style = super::book_style::style(style.unwrap_or("general"))
+            .ok_or_else(|| CoreError::Other("Unknown writing style.".into()))?;
+        let field = match field.map(str::trim).filter(|f| !f.is_empty()) {
+            Some(id) => super::book_style::field(id)
+                .ok_or_else(|| CoreError::Other("Unknown field of study.".into()))?
+                .id,
+            None => "",
+        };
+        let pages = scaffold(&title, &clean_category(category), style.id, field, style.outline);
         for page in &pages {
             if self.db.find_page_by_title(&page.title)?.is_some() {
                 return Err(CoreError::Other(format!("\"{}\" already exists.", page.title)));
@@ -342,31 +391,48 @@ impl Graph {
             summary: summarize(page, entries),
             manuscript_id,
             codex_id: section_id(BookSection::Codex)?,
+            arcs_id: section_id(BookSection::Arcs)?,
             plot_id: section_id(BookSection::Plot)?,
             notes_id: section_id(BookSection::Notes)?,
+            prompts_id: section_id(BookSection::Prompts)?,
         })
     }
 
-    pub fn book_project_update(
-        &self,
-        book_id: &str,
-        category: Option<&str>,
-        status: Option<&str>,
-    ) -> Result<()> {
+    pub fn book_project_update(&self, book_id: &str, patch: &BookPatch) -> Result<()> {
         let page = self.book_page(book_id)?;
         let mut properties = match page.properties.clone() {
             serde_json::Value::Object(map) => map,
             _ => serde_json::Map::new(),
         };
-        if let Some(category) = category {
+        if let Some(category) = &patch.category {
             properties.insert(CATEGORY_KEY.into(), clean_category(Some(category)).into());
         }
-        if let Some(status) = status {
+        if let Some(status) = &patch.status {
             let status = status.trim().to_lowercase();
             if !STATUSES.contains(&status.as_str()) {
                 return Err(CoreError::Other(format!("Status must be one of: {}.", STATUSES.join(", "))));
             }
             properties.insert(STATUS_KEY.into(), status.into());
+        }
+        if let Some(id) = &patch.style {
+            let style = super::book_style::style(id.trim())
+                .ok_or_else(|| CoreError::Other("Unknown writing style.".into()))?;
+            properties.insert(STYLE_KEY.into(), style.id.into());
+        }
+        if let Some(id) = &patch.field {
+            let id = id.trim();
+            let value = if id.is_empty() {
+                ""
+            } else {
+                super::book_style::field(id)
+                    .ok_or_else(|| CoreError::Other("Unknown field of study.".into()))?
+                    .id
+            };
+            properties.insert(FIELD_KEY.into(), value.into());
+        }
+        if let Some(voice) = &patch.voice {
+            let voice: String = voice.split_whitespace().collect::<Vec<_>>().join(" ");
+            properties.insert(VOICE_KEY.into(), voice.chars().take(400).collect::<String>().into());
         }
         self.update_page_properties(book_id, serde_json::Value::Object(properties))
     }
@@ -431,6 +497,17 @@ impl Graph {
         })
     }
 
+    /// A page's text, blocks in reading order, cut to `max` characters.
+    pub(super) fn page_text(&self, page_id: &str, max: usize) -> Result<String> {
+        let blocks = self.db.list_blocks_for_page(page_id)?;
+        let text: Vec<&str> = blocks
+            .iter()
+            .map(|block| block.content.trim())
+            .filter(|content| !content.is_empty())
+            .collect();
+        Ok(super::book_style::clip(&text.join("\n"), max))
+    }
+
     /// Pages under a section (Codex, Plot, Notes), by title prefix: one indexed
     /// range scan, no per-page queries.
     pub fn book_section_pages(&self, book_id: &str, section: BookSection) -> Result<Vec<BookEntry>> {
@@ -471,15 +548,17 @@ mod tests {
 
     #[test]
     fn scaffold_lists_sections_then_the_root_last() {
-        let pages = scaffold("Books/Novel", "novel");
+        let pages = scaffold("Books/Novel", "novel", "thriller", "", "- Premise\n");
         let titles: Vec<_> = pages.iter().map(|page| page.title.as_str()).collect();
         assert_eq!(
             titles,
             [
                 "Books/Novel/Manuscript",
                 "Books/Novel/Codex",
+                "Books/Novel/Arcs",
                 "Books/Novel/Plot",
                 "Books/Novel/Notes",
+                "Books/Novel/Prompts",
                 "Books/Novel/Plot/Outline",
                 "Books/Novel"
             ]
@@ -487,15 +566,20 @@ mod tests {
         let root = pages.last().unwrap();
         assert!(root.content.starts_with("collection:: book\n"));
         assert!(root.content.contains("book-category:: novel"));
+        assert!(root.content.contains("book-style:: thriller"));
     }
 
     #[test]
     fn create_list_and_open_round_trip_through_markdown() {
         let (_dir, graph) = graph();
-        let book = graph.book_project_create("My Novel", Some(" Sci-Fi ")).unwrap();
+        let book = graph.book_project_create("My Novel", Some(" Sci-Fi "), Some("scientific-paper"), Some("geology")).unwrap();
         assert_eq!(book.summary.title, "Books/My Novel");
         assert_eq!(book.summary.category, "sci-fi");
-        assert!(graph.book_project_create("my novel", None).is_err());
+        assert_eq!((book.summary.style.as_str(), book.summary.field.as_str()), ("scientific-paper", "geology"));
+        let plot = graph.book_section_pages(&book.summary.id, BookSection::Plot).unwrap();
+        assert!(graph.page_text(&plot[0].id, 500).unwrap().contains("Methods"));
+        assert!(graph.book_project_create("Bad", None, Some("nope"), None).is_err());
+        assert!(graph.book_project_create("my novel", None, None, None).is_err());
 
         let shelf = graph.book_projects_list().unwrap();
         assert_eq!(shelf.len(), 1);
@@ -507,7 +591,7 @@ mod tests {
     #[test]
     fn chapters_nest_scenes_in_order_and_count_in_the_shelf() {
         let (_dir, graph) = graph();
-        let book = graph.book_project_create("Saga", None).unwrap();
+        let book = graph.book_project_create("Saga", None, None, None).unwrap();
         let id = &book.summary.id;
         graph.book_entry_create(id, BookSection::Manuscript, None, "Chapter 1", None).unwrap();
         graph.book_entry_create(id, BookSection::Manuscript, None, "Chapter 2", None).unwrap();
@@ -532,7 +616,7 @@ mod tests {
     #[test]
     fn codex_entries_are_typed_and_listed_by_section() {
         let (_dir, graph) = graph();
-        let book = graph.book_project_create("Saga", None).unwrap();
+        let book = graph.book_project_create("Saga", None, None, None).unwrap();
         let id = &book.summary.id;
         assert!(graph.book_entry_create(id, BookSection::Codex, None, "Mara", None).is_err());
         graph
@@ -557,9 +641,13 @@ mod tests {
             .unwrap();
         let detail = graph.book_project_open(&page.id).unwrap();
         assert!(!detail.manuscript_id.is_empty());
-        graph.book_project_update(&page.id, Some("Memoir"), Some("revising")).unwrap();
+        graph
+            .book_project_update(&page.id, &BookPatch { category: Some("Memoir".into()), status: Some("revising".into()), ..Default::default() })
+            .unwrap();
         let shelf = graph.book_projects_list().unwrap();
         assert_eq!((shelf[0].category.as_str(), shelf[0].status.as_str()), ("memoir", "revising"));
-        assert!(graph.book_project_update(&page.id, None, Some("nonsense")).is_err());
+        assert!(graph
+            .book_project_update(&page.id, &BookPatch { status: Some("nonsense".into()), ..Default::default() })
+            .is_err());
     }
 }
