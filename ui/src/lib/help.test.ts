@@ -139,6 +139,12 @@ describe("contextual help", () => {
     expect(booksHelp).toContain("DjVu is not an original-reader");
     expect(readerHelp).toContain("offset within a spoken passage");
   });
+  it("routes the My books workspace to its own help page", () => {
+    expect(helpPageTitle("writing")).toBe("Help - Writing Books");
+    expect(isHelpContext("writing")).toBe(true);
+    expect(appSource).toContain('data-help-context="writing"');
+    expect(helpIndex).toContain("[[Help - Writing Books]]");
+  });
   it("routes Library independently and explains reference-only study plans", async () => {
     expect(helpPageTitle("library")).toBe("Help - Library");
     expect(isHelpContext("library")).toBe(true);

@@ -1,4 +1,5 @@
 <script lang="ts">
+  import TabBar from "./TabBar.svelte";
     import RuntimeRecovery from "./RuntimeRecovery.svelte";
   import RuntimeWarnings from "./RuntimeWarnings.svelte";
   import SettingsHelp from "./SettingsHelp.svelte";
@@ -435,12 +436,7 @@
       <span>Enable AI features</span>
     </label>
   {/if}
-  <div class="tab-bar" role="tablist" aria-label="AI settings">
-    {#each AI_TABS as t (t.id)}
-      <button type="button" role="tab" class="tab-btn" class:active={tab === t.id} aria-selected={tab === t.id}
-        onclick={() => (tab = t.id)}>{t.label}</button>
-    {/each}
-  </div>
+  <TabBar tabs={AI_TABS} value={tab} label="AI settings" onChange={(id) => (tab = id)} />
   <p class="field-hint tab-hint">{AI_TABS.find(t => t.id === tab)?.hint}</p>
 
   {#if isLoading}
@@ -832,9 +828,6 @@
 </div>
 
 <style>
-  .tab-bar { display: flex; flex-wrap: wrap; gap: 6px; margin: 8px 0 4px; border-bottom: 1px solid var(--border); }
-  .tab-btn { background: none; border: 1px solid transparent; border-bottom: 2px solid transparent; color: var(--text-secondary); padding: 8px 14px; cursor: pointer; font: inherit; }
-  .tab-btn.active { color: var(--text-primary); border-bottom-color: var(--accent); font-weight: 600; }
   .master-toggle { margin: 4px 0 8px; }
   .tab-hint { margin: 4px 0 8px; }
 

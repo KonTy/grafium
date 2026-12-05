@@ -89,21 +89,11 @@ verification. Follow the same `grafium.*` localStorage convention already used f
 `loadShowBlockGuidesPreference()`/`setShowBlockGuides()` pattern) — add an analogous
 `grafium.referencePanel.width` key with load-on-mount + save-on-drag-end.
 
-### [PENDING] Adding Authoring tab for writing books and scientific papers (`authoring-tab-books-papers`)
+### [IN PROGRESS] Book writing workspace (`authoring-tab-books-papers`)
 
-New tab/mode aimed at long-form authoring (books, scientific papers) distinct from note-taking. Ties into earlier desire for models that write well without sounding like an LLM (fable-style models). Needs feature discussion: what does the authoring tab provide beyond normal page editing (outlining, chapter/section structure, citations, etc.)?
+Phase 1 shipped: Library > My books shelf (category/status/sort filters), per-book workspace with Manuscript (table of contents = the Manuscript page's nested link blocks), Codex, Plot and Notes tabs, help page "Help - Writing Books". Code: `core/src/knowledge/book_project.rs`, `ui/src/components/Book*.svelte`, `ui/src/lib/bookProjects.ts`.
 
-**Not yet started — design discussion needed.** New tab/mode for long-form authoring
-(books, scientific papers), distinct from the note-taking-oriented page editor. Ties
-into an earlier user interest in models that "write well without sounding like an LLM"
-(fable-style/creative-writing-tuned models) — likely intersects with
-`model-mode-categories` (an "Authoring" model category) and `llama-cpp-gdn-kda-forks`
-(if a good creative-writing model needs a GDN/KDA architecture not yet supported).
-Needs a feature-scope discussion before implementation: does it need chapter/section
-outline structure beyond normal block nesting, citation management (for papers),
-export to a manuscript format (docx/pdf/typst), word-count/target tracking, or is it
-primarily "a distraction-free writing surface + a specialized model" layered on the
-existing block editor.
+Remaining phases: (2) AI context builder scoped to the book folder (Codex entries by mention, rolling chapter summaries); (3) Brainstorm and draft/expand proposals; (4) Arcs, Plot beats, continuity Check; (5) Export (docx/pdf/epub). Verify `rename_page` rewrites child titles/links before offering chapter rename, and test 100+ scene books.
 
 ### [PENDING] Investigating llama.cpp forks supporting GDN/KDA architectures (`llama-cpp-gdn-kda-forks`)
 
