@@ -116,6 +116,19 @@
     ollama: "http://localhost:11434",
   };
 
+  const CHAT_SOURCES = [
+    { id: "local", label: "Local (this computer)", hint: "Runs a model file from your models folder with the llama.cpp built into Grafium. Nothing leaves this computer." },
+    { id: "network", label: "Network (Spark, vLLM, Ollama)", hint: "Uses a server on your network or VPN, such as Spark, vLLM, LM Studio or Ollama. Add connections and enable the models you want in Chat." },
+    { id: "cloud", label: "Cloud", hint: "Uses a provider such as OpenAI or Anthropic with your API key. Prompts and the selected notes are sent to that provider." },
+  ] as const;
+  type ChatSource = (typeof CHAT_SOURCES)[number]["id"];
+  const chatSource = $derived<ChatSource>(mode === "cloud" ? "cloud" : localProvider === "huggingface" ? "local" : "network");
+  function selectChatSource(source: ChatSource) {
+    if (source === "cloud") { mode = "cloud"; return; }
+    mode = "local";
+    if (source === "local") selectLocalProvider("huggingface");
+    else if (localProvider === "huggingface") selectLocalProvider("openai_compatible");
+  }
   function selectLocalProvider(provider: string) {
     const knownDefaults = Object.values(LOCAL_BASE_URL_DEFAULTS);
     if (!localBaseUrl.trim() || knownDefaults.includes(localBaseUrl)) {
@@ -447,7 +460,7 @@
     {/each}
   </div>
   <p class="field-hint tab-hint">{AI_TABS.find(t => t.id === tab)?.hint}</p>
-  <div hidden={tab !== "chat"}><ChatModelSettings bind:this={chatSettings} /></div>
+  <div hidden={tab !== "chat" || chatSource !== "network"}><ChatModelSettings bind:this={chatSettings} /></div>
 
   {#if isLoading}
     <div class="loading shimmer">Loading configuration...</div>
@@ -487,16 +500,17 @@
     {/if}
 
     {#if enabled}
-      <!-- Mode selection -->
+      <!-- Where Chat models come from: this computer, the network, or a cloud provider -->
       {#if tab === "chat"}
       <div class="field-group">
         <div class="help-row">
-          <span class="field-label" id="ai-mode-label">Mode</span>
-          <SettingsHelp title="AI mode"><p>{MODE_DESCRIPTIONS[mode]}</p></SettingsHelp>
+          <span class="field-label" id="ai-source-label">Chat models from</span>
+          <SettingsHelp title="Where chat models come from"><p>{CHAT_SOURCES.find(c => c.id === chatSource)?.hint}</p></SettingsHelp>
         </div>
-        <div class="choice-row" role="group" aria-labelledby="ai-mode-label">
-          <button class="choice-btn" class:active={mode === "local"} onclick={() => (mode = "local")}>Local</button>
-          <button class="choice-btn" class:active={mode === "cloud"} onclick={() => (mode = "cloud")}>Cloud</button>
+        <div class="choice-row" role="group" aria-labelledby="ai-source-label">
+          {#each CHAT_SOURCES as c (c.id)}
+            <button class="choice-btn" class:active={chatSource === c.id} onclick={() => selectChatSource(c.id)}>{c.label}</button>
+          {/each}
         </div>
       </div>
       {/if}
@@ -505,16 +519,15 @@
       {#if mode === "local" && (tab === "chat" || tab === "search")}
         <div class="settings-section">
           <h4>{tab === "chat" ? "Local chat model" : "Local search model"}</h4>
-          {#if tab === "chat"}
+          {#if tab === "chat" && chatSource === "network"}
           <div class="field-group">
             <div class="help-row">
-              <span class="field-label" id="ai-local-provider-label">Where the chat model runs</span>
+              <span class="field-label" id="ai-local-provider-label">Server type</span>
               <SettingsHelp title="Local AI provider"><p>{LOCAL_PROVIDER_DESCRIPTIONS[localProvider]}</p></SettingsHelp>
             </div>
             <div class="choice-row" role="group" aria-labelledby="ai-local-provider-label">
               <button class="choice-btn" class:active={localProvider === "openai_compatible"} onclick={() => selectLocalProvider("openai_compatible")}>OpenAI-compatible server (vLLM, LM Studio)</button>
               <button class="choice-btn" class:active={localProvider === "ollama"} onclick={() => selectLocalProvider("ollama")}>Ollama server</button>
-              <button class="choice-btn" class:active={localProvider === "huggingface"} onclick={() => selectLocalProvider("huggingface")}>Built into Grafium</button>
             </div>
           </div>
           {/if}

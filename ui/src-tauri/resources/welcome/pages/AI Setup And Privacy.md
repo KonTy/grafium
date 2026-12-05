@@ -18,9 +18,10 @@ Chat's **Library** context for that request. See [[Help - Private Reader]] and
 
 **Settings → AI / Knowledge Engine** has four tabs, one per job:
 
-- **Chat** — the models that write, summarize and answer. Local (on this
-  computer), Network (a server such as vLLM, Ollama or Spark) and Cloud models
-  are all set up here, and the model picker beside Chat's prompt lists them
+- **Chat** — the models that write, summarize and answer. Choose where they
+  come from: **Local (this computer)**, **Network** (a server such as Spark,
+  vLLM, LM Studio or Ollama, with its connections and model list) or **Cloud**.
+  The model picker beside Chat's prompt lists them
   together, each labelled **Local**, **Network** or **Cloud**.
 - **Search** — the embedding model that finds related notes by meaning, and the
   index controls. It never writes text.
@@ -29,8 +30,8 @@ Chat's **Library** context for that request. See [[Help - Private Reader]] and
 - **Scanned PDFs** — shows whether Tesseract and poppler are installed for
   reading PDFs that have no text layer.
 
-For additional Chat-only server models, open **Chat model connections** on the
-**Chat** tab. Add an OpenAI-compatible base URL ending in `/v1`, an optional API
+For additional Chat-only server models, open **Chat → Network**, where
+**Chat model connections** lives. Add an OpenAI-compatible base URL ending in `/v1`, an optional API
 key, and select **Find all models**. Discovery reads `GET /models` without
 inference or note text. Enable the returned models, choose a default for new
 chats, and **Save Chat models**. Each conversation has its own model picker.
