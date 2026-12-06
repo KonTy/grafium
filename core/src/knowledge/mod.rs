@@ -5,6 +5,7 @@
 pub mod assistant_scope;
 pub mod book_ai;
 pub mod book_epub;
+pub mod book_map;
 pub mod book_project;
 pub mod book_style;
 pub mod chat_title;

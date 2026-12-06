@@ -3,6 +3,7 @@
   import { onMount } from "svelte";
   import TabBar from "./TabBar.svelte";
   import BookBrainstorm from "./BookBrainstorm.svelte";
+  import BookMapView from "./BookMap.svelte";
   import BookGuide from "./BookGuide.svelte";
   import { bookProgress, nextStage, stagesFor, type Family, type Stage } from "../lib/bookStages";
   import { save } from "@tauri-apps/plugin-dialog";
@@ -19,7 +20,7 @@
 
   let { bookId, initialTab, onTab, onNavigate, onBack }: { bookId: string; initialTab?: Tab; onTab?: (tab: Tab) => void; onNavigate: (target: PageNavigationTarget) => void; onBack: () => void } = $props();
 
-  type Tab = BookSection | "brainstorm" | "export";
+  type Tab = BookSection | "brainstorm" | "export" | "map";
   // The order a book is made in: idea, outline, cast, then the writing.
   const TABS: { id: Tab; label: string }[] = [
     { id: "premise", label: "Premise" },
@@ -27,6 +28,7 @@
     { id: "codex", label: "Codex" },
     { id: "arcs", label: "Arcs" },
     { id: "manuscript", label: "Manuscript" },
+    { id: "map", label: "Story map" },
     { id: "brainstorm", label: "Brainstorm" },
     { id: "notes", label: "Notes" },
     { id: "export", label: "Export" },
@@ -64,7 +66,7 @@
     try {
       if (tab === "manuscript") toc = buildToc(await listBlocks(book.manuscript_id));
       else if (tab === "brainstorm") pickable = await sectionChoices(book);
-      else if (tab !== "export" && tab !== "premise") entries = await bookSectionPages(book.id, tab);
+      else if (tab !== "export" && tab !== "premise" && tab !== "map") entries = await bookSectionPages(book.id, tab);
       error = "";
     } catch (e) {
       error = String(e);
@@ -114,7 +116,7 @@
 
   async function add() {
     const label = ADD_LABEL[tab];
-    if (!book || !label || tab === "brainstorm" || tab === "export") return;
+    if (!book || !label || tab === "brainstorm" || tab === "export" || tab === "map") return;
     try {
       const created = await bookEntryCreate(book.id, tab, name, {
         kind: tab === "codex" ? kind : undefined,
@@ -210,6 +212,8 @@
         <button type="button" class="primary" onclick={() => onNavigate(`${book!.title}/Premise`)}>Write your premise</button>
         <button type="button" onclick={() => select("brainstorm")}>Sharpen it with AI</button>
       </div>
+    {:else if tab === "map"}
+      <BookMapView bookId={book.id} {onNavigate} />
     {:else if tab === "brainstorm"}
       <BookBrainstorm {book} sections={pickable} {onNavigate} />
     {:else if tab === "export"}

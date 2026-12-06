@@ -15,6 +15,7 @@ export type HelpContext =
   | "reader"
   | "writing"
   | "writing-premise"
+  | "writing-map"
   | "writing-manuscript"
   | "writing-codex"
   | "writing-arcs"
@@ -44,6 +45,7 @@ const HELP_PAGES: Record<HelpContext, string> = {
   reader: "Help - Private Reader",
   writing: "Help - Writing Books",
   "writing-premise": "Writing books: Premise",
+  "writing-map": "Writing books: Story map",
   "writing-manuscript": "Writing books: Manuscript",
   "writing-codex": "Writing books: Codex",
   "writing-arcs": "Writing books: Arcs",

@@ -60,6 +60,7 @@ const HINTS: Record<string, { all: string; paper?: string }> = {
     paper: "Add a section, then write. Methods and Results are often easiest to start with; leave the Abstract for last.",
   },
   brainstorm: { all: "Ask for ideas, a continuity check, or a read-through at any stage. The AI knows your premise, outline and Codex." },
+  map: { all: "See where each character, place or idea appears, who meets whom, and what is missing. Matching is by name, so use each name consistently." },
   notes: { all: "Keep research, links and loose ideas here. Nothing in Notes is part of the book." },
   export: { all: "Check the order in Manuscript, then save as Markdown, PDF or EPUB." },
 };

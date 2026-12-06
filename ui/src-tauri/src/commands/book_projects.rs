@@ -5,6 +5,7 @@ use crate::AppState;
 use grafium_core::knowledge::book_project::{
     BookDetail, BookEntry, BookPatch, BookProgress, BookSection, BookSummary, CodexKind,
 };
+use grafium_core::knowledge::book_map::BookMap;
 use grafium_core::knowledge::book_ai::{BookAiContext, BookPrompt};
 use grafium_core::knowledge::book_style::{Field, Style, FIELDS, STYLES};
 use tauri::State;
@@ -78,6 +79,12 @@ pub fn book_project_open(state: State<AppState>, book_id: String) -> Result<Book
 pub fn book_progress(state: State<AppState>, book_id: String) -> Result<BookProgress, String> {
     let graph = state.graph.lock().map_err(|e| e.to_string())?;
     graph.book_progress(&book_id).map_err(|e| e.to_string())
+}
+
+#[tauri::command]
+pub fn book_map(state: State<AppState>, book_id: String) -> Result<BookMap, String> {
+    let graph = state.graph.lock().map_err(|e| e.to_string())?;
+    graph.book_map(&book_id).map_err(|e| e.to_string())
 }
 
 #[tauri::command]

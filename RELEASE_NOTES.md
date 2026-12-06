@@ -1,5 +1,15 @@
 # Release notes
 
+## 0.0.231 - Story map
+
+A new **Story map** tab in every book, built from your own pages (nothing extra is stored).
+
+- **Timeline**: scenes across, characters, places and ideas down, with a dot wherever one appears.
+- **Who meets**: which characters share scenes, and which scenes.
+- **Universe**: a ring of Codex entries linked to the scenes they appear in; click one to highlight what it touches.
+- **Checks**: entries never used, characters who appear once, and characters last seen early. Matching is by name.
+- F1 help for the tab.
+
 ## 0.0.230 - Guided book writing
 
 Books now walk you through the writing instead of opening on a blank screen.

@@ -12,6 +12,7 @@
 - **Codex** – characters, places, items and rules (for papers: terms, methods and sources).
 - **Arcs** – how each character or argument changes over time.
 - **Manuscript** – the table of contents and the writing itself.
+- **Story map** – where each character, place or idea appears, who meets whom, and what is missing.
 - **Brainstorm** – a chat that knows your whole book. Ask for ideas, gaps, or sources.
 - **Notes** – research, reading lists and loose ideas.
 - **Export** – Markdown, print/PDF or EPUB. You can also add the EPUB to your Library.

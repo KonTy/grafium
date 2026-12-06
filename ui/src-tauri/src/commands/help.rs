@@ -80,6 +80,10 @@ const HELP_PAGES: &[(&str, &str)] = &[
         include_str!("../../resources/help/writing-premise.md"),
     ),
     (
+        "writing-map",
+        include_str!("../../resources/help/writing-map.md"),
+    ),
+    (
         "writing-manuscript",
         include_str!("../../resources/help/writing-manuscript.md"),
     ),
@@ -130,7 +134,7 @@ mod tests {
 
     #[test]
     fn every_writing_tab_has_help_with_both_examples() {
-        for tab in ["premise", "manuscript", "codex", "arcs", "plot", "brainstorm", "notes", "export"] {
+        for tab in ["premise", "map", "manuscript", "codex", "arcs", "plot", "brainstorm", "notes", "export"] {
             let page = super::help_get_page(format!("writing-{tab}")).unwrap();
             assert!(page.contains("scientific paper") && page.contains("LitRPG"), "{tab}");
         }
