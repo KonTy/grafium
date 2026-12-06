@@ -43,6 +43,7 @@ const STATUSES: [&str; 4] = ["draft", "revising", "complete", "shelved"];
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "lowercase")]
 pub enum BookSection {
+    Premise,
     Manuscript,
     Codex,
     Arcs,
@@ -52,7 +53,8 @@ pub enum BookSection {
 }
 
 impl BookSection {
-    pub const ALL: [BookSection; 6] = [
+    pub const ALL: [BookSection; 7] = [
+        Self::Premise,
         Self::Manuscript,
         Self::Codex,
         Self::Arcs,
@@ -63,6 +65,7 @@ impl BookSection {
 
     pub fn folder(self) -> &'static str {
         match self {
+            Self::Premise => "Premise",
             Self::Manuscript => "Manuscript",
             Self::Codex => "Codex",
             Self::Arcs => "Arcs",
@@ -74,6 +77,7 @@ impl BookSection {
 
     pub fn kind(self) -> &'static str {
         match self {
+            Self::Premise => "premise",
             Self::Manuscript => "manuscript",
             Self::Codex => "codex",
             Self::Arcs => "arcs",
@@ -154,6 +158,7 @@ pub struct BookSummary {
 pub struct BookDetail {
     #[serde(flatten)]
     pub summary: BookSummary,
+    pub premise_id: String,
     pub manuscript_id: String,
     pub codex_id: String,
     pub arcs_id: String,
@@ -241,9 +246,59 @@ pub fn entry_title(book: &str, section: BookSection, kind: Option<CodexKind>, na
     }
 }
 
-fn section_content(section: BookSection) -> String {
-    format!("collection:: {}\n", section.kind())
+const PREMISE_FICTION: &str = "- Logline: who wants what, and what stands in the way?\n- Genre and tone:\n- The hook: why would a reader keep turning pages?\n- The ending: how is the main character changed?\n- Why you: what only you can bring to this story?\n";
+const PREMISE_PAPER: &str = "- Research question:\n- Why it matters (the gap in what is known):\n- Hypothesis or claim:\n- Audience and venue:\n- The evidence you will use:\n";
+const PREMISE_NONFICTION: &str = "- Reader: who is this for?\n- Promise: what will they understand or be able to do?\n- Core argument in one sentence:\n- Why you:\n- Why now:\n";
+
+/// The guided questions a Premise page starts with, by writing family.
+pub fn premise_template(family: &str) -> &'static str {
+    match family {
+        "fiction" => PREMISE_FICTION,
+        "paper" => PREMISE_PAPER,
+        _ => PREMISE_NONFICTION,
+    }
 }
+
+fn family_of(style: &str) -> &'static str {
+    super::book_style::style(style).map(|s| s.family).unwrap_or("nonfiction")
+}
+
+fn section_content(section: BookSection, style: &str) -> String {
+    let head = format!("collection:: {}\n", section.kind());
+    match section {
+        BookSection::Premise => format!("{head}\n{}", premise_template(family_of(style))),
+        _ => head,
+    }
+}
+
+/// Characters the author added to a page that started as `template`: lines
+/// that are new count in full, and a template line that was continued counts
+/// only for what follows it.
+pub fn authored_chars(text: &str, template: &str) -> usize {
+    let lines: Vec<&str> = template.lines().map(|l| l.trim_start_matches("- ").trim()).collect();
+    text.lines()
+        .map(|l| l.trim_start_matches("- ").trim())
+        .filter(|l| !l.is_empty() && !l.starts_with("collection::") && !lines.contains(l))
+        .map(|l| {
+            let base = lines.iter().filter(|t| l.starts_with(**t)).map(|t| t.len()).max().unwrap_or(0);
+            l.len() - base
+        })
+        .sum()
+}
+
+/// How far a book has come, for the guided stages. Counts only; the screen
+/// decides what each stage needs.
+#[derive(Debug, Clone, Serialize)]
+pub struct BookProgress {
+    pub premise: bool,
+    pub outline: bool,
+    pub characters: usize,
+    pub arcs: usize,
+    pub chapters: usize,
+    pub words: usize,
+}
+
+const AUTHORED_MIN: usize = 40;
 
 /// The pages a new book starts with, root last so its links resolve.
 /// `outline` is the style's starting outline (acts for fiction, IMRaD for a paper).
@@ -252,7 +307,7 @@ pub fn scaffold(title: &str, category: &str, style: &str, field: &str, outline: 
         .iter()
         .map(|section| ScaffoldPage {
             title: section_title(title, *section),
-            content: section_content(*section),
+            content: section_content(*section, style),
         })
         .collect();
     pages.push(ScaffoldPage {
@@ -375,7 +430,7 @@ impl Graph {
         for section in BookSection::ALL {
             let title = section_title(&page.title, section);
             if self.db.find_page_by_title(&title)?.is_none() {
-                self.create_page_with_content(&title, false, &section_content(section))?;
+                self.create_page_with_content(&title, false, &section_content(section, prop(&page, STYLE_KEY).unwrap_or("general")))?;
             }
         }
         self.book_detail(&page)
@@ -389,6 +444,7 @@ impl Graph {
         let entries = self.db.count_collection_members(&manuscript_id)?;
         Ok(BookDetail {
             summary: summarize(page, entries),
+            premise_id: section_id(BookSection::Premise)?,
             manuscript_id,
             codex_id: section_id(BookSection::Codex)?,
             arcs_id: section_id(BookSection::Arcs)?,
@@ -510,6 +566,32 @@ impl Graph {
 
     /// Pages under a section (Codex, Plot, Notes), by title prefix: one indexed
     /// range scan, no per-page queries.
+    pub fn book_progress(&self, book_id: &str) -> Result<BookProgress> {
+        let book = self.book_page(book_id)?;
+        let detail = self.book_project_open(book_id)?;
+        let style = super::book_style::style(&detail.summary.style);
+        let premise = authored_chars(
+            &self.page_text(&detail.premise_id, 20_000)?,
+            premise_template(family_of(&detail.summary.style)),
+        ) >= AUTHORED_MIN;
+        let plot = self.book_section_pages(book_id, BookSection::Plot)?;
+        let outline_title = format!("{}/Outline", section_title(&book.title, BookSection::Plot));
+        let mut outline = plot.iter().any(|page| page.title != outline_title);
+        if let Some(page) = plot.iter().find(|page| page.title == outline_title) {
+            let template = style.map(|s| s.outline).unwrap_or("");
+            outline |= authored_chars(&self.page_text(&page.id, 20_000)?, template) >= AUTHORED_MIN;
+        }
+        let codex = self.book_section_pages(book_id, BookSection::Codex)?;
+        let characters = codex.iter().filter(|e| e.kind.as_deref() == Some("character")).count();
+        let arcs = self.book_section_pages(book_id, BookSection::Arcs)?.len();
+        let chapters = self.book_section_pages(book_id, BookSection::Manuscript)?;
+        let mut words = 0;
+        for chapter in &chapters {
+            words += self.page_text(&chapter.id, 2_000_000)?.split_whitespace().count();
+        }
+        Ok(BookProgress { premise, outline, characters, arcs, chapters: chapters.len(), words })
+    }
+
     pub fn book_section_pages(&self, book_id: &str, section: BookSection) -> Result<Vec<BookEntry>> {
         let book = self.book_page(book_id)?;
         let pages = self.db.get_child_pages(&section_title(&book.title, section))?;
@@ -553,6 +635,7 @@ mod tests {
         assert_eq!(
             titles,
             [
+                "Books/Novel/Premise",
                 "Books/Novel/Manuscript",
                 "Books/Novel/Codex",
                 "Books/Novel/Arcs",
@@ -586,6 +669,36 @@ mod tests {
         assert_eq!(shelf[0].name, "My Novel");
         assert_eq!(shelf[0].entries, 0);
         assert_eq!(graph.book_project_open(&book.summary.id).unwrap().manuscript_id, book.manuscript_id);
+    }
+
+    #[test]
+    fn progress_tracks_only_what_the_author_wrote() {
+        let (_dir, graph) = graph();
+        let book = graph.book_project_create("Saga", None, Some("fantasy"), None).unwrap();
+        let id = &book.summary.id;
+        let fresh = graph.book_progress(id).unwrap();
+        assert!(!fresh.premise && !fresh.outline);
+        assert_eq!((fresh.characters, fresh.chapters, fresh.words), (0, 0, 0));
+
+        let blocks = graph.db.list_blocks_for_page(&book.premise_id).unwrap();
+        let logline = blocks.iter().find(|b| b.content.starts_with("Logline")).unwrap();
+        graph
+            .update_block(&logline.id, &format!("{} A smuggler must steal back the sun before winter ends the city.", logline.content), None)
+            .unwrap();
+        assert!(graph.book_progress(id).unwrap().premise);
+
+        graph.book_entry_create(id, BookSection::Codex, Some(CodexKind::Character), "Mara", None).unwrap();
+        graph.book_entry_create(id, BookSection::Manuscript, None, "Chapter 1", None).unwrap();
+        let progress = graph.book_progress(id).unwrap();
+        assert_eq!((progress.characters, progress.chapters), (1, 1));
+    }
+
+    #[test]
+    fn authored_chars_ignores_the_template_and_counts_continued_lines() {
+        let template = "- Reader:\n- Promise:\n";
+        assert_eq!(authored_chars("collection:: premise\n\n- Reader:\n- Promise:\n", template), 0);
+        assert_eq!(authored_chars("- Reader: busy nurses\n- Promise:\n", template), "busy nurses".len() + 1);
+        assert_eq!(authored_chars("- Reader:\n- Promise:\n- A new idea\n", template), "A new idea".len());
     }
 
     #[test]

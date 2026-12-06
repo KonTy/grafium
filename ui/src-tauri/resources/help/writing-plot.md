@@ -1,4 +1,4 @@
-# Plot
+# Outline (Plot)
 
 The outline and structure. It is the first thing the AI reads, so keep it short and true.
 

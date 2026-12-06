@@ -93,7 +93,7 @@
   let shuttingDown = $state(false);
   let privateBookId = $state<string | null>(null);
   let libraryShelf = $state<"reading" | "books">("reading");
-  let bookView = $state<{ id: string | null; tab: string }>({ id: null, tab: "manuscript" });
+  let bookView = $state<{ id: string | null; tab: string }>({ id: null, tab: "" });
   let bookViewKey = $state(0);
 
   function onBookView(id: string | null, tab: string) {
@@ -1907,10 +1907,10 @@
       if (!skipHistory) pushHistoryEntry({ kind: "library", scrollTop: 0 });
       if (restoreEntry?.shelf) {
         libraryShelf = restoreEntry.shelf;
-        bookView = restoreEntry.bookView ?? { id: null, tab: "manuscript" };
+        bookView = restoreEntry.bookView ?? { id: null, tab: "" };
         bookViewKey += 1;
       } else if (!restoreEntry) {
-        bookView = { id: null, tab: "manuscript" };
+        bookView = { id: null, tab: "" };
         bookViewKey += 1;
       }
       if (restoreEntry?.bookId) {

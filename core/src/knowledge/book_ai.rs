@@ -36,6 +36,10 @@ struct Builtin {
 }
 
 const BUILTINS: &[Builtin] = &[
+    Builtin { id: "sharpen-premise", label: "Sharpen my premise", group: "Brainstorm", family: "any", web: false,
+        template: "Read my Premise. Propose three sharper versions, each in one or two sentences, and say what each makes easier or harder to write. If the Premise is still empty, ask me up to five questions about my idea instead." },
+    Builtin { id: "outline-from-premise", label: "Outline from my premise", group: "Brainstorm", family: "any", web: false,
+        template: "From my Premise and style, propose an outline of the main parts with one line each, and say which part is hardest to get right." },
     Builtin { id: "ideas", label: "Ideas for this section", group: "Brainstorm", family: "any", web: false,
         template: "Give me five distinct ideas for developing \"{{section}}\". Build on what is already written and keep them consistent with the book." },
     Builtin { id: "finish-plot", label: "How do I finish the plot?", group: "Brainstorm", family: "fiction", web: false,
@@ -130,6 +134,7 @@ impl Graph {
         );
         let mut out = format!("Book: {}\n", last_segment(&book.title));
         for (section, heading, per_page, limit) in [
+            (BookSection::Premise, "Premise", 1_200, 1),
             (BookSection::Plot, "Plot", 1_200, 6),
             (BookSection::Arcs, "Arcs", ENTRY_CHARS, MAX_ENTRIES),
             (BookSection::Codex, "Codex", ENTRY_CHARS, MAX_ENTRIES),

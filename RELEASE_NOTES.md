@@ -1,5 +1,18 @@
 # Release notes
 
+## 0.0.230 - Guided book writing
+
+Books now walk you through the writing instead of opening on a blank screen.
+
+- **New Premise tab**, first in the row, with guided questions (a research
+  question for papers). Existing books get one when opened.
+- **Stage strip**: Premise, Outline, Characters, Chapters, Writing, Polish, with
+  ticks for what you have written and a **Next** button. A book reopens at its
+  next stage.
+- **Tabs reordered** (Plot is now Outline) and two new Brainstorm prompts:
+  sharpen the premise, and outline from it.
+- F1 help for the Premise tab and an updated My books overview.
+
 ## 0.0.226 - Write books and papers in Grafium
 
 **Library > My books** is a new workspace for writing a book, novel or scientific

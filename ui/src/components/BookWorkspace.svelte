@@ -3,6 +3,8 @@
   import { onMount } from "svelte";
   import TabBar from "./TabBar.svelte";
   import BookBrainstorm from "./BookBrainstorm.svelte";
+  import BookGuide from "./BookGuide.svelte";
+  import { bookProgress, nextStage, stagesFor, type Family, type Stage } from "../lib/bookStages";
   import { save } from "@tauri-apps/plugin-dialog";
   import { join, tempDir } from "@tauri-apps/api/path";
   import { queueBookImport } from "../lib/bookImport";
@@ -15,14 +17,16 @@
     type BookDetail, type BookEntry, type BookSection, type CodexKind, type TocNode,
   } from "../lib/bookProjects";
 
-  let { bookId, initialTab = "manuscript", onTab, onNavigate, onBack }: { bookId: string; initialTab?: Tab; onTab?: (tab: Tab) => void; onNavigate: (target: PageNavigationTarget) => void; onBack: () => void } = $props();
+  let { bookId, initialTab, onTab, onNavigate, onBack }: { bookId: string; initialTab?: Tab; onTab?: (tab: Tab) => void; onNavigate: (target: PageNavigationTarget) => void; onBack: () => void } = $props();
 
   type Tab = BookSection | "brainstorm" | "export";
+  // The order a book is made in: idea, outline, cast, then the writing.
   const TABS: { id: Tab; label: string }[] = [
-    { id: "manuscript", label: "Manuscript" },
+    { id: "premise", label: "Premise" },
+    { id: "plot", label: "Outline" },
     { id: "codex", label: "Codex" },
     { id: "arcs", label: "Arcs" },
-    { id: "plot", label: "Plot" },
+    { id: "manuscript", label: "Manuscript" },
     { id: "brainstorm", label: "Brainstorm" },
     { id: "notes", label: "Notes" },
     { id: "export", label: "Export" },
@@ -33,7 +37,8 @@
   const SECTION_PAGE: Partial<Record<Tab, string>> = { arcs: "Arcs", plot: "Plot", notes: "Notes" };
 
   let book = $state<BookDetail | null>(null);
-  let tab = $state<Tab>(initialTab);
+  let tab = $state<Tab>(initialTab || "premise");
+  let stages = $state<Stage[]>([]);
   let styles = $state<BookStyle[]>([]);
   let fields = $state<BookField[]>([]);
   let pickable = $state<BookEntry[]>([]);
@@ -46,17 +51,25 @@
   let kind = $state<CodexKind>("character");
   let parent = $state("");
 
+  const family = $derived<Family>((styles.find((x) => x.id === book?.style)?.family ?? "nonfiction") as Family);
+
+  async function loadStages() {
+    if (!book) return;
+    try { stages = stagesFor(await bookProgress(book.id), family); } catch { stages = []; }
+  }
+
   // Only the active tab's data is loaded, so opening a long book reads one page's blocks.
   async function refresh() {
     if (!book) return;
     try {
       if (tab === "manuscript") toc = buildToc(await listBlocks(book.manuscript_id));
       else if (tab === "brainstorm") pickable = await sectionChoices(book);
-      else if (tab !== "export") entries = await bookSectionPages(book.id, tab);
+      else if (tab !== "export" && tab !== "premise") entries = await bookSectionPages(book.id, tab);
       error = "";
     } catch (e) {
       error = String(e);
     }
+    void loadStages();
   }
 
   async function sectionChoices(b: BookDetail): Promise<BookEntry[]> {
@@ -141,7 +154,11 @@
       book = await bookProjectOpen(bookId);
       voice = book.voice;
       [styles, fields] = await bookStyleCatalog();
-      await refresh();
+      // A book opened without a remembered tab resumes at the next step.
+      if (!initialTab) {
+        stages = stagesFor(await bookProgress(book.id), family);
+        select(nextStage(stages).tab);
+      } else await refresh();
     } catch (e) {
       error = String(e);
     }
@@ -184,10 +201,16 @@
     </details>
   {/if}
   <TabBar tabs={TABS} value={tab} label="Book sections" onChange={select} />
+  {#if book && stages.length}<BookGuide {stages} {tab} {family} onGo={select} />{/if}
   {#if error}<p class="error" role="alert">{error}</p>{/if}
 
   {#if book}
-    {#if tab === "brainstorm"}
+    {#if tab === "premise"}
+      <div class="add">
+        <button type="button" class="primary" onclick={() => onNavigate(`${book!.title}/Premise`)}>Write your premise</button>
+        <button type="button" onclick={() => select("brainstorm")}>Sharpen it with AI</button>
+      </div>
+    {:else if tab === "brainstorm"}
       <BookBrainstorm {book} sections={pickable} {onNavigate} />
     {:else if tab === "export"}
       <p class="muted">Joins the manuscript in table-of-contents order.</p>
@@ -242,6 +265,7 @@
   .add { display: flex; flex-wrap: wrap; gap: 8px; margin: 12px 0; }
   .add input { flex: 1 1 180px; }
   input, select, button:not(.link):not(.back) { padding: 6px 8px; border: 1px solid var(--border); border-radius: 6px; background: var(--bg-primary); color: var(--text-primary); font: inherit; }
+  .primary { background: var(--btn-primary-bg) !important; color: var(--btn-primary-fg) !important; border-color: transparent !important; }
   .back { background: none; border: 0; color: var(--text-primary); font-size: 1.2em; cursor: pointer; }
   .style { margin: 8px 0; }
   .style summary { cursor: pointer; color: var(--text-secondary); }

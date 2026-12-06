@@ -147,6 +147,7 @@ describe("contextual help", () => {
     expect(helpIndex).toContain("[[Help - Writing Books]]");
     expect(helpPageTitle("writing-brainstorm")).toBe("Writing books: Brainstorm");
     expect(isHelpContext("writing-codex")).toBe(true);
+    expect(helpPageTitle("writing-premise")).toBe("Writing books: Premise");
     expect(workspaceSource).toContain("data-help-context={`writing-${tab}`}");
   });
   it("routes Library independently and explains reference-only study plans", async () => {

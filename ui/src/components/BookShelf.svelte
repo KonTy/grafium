@@ -7,7 +7,7 @@
     type BookSort, type BookSummary,
   } from "../lib/bookProjects";
 
-  let { initialId = null, initialTab = "manuscript", onView, onNavigate }: {
+  let { initialId = null, initialTab = "", onView, onNavigate }: {
     initialId?: string | null; initialTab?: string; onView?: (id: string | null, tab: string) => void;
     onNavigate: (target: PageNavigationTarget) => void;
   } = $props();
@@ -29,7 +29,7 @@
   const paper = $derived(styles.find((x) => x.id === newStyle)?.family === "paper");
   let openId = $state<string | null>(initialId);
   let openTab = $state(initialTab);
-  function setView(id: string | null, tab = "manuscript") {
+  function setView(id: string | null, tab = "") {
     openId = id;
     openTab = tab;
     onView?.(id, tab);

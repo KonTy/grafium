@@ -1395,6 +1395,7 @@ pub fn run() {
             commands::book_projects::book_projects_list,
             commands::book_projects::book_project_create,
             commands::book_projects::book_project_open,
+            commands::book_projects::book_progress,
             commands::book_projects::book_project_update,
             commands::book_projects::book_entry_create,
             commands::book_projects::book_section_pages,

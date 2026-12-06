@@ -1,7 +1,7 @@
 import { invoke } from "@tauri-apps/api/core";
 import type { Block } from "./api";
 
-export type BookSection = "manuscript" | "codex" | "arcs" | "plot" | "notes" | "prompts";
+export type BookSection = "premise" | "manuscript" | "codex" | "arcs" | "plot" | "notes" | "prompts";
 export type CodexKind = "character" | "place" | "item" | "lore" | "subplot";
 
 export const BOOK_STATUSES = ["draft", "revising", "complete", "shelved"] as const;
@@ -22,6 +22,7 @@ export interface BookSummary {
 }
 
 export interface BookDetail extends BookSummary {
+  premise_id: string;
   manuscript_id: string;
   codex_id: string;
   arcs_id: string;
