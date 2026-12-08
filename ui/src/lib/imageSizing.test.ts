@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import {
   formatImageScale,
+  localImageFilename,
   formatScaledImageDimensions,
   IMAGE_SIZE_SCALES,
   scaledImageDimensions,
@@ -29,5 +30,14 @@ describe("image sizing helpers", () => {
 
   it("clamps huge scale options to a safe maximum", () => {
     expect(scaledImageDimensions(8, 2000, 1000)).toEqual({ width: 3200, height: 1600 });
+  });
+});
+
+describe("localImageFilename", () => {
+  it("returns the file name of graph images only", () => {
+    expect(localImageFilename("../assets/my%20pic.png")).toBe("my pic.png");
+    expect(localImageFilename("<assets/a b.png>")).toBe("a b.png");
+    expect(localImageFilename("https://x.test/a.png")).toBeNull();
+    expect(localImageFilename("data:image/png;base64,AA")).toBeNull();
   });
 });

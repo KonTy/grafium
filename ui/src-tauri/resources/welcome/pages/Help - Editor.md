@@ -126,7 +126,9 @@ order:
    typing in offers these same actions, and they use the text as you have
    typed it so far. When blocks are selected, **Clear selection** is added and
    the block actions apply to all of them. On an image it is the size choices
-   and image actions. In the sidebar, All Pages, the page tree, the journal
+   and image actions, including **Delete Image**: it removes the image from the
+   page, and moves its file to the recoverable asset trash when no other page
+   uses it. In the sidebar, All Pages, the page tree, the journal
    and the chat list it is that row's actions.
 3. **Cut**, **Copy**, **Paste** and **Select all**, wherever you can type or
    have text selected. **Cut** and **Copy** are greyed out with nothing

@@ -307,6 +307,20 @@ pub async fn trash_assets(
     .map_err(|e| e.to_string())?
 }
 
+/// Move an image's file to the recoverable trash once no page mentions it.
+#[tauri::command(rename_all = "camelCase")]
+pub async fn trash_asset_if_unused(
+    state: State<'_, AppState>,
+    filename: String,
+) -> Result<Option<String>, String> {
+    let graph = state.graph.lock().map_err(|e| e.to_string())?.clone();
+    tauri::async_runtime::spawn_blocking(move || {
+        graph.trash_asset_if_unused(&filename).map_err(|e| e.to_string())
+    })
+    .await
+    .map_err(|e| e.to_string())?
+}
+
 #[tauri::command(rename_all = "camelCase")]
 pub async fn list_asset_trash(
     state: State<'_, AppState>,

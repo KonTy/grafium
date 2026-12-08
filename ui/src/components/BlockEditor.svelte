@@ -14,6 +14,7 @@
   import { open as openExternal } from "@tauri-apps/plugin-shell";
   import {
     clearMarkdownImageWidth,
+    removeMarkdownImage,
     renderBlock,
     outlineListMarker,
     hydrateAssetMedia,
@@ -86,8 +87,10 @@
     assetPathFromImageUrl,
     imageIndexFromElement,
     imageSourceUrl,
+    localImageFilename,
     renderedImageBaseSize,
   } from "../lib/imageSizing";
+  import { trashAssetIfUnused } from "../lib/api";
   import { bulletToTodoContent, isTaskContent, normalizeTaskPrefix, splitBlockEnterContent } from "../lib/taskSyntax";
   import { isEmptyOrderedListItem, orderedListMarker, ORDERED_MARKER_LOOKAHEAD } from "../lib/orderedList";
   import { isEmptyEditorBlock } from "../lib/editorEmpty";
@@ -1068,6 +1071,23 @@
     await saveContent(nextContent);
   }
 
+  async function deleteImage(image: MenuImage) {
+    const next = removeMarkdownImage(block.content, image.index);
+    if (next === block.content) return;
+    try {
+      await saveContent(next);
+    } catch {
+      return;
+    }
+    const name = localImageFilename(image.markdownSrc);
+    if (!name) return;
+    try {
+      await trashAssetIfUnused(name);
+    } catch (e) {
+      console.error("Image removed, but its file could not be cleaned up:", e);
+    }
+  }
+
   /** What a right-click on a rendered image offers: its actions, and its size. */
   function renderedMenuSections({ target }: ContextMenuContext): ContextMenuSection[] | null {
     const img = target.closest("img.fc-img");
@@ -1093,6 +1113,7 @@
           },
           { id: "image.open", label: "Open Image", onSelect: () => runImageAction("open image", () => openImageExternally(image)) },
           { id: "image.save", label: "Save Image As...", onSelect: () => runImageAction("save image", () => saveImageAs(image)) },
+          { id: "image.delete", label: "Delete Image", danger: true, onSelect: () => void deleteImage(image) },
         ],
       },
       buildImageSizeSection({

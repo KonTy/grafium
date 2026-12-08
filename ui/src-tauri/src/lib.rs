@@ -1531,6 +1531,7 @@ pub fn run() {
             commands::assets::save_image_to_path,
             commands::assets::find_orphaned_assets,
             commands::assets::trash_assets,
+            commands::assets::trash_asset_if_unused,
             commands::assets::list_asset_trash,
             commands::assets::open_asset_trash_containing_folder,
             commands::assets::restore_trashed_assets,

@@ -77,3 +77,15 @@ export function assetPathFromImageUrl(urlText: string | null | undefined): strin
 export function imageSourceUrl(img: HTMLImageElement): string {
   return img.currentSrc || img.getAttribute("src") || img.dataset.src || "";
 }
+
+/** The bare filename of a graph-local image as written in Markdown; null for web or inline images. */
+export function localImageFilename(markdownSrc: string | null | undefined): string | null {
+  const src = (markdownSrc ?? "").trim().replace(/^<|>$/g, "");
+  if (!src || /^(https?:|data:|blob:|file:)/i.test(src)) return null;
+  const clean = src.split(/[?#]/)[0].replace(/\\/g, "/");
+  try {
+    return decodeURIComponent(clean.split("/").pop() ?? "") || null;
+  } catch {
+    return clean.split("/").pop() || null;
+  }
+}

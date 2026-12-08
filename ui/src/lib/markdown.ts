@@ -444,6 +444,15 @@ export function clearMarkdownImageWidth(content: string, imageIndex: number): st
   );
 }
 
+/** Drops the nth image (with its size attributes) from the Markdown. */
+export function removeMarkdownImage(content: string, imageIndex: number): string {
+  if (imageIndex < 0) return content;
+  let currentIndex = 0;
+  return transformMarkdownOutsideCode(content, (segment) =>
+    segment.replace(MARKDOWN_IMAGE_RE, (match) => (currentIndex++ === imageIndex ? "" : match))
+  );
+}
+
 // Media-aware image renderer: `![alt](path.ext)` becomes an <audio>/<video>/<img>
 // element depending on the file extension. This powers audio and video
 // flashcards (e.g. imported Anki pronunciation clips) as well as image cards.

@@ -30,7 +30,7 @@
   import { markdown } from "@codemirror/lang-markdown";
   import { applyBionicReaderToElement, bionicReaderEnabled, isBionicReaderEnabled } from "../lib/bionicReader";
   import { emojiIconCompletionSource } from "../lib/emojiIconCompletion";
-  import type { Page } from "../lib/api";
+  import { trashAssetIfUnused, type Page } from "../lib/api";
   import { loadPageSourceSession, type PageSourceSession } from "../lib/pageSourcePersistence";
   import { editorWriteLockExtension, registerEditorFlush } from "../lib/editorPersistence";
   import { openReadingNoteFromEvent, protectReadingNotePointer } from "../lib/readingNoteLinks";
@@ -41,6 +41,7 @@
   import {
     assetBaseDirFor,
     clearMarkdownImageWidth,
+    removeMarkdownImage,
     hydrateAssetMedia,
     renderBlock,
     outlineListMarker,
@@ -49,7 +50,7 @@
   import { registerContextMenu } from "../lib/contextMenuHost.svelte";
   import type { ContextMenuSection } from "../lib/contextMenuSections";
   import { buildImageSizeSection } from "../lib/imageMenu";
-  import { imageIndexFromElement, renderedImageBaseSize } from "../lib/imageSizing";
+  import { imageIndexFromElement, localImageFilename, renderedImageBaseSize } from "../lib/imageSizing";
   import { applyWritingEditorChanges, EDITOR_UNDO_MIN_DEPTH, markStructuralUndoBoundary, undoEditor, redoEditor } from "../lib/editorUndo";
   import {
     parsePageSourceMap,
@@ -94,6 +95,7 @@
     blockPreviewFrom: number;
     blockContent: string;
     imageIndex: number;
+    markdownSrc: string;
     baseWidth: number;
     baseHeight: number;
   }
@@ -205,20 +207,28 @@
         row.addEventListener("pointerdown", protectReadingNotePointer);
         view.focus();
       });
-      registerContextMenu(row, ({ target }): ContextMenuSection | null => {
+      registerContextMenu(row, ({ target }): ContextMenuSection[] | null => {
         const img = target.closest("img.fc-img");
         if (!(img instanceof HTMLImageElement) || !row.contains(img)) return null;
         const imageIndex = imageIndexFromElement(img);
         if (imageIndex === null) return null;
         const baseSize = renderedImageBaseSize(img, content.clientWidth);
-        return imageSizeSection({
+        const detail: UnifiedImageMenuDetail = {
           blockId: this.blockId,
           blockPreviewFrom: this.previewFrom,
           blockContent: this.content,
           imageIndex,
+          markdownSrc: img.dataset.markdownSrc ?? "",
           baseWidth: baseSize.width,
           baseHeight: baseSize.height,
-        });
+        };
+        return [
+          imageSizeSection(detail),
+          {
+            id: "image-delete",
+            items: [{ id: "image.delete", label: "Delete Image", danger: true, onSelect: () => void deleteImage(detail) }],
+          },
+        ];
       });
       queueMicrotask(() => {
         if (this.bionic) applyBionicReaderToElement(content);
@@ -455,6 +465,19 @@
     } catch (e) {
       error = `Failed to ${failure}: ${errorMessage(e)}`;
       console.error(`Failed to ${failure}:`, e);
+    }
+  }
+
+  /** Removes the image from the source, saves, then trashes its file if nothing else uses it. */
+  async function deleteImage(detail: UnifiedImageMenuDetail) {
+    changeImageMarkdown(detail, "delete image", () => removeMarkdownImage(detail.blockContent, detail.imageIndex));
+    if (error) return;
+    const name = localImageFilename(detail.markdownSrc);
+    if (!name || !(await saveSource())) return;
+    try {
+      await trashAssetIfUnused(name);
+    } catch (e) {
+      console.error("Image removed, but its file could not be cleaned up:", e);
     }
   }
 

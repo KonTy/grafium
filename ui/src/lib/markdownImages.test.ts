@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import {
   clearMarkdownImageWidth,
   hydrateAssetMedia,
+  removeMarkdownImage,
   renderBlock,
   setMarkdownImageWidth,
 } from "./markdown";
@@ -117,5 +118,14 @@ describe("markdown image rendering", () => {
       "![One](assets/one.png|240)\n![Two](assets/two.png){:width 480}",
       0,
     )).toBe("![One](assets/one.png)\n![Two](assets/two.png){:width 480}");
+  });
+});
+
+describe("removeMarkdownImage", () => {
+  it("removes only the chosen image and its size attributes", () => {
+    const text = "a ![x](assets/1.png){: width=40} b ![y](assets/2.png)";
+    expect(removeMarkdownImage(text, 0)).toBe("a  b ![y](assets/2.png)");
+    expect(removeMarkdownImage(text, 1)).toBe("a ![x](assets/1.png){: width=40} b ");
+    expect(removeMarkdownImage("```\n![c](a.png)\n```", 0)).toBe("```\n![c](a.png)\n```");
   });
 });

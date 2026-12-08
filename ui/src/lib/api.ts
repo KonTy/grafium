@@ -797,6 +797,11 @@ export function findOrphanedAssets(): Promise<AssetCleanupScan> {
 }
 
 /** Move reviewed, unchanged assets to graph-local trash after rechecking references. */
+/** Moves the file to the recoverable asset trash if no page mentions it any more. */
+export function trashAssetIfUnused(filename: string): Promise<string | null> {
+  return invoke("trash_asset_if_unused", { filename });
+}
+
 export function trashAssets(graphPath: string, assets: OrphanedAsset[]): Promise<AssetCleanupResult> {
   return invoke("trash_assets", { graphPath, assets });
 }

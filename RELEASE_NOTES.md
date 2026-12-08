@@ -1,5 +1,9 @@
 # Release notes
 
+## 0.0.232 - Delete images
+
+Right-click an image and choose **Delete Image**. It is removed from the page, and if no other page, note or database entry mentions the file, it is moved out of the graph's assets into the recoverable asset trash (`.grafium/asset-trash`) so it stops using space. Files still used elsewhere are left alone.
+
 ## 0.0.231 - Story map
 
 A new **Story map** tab in every book, built from your own pages (nothing extra is stored).

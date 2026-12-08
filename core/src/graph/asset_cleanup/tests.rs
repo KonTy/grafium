@@ -322,3 +322,28 @@ fn refuses_symlinked_sources_assets_and_trash() {
         assert_eq!(fs::read_dir(external.path()).unwrap().count(), 0);
     }
 }
+
+#[test]
+fn trashes_a_removed_image_only_when_nothing_else_mentions_it() {
+    let (_dir, graph) = setup();
+    put(&graph, "assets/used.png", b"used");
+    put(&graph, "assets/gone.png", b"gone");
+    put(&graph, "pages/a.md", b"- ![x](../assets/used.png)\n");
+    assert_eq!(graph.trash_asset_if_unused("used.png").unwrap(), None);
+    assert!(graph.root_dir.join("assets/used.png").exists());
+    assert_eq!(
+        graph.trash_asset_if_unused("gone.png").unwrap().as_deref(),
+        Some("assets/gone.png")
+    );
+    assert!(!graph.root_dir.join("assets/gone.png").exists());
+    assert!(graph.trash_asset_if_unused("../x.png").is_err());
+}
+
+#[test]
+fn leaves_ambiguous_filenames_alone() {
+    let (_dir, graph) = setup();
+    put(&graph, "assets/dup.png", b"one");
+    put(&graph, "pages/b/assets/dup.png", b"two");
+    assert_eq!(graph.trash_asset_if_unused("dup.png").unwrap(), None);
+    assert!(graph.root_dir.join("assets/dup.png").exists());
+}
