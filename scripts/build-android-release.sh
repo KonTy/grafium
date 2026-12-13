@@ -56,7 +56,7 @@ sdk_view="$repo_root/target/android-sdk-view"
 rm -rf "$sdk_view"
 mkdir -p "$sdk_view/ndk"
 for entry in "$ANDROID_HOME"/*; do
-  [[ "$(basename "$entry")" == ndk ]] || ln -s "$(cd "$entry" && pwd -P)" "$sdk_view/$(basename "$entry")"
+  [[ "$(basename "$entry")" == ndk ]] || ln -s "$(realpath "$entry")" "$sdk_view/$(basename "$entry")"
 done
 ln -s "$ndk_real" "$sdk_view/ndk/$NDK_VERSION"
 export ANDROID_HOME="$sdk_view" ANDROID_SDK_ROOT="$sdk_view" NDK_HOME="$sdk_view/ndk/$NDK_VERSION"

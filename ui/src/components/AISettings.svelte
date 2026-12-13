@@ -1,11 +1,11 @@
 <script lang="ts">
-  import { open } from "@tauri-apps/plugin-dialog";
-  import RuntimeRecovery from "./RuntimeRecovery.svelte";
+  import TabBar from "./TabBar.svelte";
+    import RuntimeRecovery from "./RuntimeRecovery.svelte";
   import RuntimeWarnings from "./RuntimeWarnings.svelte";
   import SettingsHelp from "./SettingsHelp.svelte";
   import ChatModelSettings from "./ChatModelSettings.svelte";
-  import EndpointModelDiscovery from "./EndpointModelDiscovery.svelte";
-  import { type EndpointModel, type ChatConnection } from "../lib/chatModels";
+  import ModelsDirectoryField from "./ModelsDirectoryField.svelte";
+  import { chatModelSettings, type ChatConnection } from "../lib/chatModels";
   import {
     aiGetConfig,
     aiSetConfig,
@@ -21,7 +21,7 @@
     type AiConfigPayload,
     type HealthStatus,
   } from "../lib/knowledge";
-  import { mediaGetConfig, mediaSetConfig, listLocalModels, type MediaConfigPayload, type LocalModelInfo } from "../lib/api";
+  import { mediaGetConfig, mediaSetConfig, listLocalModels, mediaWhisperDownloads, mediaDownloadWhisperModel, ocrToolsStatus, type MediaConfigPayload, type LocalModelInfo, type WhisperDownloadOption } from "../lib/api";
 
   let config = $state<AiConfig | null>(null);
   let health = $state<HealthStatus | null>(null);
@@ -33,25 +33,26 @@
   let indexCount = $state<number | null>(null);
   let message = $state("");
   let messageType = $state<"success" | "error">("success");
-  let endpointModels = $state<EndpointModel[]>([]);
-  let savingChatEndpoint = $state(false);
-  let chatSettings = $state<{ useConnection: (connection: ChatConnection) => Promise<void> }>();
-  $effect(() => {
-    localBaseUrl; localApiKey; cloudBaseUrl; cloudApiKey; mode; localProvider; cloudProvider;
-    endpointModels = [];
-  });
-  async function useEndpointInChat() {
-    savingChatEndpoint = true;
-    try {
-      const connection = $state.snapshot(editedEndpoint);
-      connection.models = $state.snapshot(endpointModels);
-      if (!chatSettings) throw new Error("Chat settings are still loading.");
-      await chatSettings.useConnection(connection);
-      message = "Endpoint saved for Chat; other AI settings are unchanged.";
-      messageType = "success";
-    } catch (cause) { message = `Could not save the Chat endpoint: ${String(cause)}`; messageType = "error"; }
-    finally { savingChatEndpoint = false; }
+  let connections = $state<ChatConnection[]>([]);
+  async function refreshConnections() {
+    try { connections = (await chatModelSettings()).connections; } catch { connections = []; }
   }
+  $effect(() => {
+    void refreshConnections();
+    window.addEventListener("chat-models-changed", refreshConnections);
+    return () => window.removeEventListener("chat-models-changed", refreshConnections);
+  });
+  const sameUrl = (a: string, b: string) => a.replace(/\/+$/, "") === b.replace(/\/+$/, "");
+  const notesConnection = $derived(connections.find(c => sameUrl(c.baseUrl, localBaseUrl)));
+  function useNotesConnection(id: string) {
+    const c = connections.find(x => x.id === id);
+    if (!c) return;
+    localProvider = "openai_compatible"; localBaseUrl = c.baseUrl; localApiKey = c.apiKey ?? "";
+    if (c.models.length && !c.models.some(m => m.id === llmModel)) llmModel = c.models[0].id;
+  }
+  const knownModels = $derived(
+    connections.filter(c => c.baseUrl === (mode === "local" ? localBaseUrl : cloudBaseUrl)).flatMap(c => c.models),
+  );
 
   // Form state
   let enabled = $state(false);
@@ -72,11 +73,6 @@
   let cloudEmbeddingBaseUrl = $state("");
   let cloudEmbeddingApiKey = $state("");
   let cloudEmbeddingModel = $state("text-embedding-3-small");
-  const editedEndpoint = $derived<ChatConnection>({
-    id: "provider-form", name: "Model server", models: [],
-    baseUrl: mode === "local" ? localBaseUrl : cloudBaseUrl,
-    apiKey: mode === "local" ? localApiKey : cloudApiKey,
-  });
   let conceptEdgePrompt = $state("");
   let defaultConceptEdgePrompt = $state("");
   let promptAdvancedOpen = $state(false);
@@ -116,6 +112,19 @@
     ollama: "http://localhost:11434",
   };
 
+  const CHAT_SOURCES = [
+    { id: "local", label: "Local (this computer)", hint: "Runs a model file from your models folder with the llama.cpp built into Grafium. Nothing leaves this computer." },
+    { id: "network", label: "Network (Spark, vLLM, Ollama)", hint: "Uses a server on your network or VPN, such as Spark, vLLM, LM Studio or Ollama. Add connections and enable the models you want in Chat." },
+    { id: "cloud", label: "Cloud", hint: "Uses a provider such as OpenAI or Anthropic with your API key. Prompts and the selected notes are sent to that provider." },
+  ] as const;
+  type ChatSource = (typeof CHAT_SOURCES)[number]["id"];
+  const chatSource = $derived<ChatSource>(mode === "cloud" ? "cloud" : localProvider === "huggingface" ? "local" : "network");
+  function selectChatSource(source: ChatSource) {
+    if (source === "cloud") { mode = "cloud"; return; }
+    mode = "local";
+    if (source === "local") selectLocalProvider("huggingface");
+    else if (localProvider === "huggingface") selectLocalProvider("openai_compatible");
+  }
   function selectLocalProvider(provider: string) {
     const knownDefaults = Object.values(LOCAL_BASE_URL_DEFAULTS);
     if (!localBaseUrl.trim() || knownDefaults.includes(localBaseUrl)) {
@@ -179,17 +188,16 @@
     }
   }
 
-  async function browseLocalModelsDir() {
-    const selected = await open({ directory: true, multiple: false, title: "Choose Models Directory" });
-    if (selected && typeof selected === "string") {
-      localModelsDir = selected;
-    }
-  }
+  let whisperDownloads = $state<WhisperDownloadOption[]>([]);
+  let whisperDownloadChoice = $state("ggml-large-v3-turbo.bin");
+  void mediaWhisperDownloads().then((o) => (whisperDownloads = o)).catch(() => {});
 
-  async function browseMediaModelsDir() {
-    const selected = await open({ directory: true, multiple: false, title: "Choose Models Directory" });
-    if (selected && typeof selected === "string") {
-      mediaModelsDir = selected;
+  async function downloadWhisperModel() {
+    try {
+      await mediaDownloadWhisperModel(whisperDownloadChoice, mediaModelsDir || undefined);
+      showMessage("Download started. Follow it in the Jobs view, then press Refresh.", "success");
+    } catch (e: any) {
+      showMessage("Could not start the download: " + e, "error");
     }
   }
 
@@ -210,6 +218,20 @@
     mediaModelsDir;
     void refreshMediaModelOptions();
   });
+
+  type AiTab = "chat" | "search" | "transcription" | "ocr";
+  const AI_TABS: { id: AiTab; label: string; hint: string }[] = [
+    { id: "chat", label: "Chat", hint: "Models that write, summarize and answer: on this computer, on your network, or in the cloud." },
+    { id: "search", label: "Search", hint: "The model that finds related notes by meaning." },
+    { id: "transcription", label: "Transcription", hint: "Turns audio and video into text on import." },
+    { id: "ocr", label: "Scanned PDFs", hint: "Reads PDFs that have no text layer." },
+  ];
+  let tab = $state<AiTab>("chat");
+  let ocrTools = $state<{ missing: string[] } | null>(null);
+  async function refreshOcrTools() {
+    try { ocrTools = await ocrToolsStatus(); } catch { ocrTools = null; }
+  }
+  $effect(() => { if (tab === "ocr" && !ocrTools) void refreshOcrTools(); });
 
   // Load config on mount
   $effect(() => {
@@ -405,15 +427,23 @@
   };
 </script>
 
-<div class="ai-settings" data-help-context="ai">
+<div class="ai-settings settings-form" data-help-context="ai">
+  <datalist id="ai-known-models">{#each knownModels as model (model.id)}<option value={model.id}>{model.name || model.id}</option>{/each}</datalist>
   <h3>AI / Knowledge Engine</h3>
-  <ChatModelSettings bind:this={chatSettings} />
+  {#if !isLoading}
+    <label class="toggle-row master-toggle">
+      <input type="checkbox" bind:checked={enabled} onchange={() => void saveConfig()} />
+      <span>Enable AI features</span>
+    </label>
+  {/if}
+  <TabBar tabs={AI_TABS} value={tab} label="AI settings" onChange={(id) => (tab = id)} />
+  <p class="field-hint tab-hint">{AI_TABS.find(t => t.id === tab)?.hint}</p>
 
   {#if isLoading}
     <div class="loading shimmer">Loading configuration...</div>
   {:else}
     <!-- Status -->
-    {#if health}
+    {#if health && (tab === "chat" || tab === "search")}
       <div class="status-bar" class:active={health.enabled && health.llm_available}>
         <span class="status-dot"></span>
         <span>
@@ -446,62 +476,40 @@
       <RuntimeWarnings warnings={health.runtime_warnings ?? []} details={[health.llm_load_error ?? "", speedError]} />
     {/if}
 
-    <!-- Enable toggle -->
-    <label class="toggle-row">
-      <input type="checkbox" bind:checked={enabled} />
-      <span>Enable AI features</span>
-    </label>
-
     {#if enabled}
-      <!-- Mode selection -->
+      <!-- Where Chat models come from: this computer, the network, or a cloud provider -->
+      {#if tab === "chat"}
       <div class="field-group">
         <div class="help-row">
-          <span class="field-label" id="ai-mode-label">Mode</span>
-          <SettingsHelp title="AI mode"><p>{MODE_DESCRIPTIONS[mode]}</p></SettingsHelp>
+          <span class="field-label" id="ai-source-label">Chat models from</span>
+          <SettingsHelp title="Where chat models come from"><p>{CHAT_SOURCES.find(c => c.id === chatSource)?.hint}</p></SettingsHelp>
         </div>
-        <div class="choice-row" role="group" aria-labelledby="ai-mode-label">
-          <button class="choice-btn" class:active={mode === "local"} onclick={() => (mode = "local")}>Local</button>
-          <button class="choice-btn" class:active={mode === "cloud"} onclick={() => (mode = "cloud")}>Cloud</button>
+        <div class="choice-row" role="group" aria-labelledby="ai-source-label">
+          {#each CHAT_SOURCES as c (c.id)}
+            <button class="choice-btn" class:active={chatSource === c.id} onclick={() => selectChatSource(c.id)}>{c.label}</button>
+          {/each}
         </div>
       </div>
+      {#if chatSource === "network"}<ChatModelSettings />{/if}
+      {/if}
 
       <!-- Local settings -->
-      {#if mode === "local"}
+      {#if mode === "local" && (tab === "chat" || tab === "search")}
         <div class="settings-section">
-          <h4>Local Provider</h4>
-          <div class="field-group">
-            <div class="help-row">
-              <span class="field-label" id="ai-local-provider-label">Provider</span>
-              <SettingsHelp title="Local AI provider"><p>{LOCAL_PROVIDER_DESCRIPTIONS[localProvider]}</p></SettingsHelp>
-            </div>
-            <div class="choice-row" role="group" aria-labelledby="ai-local-provider-label">
-              <button class="choice-btn" class:active={localProvider === "openai_compatible"} onclick={() => selectLocalProvider("openai_compatible")}>vLLM / OpenAI-compatible</button>
-              <button class="choice-btn" class:active={localProvider === "ollama"} onclick={() => selectLocalProvider("ollama")}>Ollama</button>
-              <button class="choice-btn" class:active={localProvider === "huggingface"} onclick={() => selectLocalProvider("huggingface")}>Embedded</button>
-            </div>
-          </div>
+          <h4>{tab === "chat" ? (chatSource === "network" ? "Server for notes AI (writing analysis, indexing)" : "Local chat model") : "Local search model"}</h4>
 
           {#if localProvider === "huggingface"}
             <!-- Embedded (llama.cpp): no server/URL/key involved at all. -->
+            <ModelsDirectoryField id="ai-local-models-dir" bind:value={localModelsDir} helpTitle="Local models directory" onRefresh={refreshLocalModelOptions}>
+              <p>Point this at a folder you already keep local models in (shared with Ollama, LM
+                Studio, another app, etc.) so Grafium never duplicates multi-gigabyte model files.
+                Leave blank to use Grafium's own managed models folder.</p>
+            </ModelsDirectoryField>
+            {#if tab === "chat"}
             <div class="field-group">
               <div class="help-row">
-                <label class="field-label" for="ai-local-models-dir">Models Directory</label>
-                <SettingsHelp title="Local models directory">
-                  <p>Point this at a folder you already keep local models in (shared with Ollama, LM
-                    Studio, another app, etc.) so Grafium never duplicates multi-gigabyte model files.
-                    Leave blank to use Grafium's own managed models folder.</p>
-                </SettingsHelp>
-              </div>
-              <div class="browse-row">
-                <input type="text" id="ai-local-models-dir" bind:value={localModelsDir} class="field-input" placeholder="e.g. ~/Documents/models — shared folder to search for model files" />
-                <button type="button" class="browse-btn" onclick={browseLocalModelsDir}>Browse...</button>
-                <button type="button" class="browse-btn" onclick={refreshLocalModelOptions} title="Re-scan this folder">Refresh</button>
-              </div>
-            </div>
-            <div class="field-group">
-              <div class="help-row">
-                <label class="field-label" for="ai-local-model-file">Embedded LLM Model File (GGUF)</label>
-                <SettingsHelp title="Embedded chat model">
+                <label class="field-label" for="ai-local-model-file">Chat model — writes, summarizes, answers</label>
+                <SettingsHelp title="Chat model">
                   <p>Download a chat GGUF file into the Models Directory above,
                     then hit Refresh — it'll show up here instead of needing to be typed by hand.</p>
                 </SettingsHelp>
@@ -524,12 +532,15 @@
                 </p>
               {/if}
             </div>
+            {/if}
+            {#if tab === "search"}
             <div class="field-group">
               <div class="help-row">
-                <label class="field-label" for="ai-local-embedding-model-file">Embedding Model File (GGUF)</label>
-                <SettingsHelp title="Embedding model">
-                  <p>Powers semantic search, indexing, and "Analyze this Page" — separate from the
-                    chat model above.</p>
+                <label class="field-label" for="ai-local-embedding-model-file">Search model — finds related notes by meaning</label>
+                <SettingsHelp title="Search model (embedding)">
+                  <p>A small model that turns each page into numbers describing its meaning, so Grafium
+                    can find related notes and power "Analyze this Page". It never writes text, and it
+                    is separate from the chat model above. If you switch it, pages are re-indexed.</p>
                   <p>Download an embedding GGUF file (e.g. nomic-embed-text-v1.5-GGUF or
                     bge-small-en-v1.5-gguf from Hugging Face) into the Models Directory above, then
                     hit Refresh.</p>
@@ -544,50 +555,45 @@
                 </select>
               {:else}
                 <p class="field-hint warning">
-                  No embedding GGUF file found yet, so semantic search / "Analyze this Page"
-                  is disabled.
+                  No search model found in this folder, so finding related notes and "Analyze this
+                  Page" are off. Add a small embedding model (for example nomic-embed-text-v1.5, 84 MB),
+                  then press Refresh.
                 </p>
               {/if}
             </div>
+            {/if}
           {:else}
             <!-- Ollama / vLLM-OpenAI-compatible: a real endpoint to reach. -->
+            {#if tab === "chat"}
             <div class="field-group">
-              <label class="field-label" for="ai-local-base-url">Base URL</label>
-              <input type="text" id="ai-local-base-url" bind:value={localBaseUrl} class="field-input" placeholder={LOCAL_BASE_URL_DEFAULTS[localProvider]} />
-            </div>
-            {#if localProvider === "openai_compatible"}
-              <div class="field-group">
-                <label class="field-label" for="ai-local-api-key">API Key (optional)</label>
-                <input type="password" id="ai-local-api-key" bind:value={localApiKey} class="field-input" placeholder="****** if endpoint requires auth" />
-              </div>
-              <EndpointModelDiscovery connection={editedEndpoint} onModels={models => { endpointModels = models; }} />
-              {#if endpointModels.length}
-                <button type="button" class="browse-btn" disabled={savingChatEndpoint} onclick={useEndpointInChat}>Save endpoint for Chat</button>
-              {/if}
-            {/if}
-            <div class="field-group">
-              <label class="field-label" for="ai-local-llm-model">LLM Model</label>
-              {#if endpointModels.length}
-                <select id="ai-local-llm-model" class="field-select" bind:value={llmModel}>
-                  {#if !endpointModels.some(model => model.id === llmModel)}<option value={llmModel}>{llmModel} — choose a discovered model</option>{/if}
-                  {#each endpointModels as model (model.id)}<option value={model.id}>{model.name || model.id}</option>{/each}
-                </select>
-              {:else}
-                <input type="text" id="ai-local-llm-model" bind:value={llmModel} class="field-input" placeholder="qwen2.5-coder-14b-instruct-awq, llama3.2, etc." />
-              {/if}
+              <label class="field-label" for="ai-notes-connection">Server</label>
+              <select id="ai-notes-connection" class="field-select" value={notesConnection?.id ?? ""} onchange={e => useNotesConnection(e.currentTarget.value)}>
+                <option value="" disabled>Choose a connection above</option>
+                {#each connections as c (c.id)}<option value={c.id}>{c.name || c.baseUrl}</option>{/each}
+              </select>
             </div>
             <div class="field-group">
-              <label class="field-label" for="ai-local-embedding-model">Embedding Model</label>
+              <label class="field-label" for="ai-local-llm-model">Model</label>
+              <select id="ai-local-llm-model" class="field-select" bind:value={llmModel} disabled={!notesConnection}>
+                {#if !notesConnection?.models.some(m => m.id === llmModel)}<option value={llmModel}>{llmModel}</option>{/if}
+                {#each notesConnection?.models ?? [] as m (m.id)}<option value={m.id}>{m.name || m.id}</option>{/each}
+              </select>
+            </div>
+            {:else}
+            <div class="field-group">
+              <label class="field-label" for="ai-local-embedding-model">Search model (embedding)</label>
               <input type="text" id="ai-local-embedding-model" bind:value={embeddingModel} class="field-input" placeholder="nomic-embed-text" />
             </div>
+            {/if}
           {/if}
         </div>
       {/if}
 
       <!-- Cloud settings -->
-      {#if mode === "cloud"}
+      {#if mode === "cloud" && (tab === "chat" || tab === "search")}
         <div class="settings-section">
-          <h4>Cloud Provider</h4>
+          <h4>{tab === "chat" ? "Cloud chat model" : "Cloud search model"}</h4>
+          {#if tab === "chat"}
           <div class="field-group">
             <span class="field-label" id="ai-cloud-provider-label">Provider</span>
             <div class="choice-row" role="group" aria-labelledby="ai-cloud-provider-label">
@@ -602,26 +608,14 @@
           </div>
           <div class="field-group">
             <label class="field-label" for="ai-cloud-model">Model</label>
-            {#if cloudProvider === "openai_compatible" && endpointModels.length}
-              <select id="ai-cloud-model" class="field-select" bind:value={cloudLlmModel}>
-                {#if !endpointModels.some(model => model.id === cloudLlmModel)}<option value={cloudLlmModel}>{cloudLlmModel} — choose a discovered model</option>{/if}
-                {#each endpointModels as model (model.id)}<option value={model.id}>{model.name || model.id}</option>{/each}
-              </select>
-            {:else}
-              <input type="text" id="ai-cloud-model" bind:value={cloudLlmModel} class="field-input"
-                placeholder={cloudProvider === "openai" ? "gpt-4o" : "claude-sonnet-4-20250514"} />
-            {/if}
+            <input type="text" id="ai-cloud-model" bind:value={cloudLlmModel} list="ai-known-models" class="field-input"
+              placeholder={cloudProvider === "openai" ? "gpt-4o" : "claude-sonnet-4-20250514"} />
           </div>
           <div class="field-group">
             <label class="field-label" for="ai-cloud-api-key">API Key</label>
             <input type="password" id="ai-cloud-api-key" bind:value={cloudApiKey} class="field-input" placeholder="sk-..." />
           </div>
-          {#if cloudProvider === "openai_compatible"}
-            <EndpointModelDiscovery connection={editedEndpoint} onModels={models => { endpointModels = models; }} />
-            {#if endpointModels.length}
-              <button type="button" class="browse-btn" disabled={savingChatEndpoint} onclick={useEndpointInChat}>Save endpoint for Chat</button>
-            {/if}
-          {/if}
+          {:else}
           <div class="field-group">
             <span class="field-label" id="ai-cloud-embedding-provider-label">Embedding Provider</span>
             <div class="choice-row" role="group" aria-labelledby="ai-cloud-embedding-provider-label">
@@ -641,10 +635,12 @@
             <label class="field-label" for="ai-cloud-embedding-api-key">Embedding API Key (optional)</label>
             <input type="password" id="ai-cloud-embedding-api-key" bind:value={cloudEmbeddingApiKey} class="field-input" placeholder="defaults to cloud API key" />
           </div>
+          {/if}
         </div>
       {/if}
 
 
+      {#if tab === "chat"}
       <div class="settings-section field-group">
         <div class="help-row">
           <button class="advanced-toggle" type="button" onclick={() => (writingPromptOpen = !writingPromptOpen)} aria-expanded={writingPromptOpen}>
@@ -703,11 +699,15 @@
         {/if}
       </div>
 
+      {/if}
+
       <!-- Actions -->
+      {#if tab === "chat" || tab === "search"}
       <div class="actions-section">
         <button class="action-btn primary" onclick={saveConfig} disabled={isSaving}>
           {isSaving ? "Saving..." : "Save Configuration"}
         </button>
+        {#if tab === "search"}
         <button
           class="action-btn"
           onclick={indexAll}
@@ -721,9 +721,11 @@
         <button class="action-btn" onclick={createSchemas}>
           Create Default Schemas
         </button>
+        {/if}
       </div>
+      {/if}
 
-      {#if indexCount !== null}
+      {#if tab === "search" && indexCount !== null}
         <div class="index-result">Indexed {indexCount} chunks into vector store.</div>
       {/if}
     {/if}
@@ -732,9 +734,10 @@
          chat/search "Enable AI features" toggle above, since importing a
          video and transcribing it locally doesn't need chat or search at
          all, and is the thing "Import Video" reaches for regardless. -->
+    {#if tab === "transcription"}
     <div class="settings-section">
       <div class="help-row">
-        <h4>Whisper Transcription (video/audio import)</h4>
+        <h4>Transcription model (Whisper) — video/audio import</h4>
         <SettingsHelp title="Whisper transcription">
           <p>When importing a video/audio URL, Grafium scrapes existing captions
             first (fast, free). If none exist, it falls back to transcribing the
@@ -746,27 +749,18 @@
         <span>Fall back to local Whisper transcription when no captions exist</span>
       </label>
       {#if mediaEnabled}
-        <div class="field-group">
-          <div class="help-row">
-            <label class="field-label" for="media-models-dir">Models Directory</label>
-            <SettingsHelp title="Whisper models directory">
-              <p>Point this at a folder you already keep local models in so Grafium never duplicates
-                multi-gigabyte model files. Leave blank to use Grafium's own managed models folder
-                (the same one Embedded local chat uses).</p>
-            </SettingsHelp>
-          </div>
-          <div class="browse-row">
-            <input type="text" id="media-models-dir" bind:value={mediaModelsDir} class="field-input" placeholder="e.g. ~/Documents/models — shared folder to search for model files" />
-            <button type="button" class="browse-btn" onclick={browseMediaModelsDir}>Browse...</button>
-            <button type="button" class="browse-btn" onclick={refreshMediaModelOptions} title="Re-scan this folder">Refresh</button>
-          </div>
-        </div>
+        <ModelsDirectoryField id="media-models-dir" bind:value={mediaModelsDir} helpTitle="Whisper models directory" onRefresh={refreshMediaModelOptions}>
+          <p>Point this at a folder you already keep local models in so Grafium never duplicates
+            multi-gigabyte model files. Leave blank to use Grafium's own managed models folder
+            (the same one Embedded local chat uses).</p>
+        </ModelsDirectoryField>
         <div class="field-group">
           <div class="help-row">
             <label class="field-label" for="media-model-file">Whisper Model File</label>
             <SettingsHelp title="Whisper model file">
               <p>Download a Whisper model into the Models Directory above
-                (e.g. ggml-base.en.bin), then hit Refresh.</p>
+                (e.g. ggml-base.en.bin), then hit Refresh. Or pick one below and let Grafium download it
+                from Hugging Face (whisper.cpp) into that folder.</p>
             </SettingsHelp>
           </div>
           {#if mediaModelOptions.length > 0}
@@ -781,6 +775,16 @@
               No Whisper model files found yet in the Models Directory above.
             </p>
           {/if}
+          {#if whisperDownloads.length > 0}
+            <div class="browse-row">
+              <select bind:value={whisperDownloadChoice} class="field-select" aria-label="Whisper model to download">
+                {#each whisperDownloads as d (d.file_name)}
+                  <option value={d.file_name}>{d.label}</option>
+                {/each}
+              </select>
+              <button type="button" class="browse-btn" onclick={downloadWhisperModel}>Download from Hugging Face</button>
+            </div>
+          {/if}
         </div>
         <div class="field-group">
           <label class="field-label" for="media-language">Language (optional)</label>
@@ -793,6 +797,27 @@
         </button>
       </div>
     </div>
+    {/if}
+
+    {#if tab === "ocr"}
+    <div class="settings-section">
+      <div class="help-row">
+        <h4>Scanned PDFs (OCR)</h4>
+        <SettingsHelp title="OCR for scanned PDFs">
+          <p>When a PDF has no text layer, Grafium rasterizes each page and reads it with the
+            Tesseract program. It needs <code>pdftoppm</code> (poppler) and <code>tesseract</code> on your PATH.</p>
+          <p>A vision-model proofreading pass is planned; it needs a vision-capable model and is not available yet.</p>
+        </SettingsHelp>
+      </div>
+      {#if ocrTools}
+        <p class="field-hint" class:warning={ocrTools.missing.length > 0}>
+          {#if ocrTools.missing.length === 0}Ready: Tesseract and pdftoppm were found.
+          {:else}Missing: {ocrTools.missing.join(", ")}. Install them to import scanned PDFs.{/if}
+        </p>
+      {/if}
+      <button type="button" class="browse-btn" onclick={refreshOcrTools}>Check again</button>
+    </div>
+    {/if}
 
     {#if message}
       <div class="message" class:error={messageType === "error"}>
@@ -803,15 +828,9 @@
 </div>
 
 <style>
-  .help-row {
-    display: flex;
-    align-items: center;
-    gap: 8px;
-  }
+  .master-toggle { margin: 4px 0 8px; }
+  .tab-hint { margin: 4px 0 8px; }
 
-  .help-row h4 {
-    margin: 0;
-  }
 
   .ai-settings {
     display: flex;
@@ -876,45 +895,11 @@
     opacity: 1;
   }
 
-  .toggle-row {
-    display: flex;
-    align-items: center;
-    gap: 8px;
-    font-size: 14px;
-    cursor: pointer;
-    color: var(--text-primary, #fff);
-  }
 
-  .settings-section {
-    background: var(--bg-tertiary, #252535);
-    border-radius: 8px;
-    padding: 12px;
-    display: flex;
-    flex-direction: column;
-    gap: 8px;
-  }
 
-  .field-group {
-    display: flex;
-    flex-direction: column;
-    gap: 4px;
-  }
 
-  .field-label {
-    font-size: 12px;
-    color: var(--text-muted, #888);
-  }
 
-  .field-hint {
-    font-size: 11px;
-    color: var(--text-muted, #888);
-    margin: 2px 0 0;
-    line-height: 1.4;
-  }
 
-  .field-hint.warning {
-    color: #fbbf24;
-  }
 
   .advanced-toggle {
     display: flex;
@@ -970,78 +955,16 @@
     font-weight: 500;
   }
 
-  .field-input {
-    background: var(--bg-secondary, #1e1e2e);
-    border: 1px solid var(--border-color, #333);
-    color: var(--text-primary, #fff);
-    padding: 8px 10px;
-    border-radius: 6px;
-    font-size: 13px;
-    outline: none;
-  }
 
-  .choice-row {
-    display: flex;
-    flex-wrap: wrap;
-    gap: 8px;
-  }
 
-  .choice-btn {
-    background: var(--bg-input, #252536);
-    border: 1px solid var(--border, #333);
-    color: var(--text-primary, #fff);
-    border-radius: 6px;
-    padding: 7px 10px;
-    font-size: 12px;
-    cursor: pointer;
-  }
 
-  .choice-btn.active {
-    background: color-mix(in srgb, var(--accent, #7c3aed) 22%, var(--bg-input, #252536));
-    border-color: var(--accent, #7c3aed);
-  }
 
-  .field-input:focus {
-    border-color: var(--accent-color, #7c3aed);
-  }
 
-  .field-select {
-    background: var(--bg-secondary, #1e1e2e);
-    border: 1px solid var(--border-color, #333);
-    color: var(--text-primary, #fff);
-    padding: 8px 10px;
-    border-radius: 6px;
-    font-size: 13px;
-    outline: none;
-  }
 
-  .field-select:focus {
-    border-color: var(--accent-color, #7c3aed);
-  }
 
-  .browse-row {
-    display: flex;
-    gap: 8px;
-  }
 
-  .browse-row .field-input {
-    flex: 1;
-  }
 
-  .browse-btn {
-    background: var(--bg-input, #252536);
-    border: 1px solid var(--border, #333);
-    color: var(--text-primary, #fff);
-    border-radius: 6px;
-    padding: 7px 10px;
-    font-size: 12px;
-    cursor: pointer;
-    white-space: nowrap;
-  }
 
-  .browse-btn:hover {
-    border-color: var(--accent, #7c3aed);
-  }
 
   .actions-section {
     display: flex;
@@ -1049,34 +972,10 @@
     gap: 8px;
   }
 
-  .action-btn {
-    background: var(--bg-tertiary, #252535);
-    border: 1px solid var(--border-color, #333);
-    color: var(--text-primary, #fff);
-    padding: 8px 14px;
-    border-radius: 6px;
-    cursor: pointer;
-    font-size: 13px;
-    transition: background 0.15s;
-  }
 
-  .action-btn:hover:not(:disabled) {
-    background: var(--bg-hover, #2a2a3e);
-  }
 
-  .action-btn:disabled {
-    opacity: 0.5;
-    cursor: not-allowed;
-  }
 
-  .action-btn.primary {
-    background: var(--accent-color, #7c3aed);
-    border-color: transparent;
-  }
 
-  .action-btn.primary:hover:not(:disabled) {
-    opacity: 0.9;
-  }
 
   .index-result {
     font-size: 12px;
@@ -1084,18 +983,5 @@
     padding: 4px 0;
   }
 
-  .message {
-    font-size: 12px;
-    padding: 8px 12px;
-    border-radius: 6px;
-    background: rgba(74, 222, 128, 0.1);
-    border: 1px solid rgba(74, 222, 128, 0.3);
-    color: #4ade80;
-  }
 
-  .message.error {
-    background: rgba(220, 38, 38, 0.1);
-    border: 1px solid rgba(220, 38, 38, 0.3);
-    color: #f87171;
-  }
 </style>

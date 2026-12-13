@@ -1,7 +1,7 @@
 //! Tauri commands for the Knowledge Engine — AI, references, vector search, schemas.
 
 use grafium_core::ai::config::{
-    AiConfig, AiMode, CloudConfig, LocalConfig, LocalEmbeddingSettings, LocalLlmSettings,
+    AiConfig, AiMode, CloudConfig, EmbeddingEndpoint, LocalConfig, LocalEmbeddingSettings, LocalLlmSettings,
     ProviderType, ReferenceConfig,
 };
 use grafium_core::ai::references::{chunk_blocks_by_content_size, PageReferencesMeta};
@@ -999,6 +999,10 @@ pub struct AiConfigPayload {
     /// `ModelKind::Llm`, so an "Embedded" provider can do semantic search /
     /// "Research this page" on its own. See `LocalEmbeddingSettings`.
     pub local_embedding_model_path: Option<String>,
+    /// Independent provider for the search model; absent follows `local_provider`.
+    pub local_embedding_provider: Option<String>,
+    pub local_embedding_base_url: Option<String>,
+    pub local_embedding_api_key: Option<String>,
     /// Shared directory to search for local model files (embedded LLM
     /// GGUF, and in future Whisper) instead of Grafium's own managed
     /// `<data_dir>/models` folder — lets a user point at e.g.
@@ -1131,6 +1135,22 @@ pub async fn ai_set_config(
         embedding_model: payload
             .embedding_model
             .unwrap_or_else(|| "nomic-embed-text".to_string()),
+        embedding_endpoint: payload.local_embedding_provider.as_deref().map(|name| {
+            let provider = parse_provider(name);
+            let default_url = match provider {
+                ProviderType::Ollama => "http://localhost:11434",
+                _ => "http://localhost:8000/v1",
+            };
+            EmbeddingEndpoint {
+                provider,
+                base_url: payload
+                    .local_embedding_base_url
+                    .clone()
+                    .filter(|url| !url.trim().is_empty())
+                    .unwrap_or_else(|| default_url.to_string()),
+                api_key: payload.local_embedding_api_key.clone().filter(|k| !k.is_empty()),
+            }
+        }),
     });
 
     let cloud = if let (Some(provider), Some(model)) =

@@ -20,7 +20,7 @@ pub(crate) fn configuration(config: &AiConfig) -> Result<(RuntimeSettings, Memor
                     credentials.insert("local", key);
                 }
                 settings.chat = Some(local_profile(local, false)?);
-                settings.embeddings = Some(local_profile(local, true)?);
+                settings.embeddings = Some(local_embedding_profile(local, &mut credentials)?);
             }
         }
         AiMode::Cloud => {
@@ -35,12 +35,7 @@ pub(crate) fn configuration(config: &AiConfig) -> Result<(RuntimeSettings, Memor
                 if let Some(key) = &local.api_key {
                     credentials.insert("local", key);
                 }
-                if matches!(
-                    local.provider,
-                    ProviderType::Ollama | ProviderType::OpenAiCompatible
-                ) {
-                    settings.embeddings = Some(local_profile(local, true)?);
-                }
+                settings.embeddings = Some(local_embedding_profile(local, &mut credentials)?);
             }
             if let Some(cloud) = &config.cloud {
                 collect_cloud_credentials(cloud, &mut credentials);
@@ -49,6 +44,28 @@ pub(crate) fn configuration(config: &AiConfig) -> Result<(RuntimeSettings, Memor
         }
     }
     Ok((settings, credentials))
+}
+
+/// Search embeddings honor their own provider choice when one is saved.
+fn local_embedding_profile(
+    local: &LocalConfig,
+    credentials: &mut MemoryCredentials,
+) -> Result<BackendSettings> {
+    let Some(endpoint) = &local.embedding_endpoint else {
+        return local_profile(local, true);
+    };
+    let mut effective = local.clone();
+    effective.provider = endpoint.provider.clone();
+    effective.base_url = endpoint.base_url.clone();
+    effective.api_key = endpoint.api_key.clone();
+    let mut profile = local_profile(&effective, true)?;
+    if let (Some(key), BackendSettings::OpenAiCompatible { credential_ref, .. }) =
+        (&endpoint.api_key, &mut profile)
+    {
+        credentials.insert("local-embeddings", key);
+        *credential_ref = Some("local-embeddings".into());
+    }
+    Ok(profile)
 }
 
 fn local_profile(local: &LocalConfig, embedding: bool) -> Result<BackendSettings> {
@@ -209,5 +226,29 @@ mod tests {
         assert!(
             matches!(settings.chat, Some(BackendSettings::OpenAiCompatible { model, .. }) if model == "saved-model")
         );
+    }
+
+    #[test]
+    fn cloud_chat_can_use_a_network_search_model_with_its_own_key() {
+        use crate::ai::config::EmbeddingEndpoint;
+        let mut config = AiConfig {
+            enabled: true,
+            mode: AiMode::Hybrid,
+            ..Default::default()
+        };
+        let local = config.local.as_mut().unwrap();
+        local.provider = ProviderType::HuggingFace;
+        local.embedding_endpoint = Some(EmbeddingEndpoint {
+            provider: ProviderType::OpenAiCompatible,
+            base_url: "http://spark:8000/v1".into(),
+            api_key: Some("synthetic-search-key".into()),
+        });
+        let (settings, _) = configuration(&config).unwrap();
+        assert!(matches!(
+            settings.embeddings,
+            Some(BackendSettings::OpenAiCompatible { ref base_url, ref credential_ref, .. })
+                if base_url == "http://spark:8000/v1"
+                    && credential_ref.as_deref() == Some("local-embeddings")
+        ));
     }
 }

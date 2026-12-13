@@ -30,18 +30,6 @@
       ? `loaded:${settings.defaultLoadedConnectionId}` : modelSelectionValue(settings.defaultModel);
   }
 
-  export async function useConnection(connection: ChatConnection) {
-    if (!loaded || busy) throw new Error("Wait for Chat settings to finish loading or saving.");
-    const existing = settings.connections.find(value => value.baseUrl.replace(/\/+$/, "") === connection.baseUrl.replace(/\/+$/, ""));
-    const saved = { ...connection, id: existing?.id || crypto.randomUUID(), name: existing?.name || connection.name };
-    settings.connections = [...settings.connections.filter(value => value.id !== saved.id), saved];
-    catalogs = { ...catalogs, [saved.id]: saved.models };
-    if (saved.models.some(model => model.owned_by === "spark-model-gateway")) {
-      settings.defaultLoadedConnectionId = saved.id; settings.defaultModel = null;
-    }
-    if (!await save()) throw new Error(error);
-  }
-
   async function save(): Promise<boolean> {
     if (busy) return false;
     busy = true; error = ""; message = "";
@@ -116,7 +104,7 @@
           settings.defaultLoadedConnectionId = value.startsWith("loaded:") ? value.slice(7) : null;
           settings.defaultModel = settings.defaultLoadedConnectionId ? null : parseModelSelection(value);
         }}>
-        <option value="">Configured AI model</option>
+        <option value="">Local or Cloud model set above</option>
         {#if settings.defaultModel && !selectedEndpointModel(settings, settings.defaultModel)}
           <option value={modelSelectionValue(settings.defaultModel)}>Unavailable default — choose another model</option>
         {/if}
@@ -124,7 +112,7 @@
           <option value={`loaded:${settings.defaultLoadedConnectionId}`}>Unavailable loaded-model default — choose a connection</option>
         {/if}
         {#each settings.connections as connection (connection.id)}
-          <optgroup label={connection.name || "New connection"}>
+          <optgroup label={`Network — ${connection.name || "New connection"}`}>
             {#if connection.models.some(model => model.owned_by === "spark-model-gateway")}
               <option value={`loaded:${connection.id}`}>Use currently loaded model — {connection.name}</option>
             {/if}

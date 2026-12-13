@@ -3,6 +3,11 @@
 //! This is the "knowledge OS" layer that sits above individual graphs.
 
 pub mod assistant_scope;
+pub mod book_ai;
+pub mod book_epub;
+pub mod book_map;
+pub mod book_project;
+pub mod book_style;
 pub mod chat_title;
 pub mod collections;
 pub mod conversation;

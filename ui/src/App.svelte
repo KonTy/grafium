@@ -28,6 +28,7 @@
   import PrivateReaderToolbar from "./components/PrivateReaderToolbar.svelte";
   import PrivateReaderBook from "./components/PrivateReaderBook.svelte";
   import PrivateReaderLibrary from "./components/PrivateReaderLibrary.svelte";
+  import BookShelf from "./components/BookShelf.svelte";
   import { privateLibrary, refreshPrivateLibrary, type ReaderBook, type ReaderBookmark } from "./lib/privateReader";
   import { libraryBookmarkJournalSnippet, routeLibraryLink } from "./lib/libraryLinks";
   import { studyClockItem } from "./lib/studyLibrary";
@@ -91,6 +92,14 @@
 
   let shuttingDown = $state(false);
   let privateBookId = $state<string | null>(null);
+  let libraryShelf = $state<"reading" | "books">("reading");
+  let bookView = $state<{ id: string | null; tab: string }>({ id: null, tab: "" });
+  let bookViewKey = $state(0);
+
+  function onBookView(id: string | null, tab: string) {
+    bookView = { id, tab };
+    pushHistoryEntry({ kind: "library", scrollTop: 0, shelf: "books", bookView });
+  }
   let privateBookmarkId = $state<string | undefined>();
   let privateOpenTarget = $state<{ nonce: number; bookId: string; trackId?: string | null; startMs?: number | null; quote?: string | null; chapter?: string | null } | null>(null);
   let privateLibraryRef: { focusSearch: () => boolean } | undefined = $state();
@@ -422,6 +431,8 @@
     sourcePageTitle?: string;
     conversationId?: string | null;
     bookId?: string;
+    shelf?: "reading" | "books";
+    bookView?: { id: string | null; tab: string };
   };
 
   type LinkNavigateDetail = {
@@ -812,7 +823,7 @@
       return { kind: "studies", scrollTop: currentScrollTop() };
     }
     if (currentView === "library") {
-      return { kind: "library", scrollTop: currentScrollTop(), bookId: privateBookId ?? undefined };
+      return { kind: "library", scrollTop: currentScrollTop(), bookId: privateBookId ?? undefined, shelf: libraryShelf, bookView };
     }
     if (currentView === "settings") {
       return { kind: "settings", scrollTop: currentScrollTop() };
@@ -1346,6 +1357,14 @@
     }
   }
 
+  // Focus may be on <body>; the deepest mounted writing area is the visible tab.
+  function openWritingContext(): HelpContext | null {
+    if (currentView !== "library") return null;
+    const all = document.querySelectorAll('[data-help-context^="writing"]');
+    const value = all.length ? all[all.length - 1].getAttribute("data-help-context") : null;
+    return isHelpContext(value) ? value : null;
+  }
+
   function openCurrentContextualHelp(eventTarget: EventTarget | null) {
     const section =
       eventTarget instanceof Element
@@ -1355,6 +1374,7 @@
     const currentContext: HelpContext =
       context ||
       (document.querySelector('[data-help-context="iq"]') ? "iq" : null) ||
+      openWritingContext() ||
       (currentView === "library" && privateBookId ? "reader" : null) ||
       ((
         {
@@ -1885,6 +1905,14 @@
       loading = false;
       error = null;
       if (!skipHistory) pushHistoryEntry({ kind: "library", scrollTop: 0 });
+      if (restoreEntry?.shelf) {
+        libraryShelf = restoreEntry.shelf;
+        bookView = restoreEntry.bookView ?? { id: null, tab: "" };
+        bookViewKey += 1;
+      } else if (!restoreEntry) {
+        bookView = { id: null, tab: "" };
+        bookViewKey += 1;
+      }
       if (restoreEntry?.bookId) {
         try {
           await refreshPrivateLibrary();
@@ -2237,6 +2265,7 @@
       showImportMediaDialog = false;
       importMediaUrl = "";
       showToast("Media import job added", "info");
+      void navigateToPage("__jobs__");
     } catch (e) {
       importMediaError = e instanceof Error ? e.message : String(e);
     } finally {
@@ -2597,8 +2626,16 @@
             onActivity={() => studyClock?.activity()} />
         {/key}
       {:else}
+        <div class="shelf-switch" role="tablist" aria-label="Library shelf">
+          <button type="button" role="tab" class:active={libraryShelf === "reading"} aria-selected={libraryShelf === "reading"} onclick={() => (libraryShelf = "reading")}>Reading</button>
+          <button type="button" role="tab" class:active={libraryShelf === "books"} aria-selected={libraryShelf === "books"} onclick={() => (libraryShelf = "books")}>My books</button>
+        </div>
+        {#if libraryShelf === "books"}
+          <div data-help-context="writing">{#key bookViewKey}<BookShelf initialId={bookView.id} initialTab={bookView.tab} onView={onBookView} onNavigate={handleNavigate} />{/key}</div>
+        {:else}
         <PrivateReaderLibrary bind:this={privateLibraryRef} onOpen={(bookId, position) => { void openPrivateBook(bookId, undefined, position); }}
           onSettings={openPrivateLibrarySettings} onAddToStudies={book => { void addLibraryToStudies(book); }} />
+        {/if}
       {/if}
     {:else if currentView === "studies"}
       {#if activeStudy}
@@ -2917,6 +2954,7 @@
         onQueued={() => {
           showImportBooksDialog = false;
           showToast("Book import job added", "info");
+          void navigateToPage("__jobs__");
         }}
       />
     {/snippet}
@@ -3013,6 +3051,9 @@
 {/if}
 
 <style>
+  .shelf-switch { display: flex; gap: 6px; padding: 8px 16px 0; }
+  .shelf-switch button { background: none; border: 1px solid var(--border); border-radius: 999px; padding: 4px 14px; color: var(--text-secondary); cursor: pointer; font: inherit; }
+  .shelf-switch button.active { color: var(--text-primary); border-color: var(--accent); font-weight: 600; }
   .study-session-controls { position: sticky; top: 0; z-index: 20; }
   .study-session-bar {
     display: flex;

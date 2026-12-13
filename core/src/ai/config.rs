@@ -168,6 +168,19 @@ pub struct LocalConfig {
     /// to get an embedder. See `LocalEmbeddingSettings`.
     #[serde(default)]
     pub local_embedding: LocalEmbeddingSettings,
+    /// Where search embeddings come from when that differs from the chat
+    /// provider above (e.g. network chat with an embedded search model).
+    /// `None` keeps the older behavior of following `provider`.
+    #[serde(default)]
+    pub embedding_endpoint: Option<EmbeddingEndpoint>,
+}
+
+/// An independent provider choice for the search (embedding) model.
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct EmbeddingEndpoint {
+    pub provider: ProviderType,
+    pub base_url: String,
+    pub api_key: Option<String>,
 }
 
 impl Default for LocalConfig {
@@ -181,6 +194,7 @@ impl Default for LocalConfig {
             models_dir: None,
             local_llm: LocalLlmSettings::default(),
             local_embedding: LocalEmbeddingSettings::default(),
+            embedding_endpoint: None,
         }
     }
 }

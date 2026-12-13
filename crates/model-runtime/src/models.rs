@@ -495,11 +495,28 @@ impl LocalModelRef {
 /// download a model and where to put it — shown the first time a feature
 /// needing a local model is used with nothing configured yet.
 fn model_not_found_hint(models_dir: &Path, kind: ModelKind) -> String {
+    if !models_dir.exists() && kind != ModelKind::Unknown {
+        return format!(
+            "The models folder {} does not exist. It may have been moved or deleted, or its drive \
+             may not be mounted. In Settings \u{2192} AI / Knowledge Engine, set the Models Directory \
+             to the folder that holds your {} model(s), or choose a model file directly.",
+            models_dir.display(),
+            match kind {
+                ModelKind::Whisper => "Whisper",
+                ModelKind::Llm => "LLM",
+                ModelKind::Embedding => "embedding",
+                ModelKind::Reranker => "reranker",
+                ModelKind::Unknown => "",
+            }
+        );
+    }
     match kind {
         ModelKind::Whisper => format!(
-            "No Whisper model found in {}. Download one (e.g. ggml-base.en.bin or ggml-medium.bin) \
-             from https://huggingface.co/ggerganov/whisper.cpp/tree/main and either place it in that \
-             directory or import it from Settings.",
+            "No Whisper model found in {}. Easiest fix: Settings \u{2192} AI / Knowledge Engine \u{2192} \
+             Transcription \u{2192} \"Download from Hugging Face\" (recommended: ggml-large-v3-turbo.bin, \
+             1.6 GB; ggml-base.en.bin is 150 MB and English-only). Or download a ggml-*.bin file from \
+             https://huggingface.co/ggerganov/whisper.cpp/tree/main into that folder, or point Models \
+             Directory at the folder that already has one.",
             models_dir.display()
         ),
         ModelKind::Llm => format!(
@@ -2061,6 +2078,22 @@ mod tests {
         let dir = test_dir();
         let missing = dir.path().join("does-not-exist");
         assert!(scan_models_dir(&missing).unwrap().is_empty());
+    }
+
+    #[test]
+    fn missing_models_folder_error_says_the_folder_is_missing() {
+        let dir = test_dir();
+        let missing = dir.path().join("moved-away");
+        let error = resolve_model(None, &missing, ModelKind::Whisper)
+            .unwrap_err()
+            .to_string();
+        assert!(error.contains("does not exist"), "{error}");
+        assert!(error.contains("Models Directory"), "{error}");
+
+        let empty = resolve_model(None, dir.path(), ModelKind::Whisper)
+            .unwrap_err()
+            .to_string();
+        assert!(empty.contains("No Whisper model found"), "{empty}");
     }
 
     #[test]

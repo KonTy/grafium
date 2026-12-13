@@ -877,6 +877,24 @@ export function mediaSetConfig(payload: MediaConfigPayload): Promise<void> {
   return invoke("media_set_config", { payload });
 }
 
+export interface WhisperDownloadOption {
+  file_name: string;
+  label: string;
+}
+
+export function ocrToolsStatus(): Promise<{ missing: string[] }> {
+  return invoke("ocr_tools_status");
+}
+
+export function mediaWhisperDownloads(): Promise<WhisperDownloadOption[]> {
+  return invoke("media_whisper_downloads");
+}
+
+// Starts a background job; progress shows in the Jobs view.
+export function mediaDownloadWhisperModel(fileName: string, modelsDir?: string): Promise<string> {
+  return invoke("media_download_whisper_model", { fileName, modelsDir });
+}
+
 // Local model library (browse locally-downloaded model files for dropdowns)
 export interface LocalModelInfo {
   file_name: string;

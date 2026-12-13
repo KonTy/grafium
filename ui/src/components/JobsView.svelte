@@ -479,8 +479,8 @@
     margin: 8px 0 0;
     padding: 10px;
     border-radius: 6px;
-    background: var(--bg);
-    color: var(--text);
+    background: var(--bg-secondary);
+    color: var(--text-primary);
     white-space: pre-wrap;
     word-break: break-word;
   }

@@ -16,18 +16,31 @@ Chat's **Library** context for that request. See [[Help - Private Reader]] and
 
 ## Set up AI
 
-For additional Chat-only server models, open **Chat model connections** in the
-AI settings. Add an OpenAI-compatible base URL ending in `/v1`, an optional API
+**Settings → AI / Knowledge Engine** has four tabs, one per job:
+
+- **Chat** — the models that write, summarize and answer. Choose where they
+  come from: **Local (this computer)**, **Network** (a server such as Spark,
+  vLLM, LM Studio or Ollama, with its connections and model list) or **Cloud**.
+  The model picker beside Chat's prompt lists them
+  together, each labelled **Local**, **Network** or **Cloud**.
+- **Search** — the embedding model that finds related notes by meaning, and the
+  index controls. It never writes text.
+- **Transcription** — the Whisper model for audio and video import, with a
+  download button.
+- **Scanned PDFs** — shows whether Tesseract and poppler are installed for
+  reading PDFs that have no text layer.
+
+For additional Chat-only server models, open **Chat → Network**, where
+**Chat model connections** lives. Add an OpenAI-compatible base URL ending in `/v1`, an optional API
 key, and select **Find all models**. Discovery reads `GET /models` without
 inference or note text. Enable the returned models, choose a default for new
 chats, and **Save Chat models**. Each conversation has its own model picker.
 Existing conversations keep their previous choice. Indexing, embedding,
 transcription, and other AI defaults below are not replaced.
 
-The general OpenAI-compatible provider form also has **Find all models** and a
-discovered **LLM Model** menu. **Save endpoint for Chat** saves its catalog without
-applying the general provider or embedding settings. **Save Configuration** applies
-those general settings separately. Spark imports default new chats to **Use
+Below the connections, **Server for notes AI** is chosen from those same connections
+(server and model); writing analysis and indexing use it. **Save Configuration** applies it
+separately. Spark imports default new chats to **Use
 currently loaded model**: readiness is read once per new conversation, never polled
 per token. No ready or enabled loaded model means an actionable error, not a switch.
 

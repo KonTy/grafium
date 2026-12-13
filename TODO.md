@@ -89,21 +89,15 @@ verification. Follow the same `grafium.*` localStorage convention already used f
 `loadShowBlockGuidesPreference()`/`setShowBlockGuides()` pattern) — add an analogous
 `grafium.referencePanel.width` key with load-on-mount + save-on-drag-end.
 
-### [PENDING] Adding Authoring tab for writing books and scientific papers (`authoring-tab-books-papers`)
+### [IN PROGRESS] Book writing workspace (`authoring-tab-books-papers`)
 
-New tab/mode aimed at long-form authoring (books, scientific papers) distinct from note-taking. Ties into earlier desire for models that write well without sounding like an LLM (fable-style models). Needs feature discussion: what does the authoring tab provide beyond normal page editing (outlining, chapter/section structure, citations, etc.)?
+Phase 1 shipped: Library > My books shelf (category/status/sort filters), per-book workspace with Manuscript (table of contents = the Manuscript page's nested link blocks), Codex, Plot and Notes tabs, help page "Help - Writing Books". Code: `core/src/knowledge/book_project.rs`, `ui/src/components/Book*.svelte`, `ui/src/lib/bookProjects.ts`.
 
-**Not yet started — design discussion needed.** New tab/mode for long-form authoring
-(books, scientific papers), distinct from the note-taking-oriented page editor. Ties
-into an earlier user interest in models that "write well without sounding like an LLM"
-(fable-style/creative-writing-tuned models) — likely intersects with
-`model-mode-categories` (an "Authoring" model category) and `llama-cpp-gdn-kda-forks`
-(if a good creative-writing model needs a GDN/KDA architecture not yet supported).
-Needs a feature-scope discussion before implementation: does it need chapter/section
-outline structure beyond normal block nesting, citation management (for papers),
-export to a manuscript format (docx/pdf/typst), word-count/target tracking, or is it
-primarily "a distraction-free writing surface + a specialized model" layered on the
-existing block editor.
+**Requirement: writing style / document type.** Each book carries a flat-string `book-style:: <preset id>` (plus optional `book-field:: microbiology`, `book-voice::` notes) on its root page. A style preset is a built-in, user-editable record: id, label, system-prompt fragment (register, tense, person, structure, citation habits, things to avoid) and section skeleton. Presets: literary fiction, thriller, fantasy, memoir, popular non-fiction, scientific paper (IMRaD), review article, white paper, grant proposal, thesis chapter; scientific ones take a field overlay (microbiology, geology, ...) that adds terminology, nomenclature (e.g. italicised binomials, stratigraphic names), units and citation style (APA, Vancouver, AGU). The context builder composes: base task prompt + style preset + field overlay + book voice notes + Codex/Plot context. Creating a book picks a style, which also seeds the Plot skeleton (IMRaD sections instead of three acts) and the Check rules (e.g. claims need citations). Presets are user-editable in Settings > AI next to the existing prompt editors, reusing `SettingsHelp`; user edits are stored apart from built-ins so updates never overwrite them. Depends on phase 2.
+
+**Requirement: per-book Brainstorm chat and prompt library.** (a) Brainstorm tab: opens the existing Chat scoped to the book (`AssistantContext::Page/Section/Selection` in `core/src/knowledge/assistant_scope.rs` already scope to a page, block or selection; add a book-folder scope over `Books/<name>/`). Retrieval uses the book's vectorised pages, so text written in any scene is searchable once indexed (verify new/edited pages embed automatically). Web research (`core/src/ai/web_research.rs`, `research_intent.rs`) covers "find NIH/PubMed papers on X": returns a reading list with titles, authors, year, links, saved to the book's Notes as a page the user can open. Never invent citations: only list sources the search actually returned. (b) Prompt library: a Prompts tab (or panel inside Brainstorm) of one-click prompts grouped by section: Manuscript (continue this scene, tighten, suggest endings), Plot (ways to finish the plot, find holes), Codex (develop this character), Check (continuity), and for papers Literature (find papers on a topic, summarise, gap analysis), Methods, Discussion. Prompts come from the book's style preset, are editable per book, and support placeholders like {{section}}, {{selection}}, {{topic}}. Chosen at book creation with the style; the selected text or current section is passed automatically. Phase 3 (Brainstorm) depends on phase 2 (context builder).
+
+Shipped (0.0.222): styles and field overlays (`book_style.rs`), per-book style/field/voice, Arcs and Prompts sections, bounded AI context builder and prompt library (`book_ai.rs`), Brainstorm tab (chat with a hidden per-question book-context prefix via `AssistantThread.questionPrefix`), Export (Markdown, print/PDF). Not done: Settings editing of built-in presets (voice and per-book prompts cover it for now), rolling chapter summaries, docx/epub export, saving research results as a Notes page automatically (the author copies from chat), verifying `rename_page` on chapters, and 100+ scene scale test.
 
 ### [PENDING] Investigating llama.cpp forks supporting GDN/KDA architectures (`llama-cpp-gdn-kda-forks`)
 

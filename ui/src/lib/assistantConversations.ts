@@ -54,6 +54,8 @@ export interface AssistantThread {
   runContext: AssistantContext | null;
   /** How many requests are ahead of this one, or 0 when it isn't waiting. */
   queuePosition: number;
+  /** Text sent ahead of every question but never shown, e.g. a book's style and Codex. */
+  questionPrefix?: (() => Promise<string>) | null;
 }
 
 const conversations = new Map<string, AssistantThread>();
@@ -267,8 +269,10 @@ export async function sendAssistantQuestion(
     if (!live()) return;
     thread.note = "";
     updateAssistantConversation();
+    const prefix = thread.questionPrefix ? (await thread.questionPrefix()).trim() : "";
+    if (!live()) return;
     await assistantChat({
-      question, requestId, graphPath: thread.graphPath, context: frozenContext, history, mode,
+      question: prefix ? `${prefix}\n\n---\nThe author's request:\n${question}` : question, requestId, graphPath: thread.graphPath, context: frozenContext, history, mode,
       modelSelection, conversationId: thread.id,
     }, {
       shouldContinue: live,

@@ -13,6 +13,16 @@ export type HelpContext =
   | "sync"
   | "books"
   | "reader"
+  | "writing"
+  | "writing-premise"
+  | "writing-map"
+  | "writing-manuscript"
+  | "writing-codex"
+  | "writing-arcs"
+  | "writing-plot"
+  | "writing-brainstorm"
+  | "writing-notes"
+  | "writing-export"
   | "library"
   | "search"
   | "printing"
@@ -33,6 +43,16 @@ const HELP_PAGES: Record<HelpContext, string> = {
   sync: "Help - Sync",
   books: "Help - Books",
   reader: "Help - Private Reader",
+  writing: "Help - Writing Books",
+  "writing-premise": "Writing books: Premise",
+  "writing-map": "Writing books: Story map",
+  "writing-manuscript": "Writing books: Manuscript",
+  "writing-codex": "Writing books: Codex",
+  "writing-arcs": "Writing books: Arcs",
+  "writing-plot": "Writing books: Plot",
+  "writing-brainstorm": "Writing books: Brainstorm",
+  "writing-notes": "Writing books: Notes",
+  "writing-export": "Writing books: Export",
   library: "Help - Library",
   search: "Help - Search",
   printing: "Help - Printing",
