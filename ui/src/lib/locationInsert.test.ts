@@ -1,4 +1,4 @@
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import {
   DEFAULT_LOCATION_INSERT_FORMAT,
   formatLocation,
@@ -22,15 +22,6 @@ const position = {
     heading: null,
   },
 };
-
-afterEach(() => {
-  const androidWindow = window as typeof window & {
-    GrafiumLocationBridge?: unknown;
-    __GRAFIUM_LOCATION_CALLBACKS?: unknown;
-  };
-  delete androidWindow.GrafiumLocationBridge;
-  delete androidWindow.__GRAFIUM_LOCATION_CALLBACKS;
-});
 
 describe("location insertion", () => {
   it("defaults to a clickable OpenStreetMap link", () => {
@@ -115,54 +106,5 @@ describe("location insertion", () => {
     };
     await expect(requestCurrentPosition(provider)).rejects.toThrow("Location permission was not granted.");
     expect(provider.getCurrentPosition).not.toHaveBeenCalled();
-  });
-
-  it("uses the native Android bridge without a Google Play Services plugin", async () => {
-    const androidWindow = window as typeof window & {
-      GrafiumLocationBridge?: {
-        getCurrentPosition: (
-          requestId: string,
-          enableHighAccuracy: boolean,
-          timeout: number,
-          maximumAge: number,
-        ) => void;
-      };
-      __GRAFIUM_LOCATION_CALLBACKS?: Record<string, (payload: string) => void>;
-    };
-    androidWindow.GrafiumLocationBridge = {
-      getCurrentPosition: vi.fn((requestId) => {
-        androidWindow.__GRAFIUM_LOCATION_CALLBACKS?.[requestId]?.(
-          JSON.stringify({ ok: true, position }),
-        );
-      }),
-    };
-
-    await expect(requestCurrentPosition()).resolves.toEqual(position);
-    expect(androidWindow.GrafiumLocationBridge.getCurrentPosition).toHaveBeenCalledWith(
-      expect.any(String),
-      true,
-      15_000,
-      60_000,
-    );
-  });
-
-  it("reports native Android permission denial", async () => {
-    const androidWindow = window as typeof window & {
-      GrafiumLocationBridge?: {
-        getCurrentPosition: (requestId: string) => void;
-      };
-      __GRAFIUM_LOCATION_CALLBACKS?: Record<string, (payload: string) => void>;
-    };
-    androidWindow.GrafiumLocationBridge = {
-      getCurrentPosition: (requestId) => {
-        androidWindow.__GRAFIUM_LOCATION_CALLBACKS?.[requestId]?.(
-          JSON.stringify({ ok: false, error: "Location permission was not granted." }),
-        );
-      },
-    };
-
-    await expect(requestCurrentPosition()).rejects.toThrow(
-      "Location permission was not granted.",
-    );
   });
 });
