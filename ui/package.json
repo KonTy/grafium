@@ -29,7 +29,6 @@
     "@noble/hashes": "1.8.0",
     "@tauri-apps/api": "^2.11.1",
     "@tauri-apps/plugin-dialog": "^2.7.3",
-    "@tauri-apps/plugin-geolocation": "^2.3.3",
     "@tauri-apps/plugin-shell": "^2.3.5",
     "@types/turndown": "^5.0.6",
     "@zip.js/zip.js": "2.7.57",

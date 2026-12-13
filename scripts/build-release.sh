@@ -37,6 +37,19 @@ set -euo pipefail
 repo_root="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 target="${1:-linux}"
 
+if [[ -z "${SOURCE_DATE_EPOCH:-}" ]]; then
+  if SOURCE_DATE_EPOCH="$(git -C "$repo_root" show -s --format=%ct HEAD)"; then
+    export SOURCE_DATE_EPOCH
+  else
+    echo "error: could not determine SOURCE_DATE_EPOCH from the Grafium revision" >&2
+    exit 1
+  fi
+fi
+if [[ ! "$SOURCE_DATE_EPOCH" =~ ^[0-9]+$ ]]; then
+  echo "error: SOURCE_DATE_EPOCH must be a non-negative integer" >&2
+  exit 1
+fi
+
 case "$target" in
   linux | android | all) ;;
   *)
@@ -79,7 +92,11 @@ build_android() {
     PATH="$HOME/.cargo/bin:$PATH"
     export PATH
   fi
-  need cargo-tauri
+  local tauri_cli="$repo_root/ui/node_modules/.bin/tauri"
+  if [[ ! -x "$tauri_cli" ]]; then
+    echo "error: $tauri_cli is missing; run 'npm --prefix ui ci' first" >&2
+    exit 1
+  fi
 
   : "${ANDROID_HOME:=$HOME/Android/Sdk}"
   if [[ ! -d "$ANDROID_HOME" ]]; then
@@ -101,19 +118,57 @@ build_android() {
     echo "error: no Android NDK found under $ANDROID_HOME/ndk (set NDK_HOME)" >&2
     exit 1
   fi
+  ANDROID_HOME="$(cd "$ANDROID_HOME" && pwd)"
+  NDK_HOME="$(cd "$NDK_HOME" && pwd)"
+
+  # Tauri 2 currently chooses the newest NDK it finds under ANDROID_HOME and
+  # ignores NDK_HOME. Expose an isolated SDK view containing the requested NDK
+  # only. Keep its absolute path stable: Gradle caches transformed SDK classpath
+  # entries, so deleting a random temporary path after a build makes the next
+  # run reference a missing android.jar.
+  local isolated_android_sdk="$repo_root/target/android-sdk-view"
+  rm -rf -- "$isolated_android_sdk"
+  mkdir -p "$isolated_android_sdk"
+  for entry in "$ANDROID_HOME"/* "$ANDROID_HOME"/.[!.]*; do
+    [[ -e "$entry" || -L "$entry" ]] || continue
+    name="$(basename "$entry")"
+    [[ "$name" == "ndk" ]] && continue
+    ln -s "$entry" "$isolated_android_sdk/$name"
+  done
+  mkdir "$isolated_android_sdk/ndk"
+  ln -s "$NDK_HOME" "$isolated_android_sdk/ndk/$(basename "$NDK_HOME")"
+
+  export ANDROID_HOME="$isolated_android_sdk"
+  export ANDROID_SDK_ROOT="$isolated_android_sdk"
   export NDK_HOME
+  export ANDROID_NDK_HOME="$NDK_HOME"
+  export ANDROID_NDK_ROOT="$NDK_HOME"
 
   if [[ -z "${JAVA_HOME:-}" ]] && [[ -d /usr/lib/jvm/java-17-openjdk ]]; then
     export JAVA_HOME=/usr/lib/jvm/java-17-openjdk
   fi
 
   echo "==> Building Android APK (NDK: $(basename "$NDK_HOME"))"
-  cd "$repo_root/ui/src-tauri"
+  cd "$repo_root/ui"
   # `android init` is idempotent and gen/ is gitignored, so regenerate rather
   # than assuming a previous run left a usable project behind.
-  cargo tauri android init >/dev/null
+  npm exec -- tauri android init >/dev/null
   "$repo_root/scripts/prepare-android.sh"
-  cargo tauri android build --apk --target aarch64
+  npm exec -- tauri android build --apk --target aarch64
+
+  apk="$repo_root/ui/src-tauri/gen/android/app/build/outputs/apk/universal/release/app-universal-release-unsigned.apk"
+  [[ -f "$apk" ]] || {
+    echo "error: Android APK was not produced at $apk" >&2
+    exit 1
+  }
+  python3 "$repo_root/scripts/audit-android-apk.py" \
+    "$apk" \
+    --output "$(dirname "$apk")/android-package-report.json" \
+    --expect-package com.grafium.app \
+    --expect-abi arm64-v8a
+  cp \
+    "$(dirname "$apk")/android-package-report.json" \
+    "$(dirname "$apk")/oppo-integration.json"
 }
 
 case "$target" in

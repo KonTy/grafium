@@ -2123,7 +2123,6 @@ dependencies = [
  "tauri",
  "tauri-build",
  "tauri-plugin-dialog",
- "tauri-plugin-geolocation",
  "tauri-plugin-shell",
  "tauri-plugin-single-instance",
  "tempfile",
@@ -6017,18 +6016,6 @@ dependencies = [
 ]
 
 [[package]]
-name = "tauri-plugin-geolocation"
-version = "2.3.3"
-dependencies = [
- "log",
- "serde",
- "serde_json",
- "tauri",
- "tauri-plugin",
- "thiserror 2.0.20",
-]
-
-[[package]]
 name = "tauri-plugin-shell"
 version = "2.3.6"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -8351,3 +8338,7 @@ dependencies = [
  "syn 3.0.6",
  "winnow 1.0.4",
 ]
+
+[[patch.unused]]
+name = "tauri-plugin-geolocation"
+version = "2.3.3"

@@ -35,7 +35,9 @@ older system icon cannot override it. Close and reopen the menu after an update.
 
 **Mobile location format** controls what an Android long-press on the editor
 bar's **Time** button inserts. OpenStreetMap link is the default; plain
-coordinates and a device `geo:` map link are also available.
+coordinates and a device `geo:` map link are also available. The location
+request is handled by Android's own providers and does not require Google Play
+Services.
 
 **Recent pages in sidebar** sets how many recently opened pages the left
 sidebar lists, from 0 to 50 (10 by default). 0 hides the Recent section.

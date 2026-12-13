@@ -89,21 +89,35 @@ internal class PrivateReaderBridge(
         "narrationStart" -> worker.execute {
           try {
             val hash = ReaderNarrationUploads.get(activity).verifyForStart(args.getString("bookId"))
-            main.post { withService(requestId) { it.startNarration(JSONObject(args.toString()).put("_verifiedSourceHash", hash)) } }
+            main.post {
+              activity.requestReaderNotificationPermission {
+                withService(requestId) {
+                  it.startNarration(JSONObject(args.toString()).put("_verifiedSourceHash", hash))
+                }
+              }
+            }
           } catch (error: Exception) { fail(requestId, error) }
         }
         "play", "pause", "resume", "stop", "seek", "bookmark" -> {
           if (command == "bookmark" && args.has("bookId") && PrivateReaderService.instance?.activeBookId() != args.getString("bookId")) {
             background(id) { ReaderLibrary.get(activity).bookmark(args.getString("bookId"), null, 0, args.optString("note")) }
-          } else withService(id) { service ->
-            when (command) {
-              "play" -> service.play(args)
-              "pause" -> service.pause()
-              "resume" -> service.resume()
-              "stop" -> service.stop()
-              "seek" -> service.seek(args.getLong("offsetMs"))
-              else -> service.bookmark(args.optString("note"))
+          } else {
+            val action = {
+              withService(id) { service ->
+                when (command) {
+                  "play" -> service.play(args)
+                  "pause" -> service.pause()
+                  "resume" -> service.resume()
+                  "stop" -> service.stop()
+                  "seek" -> service.seek(args.getLong("offsetMs"))
+                  else -> service.bookmark(args.optString("note"))
+                }
+              }
             }
+            if (command == "resume" ||
+              (command == "play" && args.optBoolean("autoplay", true))) {
+              activity.requestReaderNotificationPermission(action)
+            } else action()
           }
         }
         "library", "rescan", "remove", "reorder", "position", "relink", "volumeSettings", "readEpub",
@@ -310,6 +324,7 @@ internal class PrivateReaderBridge(
       .put("error", JSONObject.NULL).put("checkpointIntervalMs", 3000)
     fun capabilities(context: Context): JSONObject = JSONObject()
       .put("nativePlayback", true).put("localProviderOnly", true).put("checkpointIntervalMs", 3000)
+      .put("notificationPermission", ReaderPolicy.notificationPermissionState(context))
       .put("volume", JSONObject().put("settings", ReaderLibrary.get(context).volume())
         .put("accessibilityConnected", ReaderVolumeService.connected)
         .put("gesture", "longPress").put("holdMs", 700)

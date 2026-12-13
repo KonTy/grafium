@@ -19,7 +19,6 @@ urlencoding = "2"
 base64 = "0.22"
 tracing = "0.1"
 tracing-subscriber = { version = "0.3", features = ["env-filter"] }
-tauri-plugin-geolocation = "2"
 tiny_http = "0.12"
 sha2 = "0.10"
 cap-std = "3"

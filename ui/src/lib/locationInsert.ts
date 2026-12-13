@@ -1,10 +1,3 @@
-import {
-  checkPermissions,
-  getCurrentPosition,
-  requestPermissions,
-  type Position,
-  type PositionOptions,
-} from "@tauri-apps/plugin-geolocation";
 import { formatLocalClockTime } from "./editorInsert";
 
 export type LocationInsertFormat = "openstreetmap" | "coordinates" | "geo";
@@ -12,19 +5,49 @@ export type LocationInsertFormat = "openstreetmap" | "coordinates" | "geo";
 export const LOCATION_INSERT_FORMAT_KEY = "grafium.editor.locationFormat";
 export const DEFAULT_LOCATION_INSERT_FORMAT: LocationInsertFormat = "openstreetmap";
 
-type PermissionStatus = Awaited<ReturnType<typeof checkPermissions>>;
+export interface Position {
+  timestamp: number;
+  coords: {
+    latitude: number;
+    longitude: number;
+    accuracy: number | null;
+    altitude: number | null;
+    altitudeAccuracy: number | null;
+    speed: number | null;
+    heading: number | null;
+  };
+}
+
+export interface PositionOptions {
+  enableHighAccuracy: boolean;
+  timeout: number;
+  maximumAge: number;
+}
+
+interface PermissionStatus {
+  location: string;
+  coarseLocation: string;
+}
 
 export interface LocationProvider {
   checkPermissions: () => Promise<PermissionStatus>;
-  requestPermissions: typeof requestPermissions;
+  requestPermissions: (permissions: ["location"]) => Promise<PermissionStatus>;
   getCurrentPosition: (options?: PositionOptions) => Promise<Position>;
 }
 
-const pluginProvider: LocationProvider = {
-  checkPermissions,
-  requestPermissions,
-  getCurrentPosition,
-};
+interface AndroidLocationBridge {
+  getCurrentPosition: (
+    requestId: string,
+    enableHighAccuracy: boolean,
+    timeout: number,
+    maximumAge: number,
+  ) => void;
+}
+
+interface AndroidLocationWindow extends Window {
+  GrafiumLocationBridge?: AndroidLocationBridge;
+  __GRAFIUM_LOCATION_CALLBACKS?: Record<string, (payload: string) => void>;
+}
 
 export function isLocationInsertFormat(value: string | null): value is LocationInsertFormat {
   return value === "openstreetmap" || value === "coordinates" || value === "geo";
@@ -89,8 +112,9 @@ function permissionCanPrompt(status: PermissionStatus): boolean {
 }
 
 export async function requestCurrentPosition(
-  provider: LocationProvider = pluginProvider,
+  provider?: LocationProvider,
 ): Promise<Position> {
+  if (!provider) return requestAndroidPosition();
   let permissions = await provider.checkPermissions();
   if (!permissionGranted(permissions) && permissionCanPrompt(permissions)) {
     permissions = await provider.requestPermissions(["location"]);
@@ -102,5 +126,43 @@ export async function requestCurrentPosition(
     enableHighAccuracy: permissions.location === "granted",
     timeout: 15_000,
     maximumAge: 60_000,
+  });
+}
+
+async function requestAndroidPosition(): Promise<Position> {
+  if (typeof window === "undefined") {
+    throw new Error("Location insertion is unavailable on this platform.");
+  }
+  const androidWindow = window as AndroidLocationWindow;
+  const bridge = androidWindow.GrafiumLocationBridge;
+  if (!bridge) throw new Error("Location insertion is unavailable on this platform.");
+
+  const requestId =
+    `${Date.now().toString(36)}-${Math.random().toString(36).slice(2)}`;
+  const callbacks = androidWindow.__GRAFIUM_LOCATION_CALLBACKS ??= {};
+  return new Promise<Position>((resolve, reject) => {
+    callbacks[requestId] = (payload) => {
+      delete callbacks[requestId];
+      try {
+        const result = JSON.parse(payload) as {
+          ok: boolean;
+          position?: Position;
+          error?: string;
+        };
+        if (result.ok && result.position) {
+          resolve(result.position);
+        } else {
+          reject(new Error(result.error || "Android location request failed."));
+        }
+      } catch {
+        reject(new Error("Android returned an invalid location result."));
+      }
+    };
+    try {
+      bridge.getCurrentPosition(requestId, true, 15_000, 60_000);
+    } catch (error) {
+      delete callbacks[requestId];
+      reject(error);
+    }
   });
 }

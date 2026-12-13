@@ -674,6 +674,74 @@ Play Services: geolocation comes from a vendored, patched
 `tauri-plugin-geolocation` (see its `GRAFIUM-PATCH.md`).
 The old standalone `android/` companion is deprecated; it is not the current app.
 
+For an Android package that will be signed by an OS or another distributor, build
+and audit the maintained Tauri target without installing it:
+
+```bash
+ANDROID_HOME="$HOME/Android/Sdk" \
+NDK_HOME="$HOME/Android/Sdk/ndk/27.0.12077973" \
+scripts/build-release.sh android
+
+ANDROID_HOME="$HOME/Android/Sdk" \
+NDK_HOME="$HOME/Android/Sdk/ndk/27.0.12077973" \
+python3 scripts/audit-android-apk.py \
+  ui/src-tauri/gen/android/app/build/outputs/apk/universal/release/app-universal-release-unsigned.apk \
+  --output ui/src-tauri/gen/android/app/build/outputs/apk/universal/release/android-package-report.json \
+  --expect-package com.grafium.app \
+  --expect-abi arm64-v8a
+```
+
+The audit records package/version, SDK levels, ABI/native libraries, every
+ELF's PT_LOAD alignment, permissions, manifest security flags, ZIP integrity,
+16 KiB `.so` ZIP placement, the complete component export inventory,
+signing status, certificate SHA-256 digests, and file hashes. The package
+policy enforces an exact allowlist for exported components and their manifest
+permissions. The APK carries the canonical Grafium AGPL text, bundled native
+runtime provenance, reader frontend dependency licenses, PDF font/CMap/WASM
+notices, and a hash manifest under `assets/licenses/`; the audit verifies each
+against the repository source. The default policy requires
+every PT_LOAD segment and packaged native library to be aligned for 16 KiB
+pages. It never signs, installs, or launches the app. The
+machine-readable policy beside the tracked Android sources is
+[`ui/src-tauri/android/package-policy.json`](ui/src-tauri/android/package-policy.json).
+An unsigned candidate is expected before platform signing; production distribution
+must use one persistent authorized certificate and preserve it for updates. Do
+not substitute a debug or test key. `scripts/build-release.sh` stamps builds
+with the Git commit's `SOURCE_DATE_EPOCH`; direct audits must set the same
+environment value so provenance matches the compiled revision:
+
+```bash
+export SOURCE_DATE_EPOCH="$(git show -s --format=%ct HEAD)"
+```
+
+For Android builds with a pinned epoch, `build.rs` also packages
+`assets/build-receipt.json`. The audit compares its commit, dirty flag, epoch,
+and UTC timestamp with the source/toolchain provenance instead of relying only
+on the audit process environment.
+
+`scripts/build-release.sh android` runs this audit automatically. The GitHub
+release workflow audits both unsigned and conditionally signed APKs before
+uploading them, and preserves the 16 KiB `.so` alignment while signing. The
+It also runs `:app:lintUniversalRelease` before signing; run the same task from
+`ui/src-tauri/gen/android` after local Android generation. The
+local Android build uses the repository's lockfile-pinned Tauri CLI from
+`ui/node_modules/.bin/tauri`, and the audit rejects a mismatched executable.
+
+The SilentPulse receiver requires Grafium and SilentPulse to have identical APK
+signing-certificate sets. Independently signed packages leave that bridge
+disabled; Grafium's package and update identity are never changed merely to
+enable an OS integration.
+
+Android location insertion uses the platform `LocationManager`; the APK does not
+require or bundle Google Play Services. Location is still requested only for the
+explicit long-press editor action.
+
+Implicit Android app backup and device-transfer copying are disabled for the
+Grafium package. Keep graphs and private Library state in explicit, verified
+backups; the package audit requires `android:allowBackup="false"` and explicit
+Android 12+ data-extraction rules that exclude every app-owned storage domain
+from cloud backup and device transfer.
+
 </details>
 
 ### Development checks
