@@ -1,5 +1,9 @@
 # Release notes
 
+## 0.0.233 - Write by hand
+
+A new **Write** button on every page (and `/draw` in a block) opens a full-screen canvas for a stylus: pen, eraser, four colors, three thicknesses, undo/redo, extra space, and palm rejection once a pen is detected. **Insert** saves the drawing as a normal PNG in the graph's assets and puts it in the page with the caret below it. Converting handwriting to text is not part of this release. The unused SVG stroke writer from early development was removed.
+
 ## 0.0.232 - Delete images
 
 Right-click an image and choose **Delete Image**. It is removed from the page, and if no other page, note or database entry mentions the file, it is moved out of the graph's assets into the recoverable asset trash (`.grafium/asset-trash`) so it stops using space. Files still used elsewhere are left alone.

@@ -12,6 +12,7 @@
   import UnifiedPageEditor from "./UnifiedPageEditor.svelte";
   import CollectionMembers from "./CollectionMembers.svelte";
   import PageMenu from "./PageMenu.svelte";
+  import { openInk } from "../lib/ink.svelte";
   import {
     listBlocks,
     createBlock,
@@ -3227,6 +3228,14 @@
           busy={collectionBusy}
           onSetCollection={updateCollection}
         />
+        <button
+          class="prototype-toggle"
+          type="button"
+          onclick={() => openInk({ pageId: page.id, pageTitle: page.title })}
+          title="Write or draw by hand with a stylus"
+        >
+          Write
+        </button>
         <button
           class="prototype-toggle"
           type="button"

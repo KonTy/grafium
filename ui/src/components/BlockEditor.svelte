@@ -61,6 +61,7 @@
   import type { PasteBlock } from "../lib/htmlToMd";
   import type { Block } from "../lib/api";
   import { EMOJI_ICON_SLASH_COMMANDS, emojiIconMenuBeforeCursor } from "../lib/emojiIconPicker";
+  import { openInk } from "../lib/ink.svelte";
   import { FORMATTING_SLASH_COMMANDS, angleTemplateMenu } from "../lib/slashCommands";
   import {
     loadWikiLinkPages,
@@ -467,6 +468,12 @@
 
   const SLASH_COMMANDS: SlashCommand[] = [
     {
+      label: "/draw",
+      detail: "Write or draw by hand with a stylus",
+      apply: "",
+      action: "ink",
+    },
+    {
       label: "/query",
       detail: "Run a SQL SELECT and display results",
       apply: "{{query SELECT }}",
@@ -610,6 +617,9 @@
               changes: { from, to, insert: text },
               selection: EditorSelection.cursor(from + text.length),
             });
+          } else if (cmd.action === "ink") {
+            view.dispatch({ changes: { from, to, insert: "" } });
+            openInk({ pageId });
           } else if (cmd.action) {
             // Remove the slash command text
             view.dispatch({

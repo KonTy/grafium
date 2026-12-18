@@ -145,6 +145,16 @@ to be, and a right-click on something with nothing to offer shows no menu.
 - Inside an open book or an embedded video, the system's own menu still
   appears.
 
+## Write or draw by hand
+
+Press **Write** at the top of a page, or type `/draw` in a block, to open a full-screen canvas for your stylus.
+
+- Pick **Pen**, **Eraser** or **Scroll**, a color and a thickness. **Undo** and **Redo** (Ctrl/Cmd+Z) step through strokes. **More space** adds room below.
+- Once a pen touches the screen, **Pen only** turns on so a resting palm does not mark the page. Switch to **Scroll** to move around with a finger.
+- **Insert** saves the drawing as an ordinary PNG image in the graph's assets and places it at the caret (or at the end of the page), with the caret on the line below. Empty space below your last mark is cropped.
+- Because it is a normal image, **Delete Image** and **Save Image As...** work on it too.
+- Turning handwriting into text is not built in yet.
+
 ## Spell check
 
 Misspelled words get a wavy underline while you write. Checking runs on this

@@ -24,6 +24,7 @@
   import TitleBar from "./components/TitleBar.svelte";
   import Toaster from "./components/Toaster.svelte";
   import ContextMenuHost from "./components/ContextMenuHost.svelte";
+  import InkOverlay from "./components/InkOverlay.svelte";
   import { installContextMenu } from "./lib/contextMenuHost.svelte";
   import PrivateReaderToolbar from "./components/PrivateReaderToolbar.svelte";
   import PrivateReaderBook from "./components/PrivateReaderBook.svelte";
@@ -2895,6 +2896,7 @@
 {/if}
 
 <ContextMenuHost />
+<InkOverlay />
 <Toaster />
 
 {#if shuttingDown}

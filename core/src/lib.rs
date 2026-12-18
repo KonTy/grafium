@@ -7,8 +7,8 @@ pub mod error;
 pub mod fsutil;
 pub mod gpu_info;
 pub mod graph;
-pub mod import;
 pub mod ink;
+pub mod import;
 pub mod iq;
 pub mod knowledge;
 pub mod library_index;
@@ -28,6 +28,5 @@ pub use assistant::{handle_command as handle_assistant_command, AssistantRespons
 pub use db::Database;
 pub use error::CoreError;
 pub use graph::{Graph, GraphValidationReport};
-pub use ink::{InkPage, InkSvgParser, InkSvgSerializer};
 pub use knowledge::KnowledgeEngine;
 pub use model_runtime;
