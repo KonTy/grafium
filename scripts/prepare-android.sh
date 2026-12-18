@@ -24,6 +24,14 @@ done < <(find "$tracked/assets" -type f -print0)
 for source in "$tracked"/tests/*.kt; do
   install -D -m 0644 "$source" "$android_root/../test/java/com/grafium/app/$(basename "$source")"
 done
+# Offline handwriting model (built by prepare-handwriting-model.sh, not tracked).
+# HandwritingModel.kt unpacks it to app storage on first launch.
+model_src="$repo_root/ui/src-tauri/resources/handwriting-model"
+rm -rf "$android_root/assets/handwriting-model"
+if [[ -f "$model_src/model.json" ]]; then
+  mkdir -p "$android_root/assets/handwriting-model"
+  cp "$model_src"/*.json "$model_src"/*.safetensors "$model_src"/NOTICE.txt "$android_root/assets/handwriting-model/"
+fi
 install -D -m 0644 "$repo_root/ui/tests/fixtures/private-reader-position.json" \
   "$android_root/../test/resources/private-reader-position.json"
 install -m 0644 "$tracked/AndroidManifest.xml" "$manifest"
@@ -83,6 +91,10 @@ repositories {
     maven("https://jitpack.io") {
         content { includeModule("com.github.k2-fsa.sherpa-onnx", "sherpa-onnx") }
     }
+}
+android {
+    // Stored uncompressed so the 600 MB model unpacks as a straight copy.
+    androidResources { noCompress += listOf("safetensors") }
 }
 dependencies {
     implementation("androidx.media3:media3-exoplayer:1.5.1")

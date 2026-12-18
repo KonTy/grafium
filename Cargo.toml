@@ -1,9 +1,9 @@
 [workspace]
-members = ["crates/model-runtime", "core", "ui/src-tauri", "tui"]
+members = ["crates/handwriting", "crates/model-runtime", "core", "ui/src-tauri", "tui"]
 resolver = "2"
 
 [workspace.package]
-version = "0.0.233"
+version = "0.0.234"
 edition = "2021"
 license = "AGPL-3.0-only"
 

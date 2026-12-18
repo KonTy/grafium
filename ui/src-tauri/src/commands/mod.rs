@@ -9,6 +9,7 @@ pub mod editing;
 pub mod favorites;
 pub mod flashcards;
 pub mod graph;
+pub mod handwriting;
 pub mod help;
 pub mod jobs;
 pub mod knowledge;

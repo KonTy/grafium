@@ -119,6 +119,9 @@ if ! python3 "$repo_root/scripts/linux-private-libs.py" collect \
 fi
 find "$library_stage" -mindepth 1 -maxdepth 1 -type f -exec mv -t "$stage" {} +
 rmdir "$library_stage"
+if [[ -f "$repo_root/ui/src-tauri/resources/handwriting-model/model.json" ]]; then
+  cp -r "$repo_root/ui/src-tauri/resources/handwriting-model" "$stage/handwriting-model"
+fi
 python3 "$repo_root/scripts/linux-private-libs.py" validate "$stage/grafium" "$stage"
 copied="$(find "$stage" -maxdepth 1 -type f -name '*.so*' | wc -l)"
 

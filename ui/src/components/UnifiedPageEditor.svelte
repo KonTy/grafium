@@ -42,6 +42,7 @@
     assetBaseDirFor,
     clearMarkdownImageWidth,
     removeMarkdownImage,
+    insertTextAfterMarkdownImage,
     hydrateAssetMedia,
     renderBlock,
     outlineListMarker,
@@ -50,7 +51,14 @@
   import { registerContextMenu } from "../lib/contextMenuHost.svelte";
   import type { ContextMenuSection } from "../lib/contextMenuSections";
   import { buildImageSizeSection } from "../lib/imageMenu";
-  import { imageIndexFromElement, localImageFilename, renderedImageBaseSize } from "../lib/imageSizing";
+  import {
+    assetPathFromImageUrl,
+    imageIndexFromElement,
+    imageSourceUrl,
+    localImageFilename,
+    renderedImageBaseSize,
+  } from "../lib/imageSizing";
+  import { convertHandwriting } from "../lib/handwriting.svelte";
   import { applyWritingEditorChanges, EDITOR_UNDO_MIN_DEPTH, markStructuralUndoBoundary, undoEditor, redoEditor } from "../lib/editorUndo";
   import {
     parsePageSourceMap,
@@ -91,6 +99,7 @@
 
   /** Where an image sits in the page source, as far as the size menu needs to know. */
   interface UnifiedImageMenuDetail {
+    assetPath: string | null;
     blockId: string | null;
     blockPreviewFrom: number;
     blockContent: string;
@@ -219,6 +228,7 @@
           blockContent: this.content,
           imageIndex,
           markdownSrc: img.dataset.markdownSrc ?? "",
+          assetPath: assetPathFromImageUrl(imageSourceUrl(img)) ?? assetPathFromImageUrl(img.dataset.src),
           baseWidth: baseSize.width,
           baseHeight: baseSize.height,
         };
@@ -226,7 +236,12 @@
           imageSizeSection(detail),
           {
             id: "image-delete",
-            items: [{ id: "image.delete", label: "Delete Image", danger: true, onSelect: () => void deleteImage(detail) }],
+            items: [
+              ...(detail.assetPath
+                ? [{ id: "image.handwriting", label: "Convert Handwriting to Text…", onSelect: () => convertImageHandwriting(detail) }]
+                : []),
+              { id: "image.delete", label: "Delete Image", danger: true, onSelect: () => void deleteImage(detail) },
+            ],
           },
         ];
       });
@@ -466,6 +481,19 @@
       error = `Failed to ${failure}: ${errorMessage(e)}`;
       console.error(`Failed to ${failure}:`, e);
     }
+  }
+
+  function convertImageHandwriting(detail: UnifiedImageMenuDetail) {
+    if (!detail.assetPath) return;
+    convertHandwriting({
+      path: detail.assetPath,
+      onAccept: async (text) => {
+        changeImageMarkdown(detail, "insert handwriting text", () =>
+          insertTextAfterMarkdownImage(detail.blockContent, detail.imageIndex, text),
+        );
+        if (!error) await saveSource();
+      },
+    });
   }
 
   /** Removes the image from the source, saves, then trashes its file if nothing else uses it. */

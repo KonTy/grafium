@@ -1519,6 +1519,8 @@ pub fn run() {
             commands::theme::set_startup_chrome,
             commands::assets::download_asset,
             commands::assets::save_clipboard_image,
+            commands::handwriting::handwriting_status,
+            commands::handwriting::recognize_handwriting,
             commands::assets::save_system_clipboard_image,
             commands::assets::list_assets,
             commands::assets::read_asset_data_url,

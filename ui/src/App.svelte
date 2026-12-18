@@ -25,6 +25,7 @@
   import Toaster from "./components/Toaster.svelte";
   import ContextMenuHost from "./components/ContextMenuHost.svelte";
   import InkOverlay from "./components/InkOverlay.svelte";
+  import HandwritingConvert from "./components/HandwritingConvert.svelte";
   import { installContextMenu } from "./lib/contextMenuHost.svelte";
   import PrivateReaderToolbar from "./components/PrivateReaderToolbar.svelte";
   import PrivateReaderBook from "./components/PrivateReaderBook.svelte";
@@ -2897,6 +2898,7 @@
 
 <ContextMenuHost />
 <InkOverlay />
+<HandwritingConvert />
 <Toaster />
 
 {#if shuttingDown}

@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import {
   clearMarkdownImageWidth,
   hydrateAssetMedia,
+  insertTextAfterMarkdownImage,
   removeMarkdownImage,
   renderBlock,
   setMarkdownImageWidth,
@@ -127,5 +128,16 @@ describe("removeMarkdownImage", () => {
     expect(removeMarkdownImage(text, 0)).toBe("a  b ![y](assets/2.png)");
     expect(removeMarkdownImage(text, 1)).toBe("a ![x](assets/1.png){: width=40} b ");
     expect(removeMarkdownImage("```\n![c](a.png)\n```", 0)).toBe("```\n![c](a.png)\n```");
+  });
+});
+
+describe("insertTextAfterMarkdownImage", () => {
+  it("adds a paragraph after only the chosen image and keeps its attributes", () => {
+    const text = "![a](assets/1.png){:width 40}\n![b](assets/2.png)";
+    expect(insertTextAfterMarkdownImage(text, 1, " hello ")).toBe(
+      "![a](assets/1.png){:width 40}\n![b](assets/2.png)\n\nhello\n"
+    );
+    expect(insertTextAfterMarkdownImage(text, 0, "x")).toContain("{:width 40}\n\nx\n\n![b]");
+    expect(insertTextAfterMarkdownImage(text, 0, "  ")).toBe(text);
   });
 });

@@ -44,3 +44,6 @@ android/captures/
 # Agent skills (vendored via npx skills)
 .agents/
 skills-lock.json
+
+# Bundled handwriting model (fetched by scripts/prepare-handwriting-model.sh)
+ui/src-tauri/resources/handwriting-model/

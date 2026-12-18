@@ -15,6 +15,7 @@
   import {
     clearMarkdownImageWidth,
     removeMarkdownImage,
+    insertTextAfterMarkdownImage,
     renderBlock,
     outlineListMarker,
     hydrateAssetMedia,
@@ -92,6 +93,7 @@
     renderedImageBaseSize,
   } from "../lib/imageSizing";
   import { trashAssetIfUnused } from "../lib/api";
+  import { convertHandwriting } from "../lib/handwriting.svelte";
   import { bulletToTodoContent, isTaskContent, normalizeTaskPrefix, splitBlockEnterContent } from "../lib/taskSyntax";
   import { isEmptyOrderedListItem, orderedListMarker, ORDERED_MARKER_LOOKAHEAD } from "../lib/orderedList";
   import { isEmptyEditorBlock } from "../lib/editorEmpty";
@@ -1098,6 +1100,17 @@
     }
   }
 
+  function convertImageHandwriting(image: MenuImage) {
+    if (!image.assetPath) return;
+    const index = image.index;
+    convertHandwriting({
+      path: image.assetPath,
+      onAccept: async (text) => {
+        await saveContent(insertTextAfterMarkdownImage(block.content, index, text));
+      },
+    });
+  }
+
   /** What a right-click on a rendered image offers: its actions, and its size. */
   function renderedMenuSections({ target }: ContextMenuContext): ContextMenuSection[] | null {
     const img = target.closest("img.fc-img");
@@ -1123,6 +1136,9 @@
           },
           { id: "image.open", label: "Open Image", onSelect: () => runImageAction("open image", () => openImageExternally(image)) },
           { id: "image.save", label: "Save Image As...", onSelect: () => runImageAction("save image", () => saveImageAs(image)) },
+          ...(image.assetPath
+            ? [{ id: "image.handwriting", label: "Convert Handwriting to Text…", onSelect: () => convertImageHandwriting(image) }]
+            : []),
           { id: "image.delete", label: "Delete Image", danger: true, onSelect: () => void deleteImage(image) },
         ],
       },

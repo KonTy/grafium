@@ -153,7 +153,8 @@ Press **Write** at the top of a page, or type `/draw` in a block, to open a full
 - Once a pen touches the screen, **Pen only** turns on so a resting palm does not mark the page. Switch to **Scroll** to move around with a finger.
 - **Insert** saves the drawing as an ordinary PNG image in the graph's assets and places it at the caret (or at the end of the page), with the caret on the line below. Empty space below your last mark is cropped.
 - Because it is a normal image, **Delete Image** and **Save Image As...** work on it too.
-- Turning handwriting into text is not built in yet.
+- **Convert to text:** right-click the drawing (long-press with a stylus or finger) and choose **Convert Handwriting to Text…**. Recognition runs entirely on this device, with no network, and happens after you write, not while you write. Every line shows up in a box so you can fix mistakes before pressing **Insert text**, which adds it as a paragraph below the drawing. The drawing stays. A full page can take a few minutes on a tablet; the dialog shows progress.
+- The recognizer reads English line by line. Write on separate lines with a little space between them, and keep a drawing to a page or less for the best results. Neat writing reads better, so check the text before you rely on it.
 
 ## Spell check
 

@@ -453,6 +453,16 @@ export function removeMarkdownImage(content: string, imageIndex: number): string
   );
 }
 
+/** Puts `text` in its own paragraph right after the nth image, keeping the image. */
+export function insertTextAfterMarkdownImage(content: string, imageIndex: number, text: string): string {
+  const body = text.trim();
+  if (imageIndex < 0 || !body) return content;
+  let currentIndex = 0;
+  return transformMarkdownOutsideCode(content, (segment) =>
+    segment.replace(MARKDOWN_IMAGE_RE, (match) => (currentIndex++ === imageIndex ? `${match}\n\n${body}\n` : match))
+  );
+}
+
 // Media-aware image renderer: `![alt](path.ext)` becomes an <audio>/<video>/<img>
 // element depending on the file extension. This powers audio and video
 // flashcards (e.g. imported Anki pronunciation clips) as well as image cards.

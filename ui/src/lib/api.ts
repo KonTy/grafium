@@ -797,6 +797,25 @@ export function findOrphanedAssets(): Promise<AssetCleanupScan> {
 }
 
 /** Move reviewed, unchanged assets to graph-local trash after rechecking references. */
+export interface HandwritingStatus {
+  available: boolean;
+  modelName: string | null;
+}
+
+export interface HandwritingResult {
+  lines: { text: string; top: number; bottom: number }[];
+  text: string;
+}
+
+export function handwritingStatus(): Promise<HandwritingStatus> {
+  return invoke("handwriting_status", {});
+}
+
+/** Reads the handwriting in a graph image, entirely offline. Progress arrives as `handwriting-progress` events. */
+export function recognizeHandwriting(path: string): Promise<HandwritingResult> {
+  return invoke("recognize_handwriting", { path });
+}
+
 /** Moves the file to the recoverable asset trash if no page mentions it any more. */
 export function trashAssetIfUnused(filename: string): Promise<string | null> {
   return invoke("trash_asset_if_unused", { filename });
