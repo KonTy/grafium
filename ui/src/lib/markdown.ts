@@ -509,9 +509,12 @@ renderer.image = function ({ href, title, text }: { href: string; title?: string
   const imgHtml = `<img class="fc-img" loading="lazy" decoding="async" fetchpriority="low" data-image-index="${index}"${markdownSrcAttr}${srcAttr} alt="${alt}"${titleAttr}${sizeAttrs}>`;
   if (isGraphAsset && text === "handwriting") {
     // Visible edit handles at two corners: touch has no discoverable right-click.
-    const handle = (corner: string) =>
-      `<span class="fc-ink-edit ${corner}" role="button" tabindex="0" aria-label="Edit drawing" title="Edit drawing">\u270E</span>`;
-    return `<span class="fc-ink">${imgHtml}${handle("top")}${handle("bottom")}</span>`;
+    const bar = (corner: string) =>
+      `<span class="fc-ink-bar ${corner}">` +
+      `<span class="fc-ink-edit" data-ink-action="edit" role="button" tabindex="0" aria-label="Edit drawing" title="Edit drawing">\u270E</span>` +
+      `<span class="fc-ink-edit" data-ink-action="convert" role="button" tabindex="0" aria-label="Convert handwriting to text" title="Convert handwriting to text">Aa</span>` +
+      `</span>`;
+    return `<span class="fc-ink">${imgHtml}${bar("top")}${bar("bottom")}</span>`;
   }
   return imgHtml;
 };
@@ -1180,7 +1183,7 @@ function sanitizeAssistantHtml(html: string): string {
       // KaTeX/MathML presentation attributes.
       "xmlns", "display", "encoding", "mathvariant", "stretchy", "viewBox",
       "width", "height", "d", "x1", "x2", "y1", "y2", "fill", "stroke",
-      "aria-hidden", "role", "tabindex", "aria-label",
+      "aria-hidden", "role", "tabindex", "aria-label", "data-ink-action",
     ],
     // Only these URL schemes may appear in href/src. `data:` is excluded even
     // for images: a data URL is a script-delivery vector in enough contexts

@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import {
+  assetPathFromImageUrl,
   formatImageScale,
   localImageFilename,
   formatScaledImageDimensions,
@@ -39,5 +40,13 @@ describe("localImageFilename", () => {
     expect(localImageFilename("<assets/a b.png>")).toBe("a b.png");
     expect(localImageFilename("https://x.test/a.png")).toBeNull();
     expect(localImageFilename("data:image/png;base64,AA")).toBeNull();
+  });
+});
+
+describe("assetPathFromImageUrl", () => {
+  it("reads desktop and Android asset URLs", () => {
+    expect(assetPathFromImageUrl("grafium-asset://localhost/assets/a%20b.png")).toBe("assets/a b.png");
+    expect(assetPathFromImageUrl("http://grafium-asset.localhost/assets/a.png")).toBe("assets/a.png");
+    expect(assetPathFromImageUrl("https://example.com/assets/a.png")).toBeNull();
   });
 });

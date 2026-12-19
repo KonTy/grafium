@@ -240,6 +240,11 @@
         const detail = describe(event.target);
         if (detail) editImageDrawing(detail);
       });
+      row.addEventListener("ink-convert", (event) => {
+        if (!(event.target instanceof HTMLImageElement)) return;
+        const detail = describe(event.target);
+        if (detail) convertImageHandwriting(detail);
+      });
       registerContextMenu(row, ({ target }): ContextMenuSection[] | null => {
         const img = target.closest("img.fc-img");
         if (!(img instanceof HTMLImageElement) || !row.contains(img)) return null;

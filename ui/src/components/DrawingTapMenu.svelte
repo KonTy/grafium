@@ -7,11 +7,12 @@
     const open = (event: Event, target: EventTarget | null) => {
       if (!(target instanceof Element)) return false;
       const handle = target.closest(".fc-ink-edit");
-      const img = handle?.parentElement?.querySelector("img.fc-img");
+      const img = handle?.closest(".fc-ink")?.querySelector("img.fc-img");
       if (!handle || !img) return false;
       event.preventDefault();
       event.stopPropagation();
-      img.dispatchEvent(new CustomEvent("ink-edit", { bubbles: true }));
+      const action = (handle as HTMLElement).dataset.inkAction === "convert" ? "ink-convert" : "ink-edit";
+      img.dispatchEvent(new CustomEvent(action, { bubbles: true }));
       return true;
     };
     const onClick = (event: MouseEvent) => {
@@ -44,11 +45,16 @@
     filter: invert(1) hue-rotate(180deg);
     mix-blend-mode: screen;
   }
-  :global(.fc-ink-edit) {
+  :global(.fc-ink-bar) {
     position: absolute;
     right: 8px;
-    width: 36px;
-    height: 36px;
+    display: flex;
+    gap: 8px;
+  }
+  :global(.fc-ink-edit) {
+    width: 40px;
+    height: 40px;
+    font-weight: 600;
     display: flex;
     align-items: center;
     justify-content: center;
@@ -63,10 +69,10 @@
     box-shadow: 0 1px 4px rgba(0, 0, 0, 0.4);
     user-select: none;
   }
-  :global(.fc-ink-edit.top) {
+  :global(.fc-ink-bar.top) {
     top: 12px;
   }
-  :global(.fc-ink-edit.bottom) {
+  :global(.fc-ink-bar.bottom) {
     bottom: 12px;
   }
   :global(.fc-ink-edit:hover),

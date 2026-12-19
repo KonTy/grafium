@@ -67,7 +67,9 @@ export function assetPathFromImageUrl(urlText: string | null | undefined): strin
   if (!urlText) return null;
   try {
     const url = new URL(urlText);
-    if (url.protocol !== "grafium-asset:") return null;
+    // Android's webview serves assets from http://grafium-asset.localhost/.
+    const isAssetHost = /^https?:$/.test(url.protocol) && url.hostname === "grafium-asset.localhost";
+    if (url.protocol !== "grafium-asset:" && !isAssetHost) return null;
     return decodeURIComponent(url.pathname.replace(/^\/+/, ""));
   } catch {
     return null;

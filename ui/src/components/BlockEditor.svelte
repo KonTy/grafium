@@ -304,11 +304,13 @@
     if (!el) return;
     el.addEventListener("click", handleRenderedClick);
     el.addEventListener("ink-edit", handleInkEdit);
+    el.addEventListener("ink-convert", handleInkConvert);
     el.addEventListener("pointerdown", protectReadingNotePointer);
     el.addEventListener("keydown", handleRenderedKeydown);
     return () => {
       el.removeEventListener("click", handleRenderedClick);
       el.removeEventListener("ink-edit", handleInkEdit);
+      el.removeEventListener("ink-convert", handleInkConvert);
       el.removeEventListener("pointerdown", protectReadingNotePointer);
       el.removeEventListener("keydown", handleRenderedKeydown);
     };
@@ -1122,6 +1124,12 @@
     if (!(event.target instanceof HTMLImageElement)) return;
     const image = describeImage(event.target);
     if (image) editImageDrawing(image);
+  }
+
+  function handleInkConvert(event: Event) {
+    if (!(event.target instanceof HTMLImageElement)) return;
+    const image = describeImage(event.target);
+    if (image) convertImageHandwriting(image);
   }
 
   function convertImageHandwriting(image: MenuImage) {
