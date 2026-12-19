@@ -1,6 +1,6 @@
 <script lang="ts">
   import { onMount, tick } from "svelte";
-  import { saveClipboardImage } from "../lib/api";
+  import { readAssetDataUrl, saveClipboardImage } from "../lib/api";
   import {
     closeInk,
     inkContentHeight,
@@ -13,6 +13,13 @@
   import { describeError, showToast } from "../lib/toast.svelte";
 
   const COLORS = ["#1a1a1a", "#1d4ed8", "#b91c1c", "#15803d"];
+  // Strokes keep their paper-ink colours; a dark theme shows lighter twins so ink stays visible.
+  const DARK_INK: Record<string, string> = {
+    "#1a1a1a": "#f2f2f2",
+    "#1d4ed8": "#6ea8ff",
+    "#b91c1c": "#ff6b6b",
+    "#15803d": "#4ade80",
+  };
   const WIDTHS = [2, 4, 8];
   const PAGE_STEP = 900;
 
@@ -30,9 +37,13 @@
   let live: InkStroke | null = null;
   let livePointer: number | null = null;
   let dpr = 1;
+  let dark = $state(false);
+  let paper = $state("#ffffff");
+  let backdrop: HTMLImageElement | null = null;
 
   const request = $derived(inkState.request);
   const hasInk = $derived(strokes.some((s) => s.tool === "pen"));
+  const canSave = $derived(request?.edit ? strokes.length > 0 : hasInk);
 
   function ctx() {
     return canvas?.getContext("2d") ?? null;
@@ -47,13 +58,41 @@
     redrawAll();
   }
 
-  function paint(target: CanvasRenderingContext2D, stroke: InkStroke, scale: number) {
+  /** Reads the theme background so the page follows it; dark themes get light ink. */
+  function readTheme() {
+    const probe = document.createElement("div");
+    probe.style.cssText = "position:fixed;visibility:hidden;background:var(--bg-primary)";
+    document.body.append(probe);
+    const rgb = getComputedStyle(probe).backgroundColor.match(/[\d.]+/g)?.slice(0, 3).map(Number);
+    probe.remove();
+    if (!rgb || rgb.length < 3) return;
+    paper = `rgb(${rgb[0]}, ${rgb[1]}, ${rgb[2]})`;
+    dark = (0.2126 * rgb[0] + 0.7152 * rgb[1] + 0.0722 * rgb[2]) / 255 < 0.5;
+  }
+
+  function inkColor(stroke: InkStroke, themed: boolean): string {
+    if (stroke.tool === "eraser") return themed ? paper : "#ffffff";
+    return themed && dark ? (DARK_INK[stroke.color] ?? stroke.color) : stroke.color;
+  }
+
+  /** The drawing being edited, scaled to the canvas width. Dark themes invert it to match the live ink. */
+  function paintBackdrop(target: CanvasRenderingContext2D, scale: number, themed: boolean) {
+    if (!backdrop) return;
+    const w = cssWidth * scale;
+    const h = (backdrop.naturalHeight / backdrop.naturalWidth) * w;
+    target.save();
+    if (themed && dark) target.filter = "invert(1) hue-rotate(180deg)";
+    target.drawImage(backdrop, 0, 0, w, h);
+    target.restore();
+  }
+
+  function paint(target: CanvasRenderingContext2D, stroke: InkStroke, scale: number, themed = true) {
     const pts = stroke.points;
     if (pts.length === 0) return;
     target.save();
     target.lineCap = "round";
     target.lineJoin = "round";
-    target.strokeStyle = stroke.tool === "eraser" ? "#ffffff" : stroke.color;
+    target.strokeStyle = inkColor(stroke, themed);
     target.fillStyle = target.strokeStyle;
     if (pts.length === 1) {
       const r = (stroke.tool === "eraser" ? stroke.width * 4 : strokeWidthAt(stroke.width, pts[0].pressure)) / 2;
@@ -79,8 +118,9 @@
   function redrawAll() {
     const c = ctx();
     if (!c || !canvas) return;
-    c.fillStyle = "#ffffff";
+    c.fillStyle = paper;
     c.fillRect(0, 0, canvas.width, canvas.height);
+    paintBackdrop(c, dpr, true);
     for (const stroke of strokes) paint(c, stroke, dpr);
   }
 
@@ -155,28 +195,31 @@
   }
 
   async function exportPng(): Promise<Uint8Array> {
-    const height = inkContentHeight(strokes, cssHeight);
+    const backdropHeight = backdrop ? (backdrop.naturalHeight / backdrop.naturalWidth) * cssWidth : 0;
+    const height = Math.max(inkContentHeight(strokes, cssHeight), Math.min(cssHeight, Math.ceil(backdropHeight)));
     const out = document.createElement("canvas");
     out.width = Math.floor(cssWidth * dpr);
     out.height = Math.floor(height * dpr);
     const c = out.getContext("2d")!;
     c.fillStyle = "#ffffff";
     c.fillRect(0, 0, out.width, out.height);
-    for (const stroke of strokes) paint(c, stroke, dpr);
+    paintBackdrop(c, dpr, false);
+    for (const stroke of strokes) paint(c, stroke, dpr, false);
     const blob = await new Promise<Blob | null>((resolve) => out.toBlob(resolve, "image/png"));
     if (!blob) throw new Error("could not encode the drawing");
     return new Uint8Array(await blob.arrayBuffer());
   }
 
   async function insert() {
-    if (!request || !hasInk || saving) return;
+    if (!request || !canSave || saving) return;
     saving = true;
     try {
       const path = await saveClipboardImage(await exportPng(), "image/png", request.pageId);
       const target = request;
       closeInk();
       await tick();
-      insertInkImage(target, path);
+      if (target.edit) await target.edit.onSaved(path);
+      else insertInkImage(target, path);
     } catch (error) {
       showToast(`Could not save the drawing: ${describeError(error)}`, "error");
     } finally {
@@ -185,7 +228,7 @@
   }
 
   function cancel() {
-    if (hasInk && !window.confirm("Discard this drawing?")) return;
+    if (canSave && !window.confirm(request?.edit ? "Discard your changes?" : "Discard this drawing?")) return;
     closeInk();
   }
 
@@ -206,9 +249,34 @@
       strokes = [];
       redo = [];
       cssHeight = PAGE_STEP;
-      void tick().then(sizeCanvas);
+      backdrop = null;
+      readTheme();
+      const editing = request.edit;
+      if (!editing) {
+        void tick().then(sizeCanvas);
+        return;
+      }
+      void loadBackdrop(editing.path);
     }
   });
+
+  async function loadBackdrop(path: string) {
+    try {
+      const image = new Image();
+      image.src = await readAssetDataUrl(path);
+      await image.decode();
+      backdrop = image;
+      await tick();
+      const available = Math.max(320, (scroller?.clientWidth ?? 900) - 24);
+      cssHeight = Math.max(PAGE_STEP, Math.ceil((image.naturalHeight / image.naturalWidth) * available) + PAGE_STEP / 2);
+    } catch (error) {
+      showToast(`Could not open the drawing: ${describeError(error)}`, "error");
+      closeInk();
+      return;
+    }
+    await tick();
+    sizeCanvas();
+  }
 
   onMount(() => {
     window.addEventListener("keydown", onKeydown, true);
@@ -265,15 +333,15 @@
       </label>
       <div class="ink-spacer"></div>
       <button type="button" onclick={cancel}>Cancel</button>
-      <button type="button" class="primary" onclick={insert} disabled={!hasInk || saving}>
-        {saving ? "Saving…" : "Insert"}
+      <button type="button" class="primary" onclick={insert} disabled={!canSave || saving}>
+        {saving ? "Saving…" : request.edit ? "Save" : "Insert"}
       </button>
     </div>
     <div class="ink-scroller" bind:this={scroller}>
       <canvas
         bind:this={canvas}
         class:hand={tool === "hand"}
-        style="width:{cssWidth}px;height:{cssHeight}px"
+        style="width:{cssWidth}px;height:{cssHeight}px;background:{paper}"
         onpointerdown={onPointerDown}
         onpointermove={onPointerMove}
         onpointerup={onPointerEnd}
@@ -359,7 +427,6 @@
   canvas {
     display: block;
     margin: 0 auto;
-    background: #fff;
     box-shadow: 0 1px 6px rgb(0 0 0 / 25%);
     touch-action: none;
     cursor: crosshair;

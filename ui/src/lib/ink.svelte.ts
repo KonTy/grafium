@@ -5,6 +5,8 @@ export const INK_ALT = "handwriting";
 export type InkRequest = {
   pageId?: string;
   pageTitle?: string;
+  /** Reopens an existing drawing; saving hands back the new file instead of inserting a new image. */
+  edit?: { path: string; onSaved: (newPath: string) => void | Promise<void> };
 };
 
 export const inkState = $state<{ request: InkRequest | null }>({ request: null });
@@ -53,4 +55,8 @@ export function inkContentHeight(strokes: InkStroke[], full: number, padding = 3
     for (const point of stroke.points) bottom = Math.max(bottom, point.y + stroke.width);
   }
   return bottom === 0 ? full : Math.min(full, Math.ceil(bottom + padding));
+}
+
+export function editInk(edit: NonNullable<InkRequest["edit"]>, pageId?: string): void {
+  openInk({ pageId, edit });
 }

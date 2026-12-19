@@ -4,6 +4,7 @@ import {
   hydrateAssetMedia,
   insertTextAfterMarkdownImage,
   removeMarkdownImage,
+  replaceMarkdownImageSource,
   renderBlock,
   setMarkdownImageWidth,
 } from "./markdown";
@@ -139,5 +140,12 @@ describe("insertTextAfterMarkdownImage", () => {
     );
     expect(insertTextAfterMarkdownImage(text, 0, "x")).toContain("{:width 40}\n\nx\n\n![b]");
     expect(insertTextAfterMarkdownImage(text, 0, "  ")).toBe(text);
+  });
+});
+
+describe("replaceMarkdownImageSource", () => {
+  it("swaps only the chosen image and keeps alt and size", () => {
+    const md = "![handwriting](a.png){:width 300}\n\n![x](b.png)";
+    expect(replaceMarkdownImageSource(md, 0, "c.png")).toBe("![handwriting](c.png){:width 300}\n\n![x](b.png)");
   });
 });

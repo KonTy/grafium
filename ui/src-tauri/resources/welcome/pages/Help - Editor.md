@@ -147,11 +147,14 @@ to be, and a right-click on something with nothing to offer shows no menu.
 
 ## Write or draw by hand
 
-Press **Write** at the top of a page, or type `/draw` in a block, to open a full-screen canvas for your stylus.
+Press the pen icon (**Write**) at the top of a page, or type `/draw` in a block, to open a full-screen canvas for your stylus.
 
 - Pick **Pen**, **Eraser** or **Scroll**, a color and a thickness. **Undo** and **Redo** (Ctrl/Cmd+Z) step through strokes. **More space** adds room below.
 - Once a pen touches the screen, **Pen only** turns on so a resting palm does not mark the page. Switch to **Scroll** to move around with a finger.
 - **Insert** saves the drawing as an ordinary PNG image in the graph's assets and places it at the caret (or at the end of the page), with the caret on the line below. Empty space below your last mark is cropped.
+- The canvas follows your theme: on a dark theme the page is dark and ink is light so you can see it. Saved drawings always use a white page with dark ink.
+- **Edit a drawing:** tap it (or right-click) and choose **Edit Drawing…** to add more strokes, then **Save**. Tapping a drawing also offers **Convert Handwriting to Text…** and **Delete Image**.
+- **Add to Studies** now lives in the page's **…** menu.
 - Because it is a normal image, **Delete Image** and **Save Image As...** work on it too.
 - **Convert to text:** right-click the drawing (long-press with a stylus or finger) and choose **Convert Handwriting to Text…**. Recognition runs entirely on this device, with no network, and happens after you write, not while you write. Every line shows up in a box so you can fix mistakes before pressing **Insert text**, which adds it as a paragraph below the drawing. The drawing stays. A full page can take a few minutes on a tablet; the dialog shows progress.
 - The recognizer reads English line by line. Write on separate lines with a little space between them, and keep a drawing to a page or less for the best results. Neat writing reads better, so check the text before you rely on it.

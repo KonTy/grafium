@@ -43,6 +43,7 @@
     clearMarkdownImageWidth,
     removeMarkdownImage,
     insertTextAfterMarkdownImage,
+    replaceMarkdownImageSource,
     hydrateAssetMedia,
     renderBlock,
     outlineListMarker,
@@ -59,6 +60,7 @@
     renderedImageBaseSize,
   } from "../lib/imageSizing";
   import { convertHandwriting } from "../lib/handwriting.svelte";
+  import { editInk, INK_ALT } from "../lib/ink.svelte";
   import { applyWritingEditorChanges, EDITOR_UNDO_MIN_DEPTH, markStructuralUndoBoundary, undoEditor, redoEditor } from "../lib/editorUndo";
   import {
     parsePageSourceMap,
@@ -105,6 +107,7 @@
     blockContent: string;
     imageIndex: number;
     markdownSrc: string;
+    altText: string;
     baseWidth: number;
     baseHeight: number;
   }
@@ -228,6 +231,7 @@
           blockContent: this.content,
           imageIndex,
           markdownSrc: img.dataset.markdownSrc ?? "",
+          altText: img.alt || "",
           assetPath: assetPathFromImageUrl(imageSourceUrl(img)) ?? assetPathFromImageUrl(img.dataset.src),
           baseWidth: baseSize.width,
           baseHeight: baseSize.height,
@@ -237,6 +241,9 @@
           {
             id: "image-delete",
             items: [
+              ...(detail.assetPath && detail.altText === INK_ALT
+                ? [{ id: "image.editDrawing", label: "Edit Drawing…", onSelect: () => editImageDrawing(detail) }]
+                : []),
               ...(detail.assetPath
                 ? [{ id: "image.handwriting", label: "Convert Handwriting to Text…", onSelect: () => convertImageHandwriting(detail) }]
                 : []),
@@ -481,6 +488,22 @@
       error = `Failed to ${failure}: ${errorMessage(e)}`;
       console.error(`Failed to ${failure}:`, e);
     }
+  }
+
+  function editImageDrawing(detail: UnifiedImageMenuDetail) {
+    if (!detail.assetPath) return;
+    editInk({
+      path: detail.assetPath,
+      onSaved: async (newPath) => {
+        changeImageMarkdown(detail, "replace drawing", () =>
+          replaceMarkdownImageSource(detail.blockContent, detail.imageIndex, newPath),
+        );
+        if (error) return;
+        await saveSource();
+        const name = localImageFilename(detail.markdownSrc);
+        if (name) await trashAssetIfUnused(name).catch((e) => console.error("Old drawing could not be cleaned up:", e));
+      },
+    }, page.id);
   }
 
   function convertImageHandwriting(detail: UnifiedImageMenuDetail) {

@@ -453,6 +453,17 @@ export function removeMarkdownImage(content: string, imageIndex: number): string
   );
 }
 
+/** Points the nth image at a new file, keeping its alt text and size attributes. */
+export function replaceMarkdownImageSource(content: string, imageIndex: number, source: string): string {
+  if (imageIndex < 0) return content;
+  let currentIndex = 0;
+  return transformMarkdownOutsideCode(content, (segment) =>
+    segment.replace(MARKDOWN_IMAGE_RE, (match, open: string, _src: string, close: string, attrs?: string) =>
+      currentIndex++ === imageIndex ? `${open}${source}${close}${attrs ?? ""}` : match
+    )
+  );
+}
+
 /** Puts `text` in its own paragraph right after the nth image, keeping the image. */
 export function insertTextAfterMarkdownImage(content: string, imageIndex: number, text: string): string {
   const body = text.trim();

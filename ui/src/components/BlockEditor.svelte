@@ -16,6 +16,7 @@
     clearMarkdownImageWidth,
     removeMarkdownImage,
     insertTextAfterMarkdownImage,
+    replaceMarkdownImageSource,
     renderBlock,
     outlineListMarker,
     hydrateAssetMedia,
@@ -94,6 +95,7 @@
   } from "../lib/imageSizing";
   import { trashAssetIfUnused } from "../lib/api";
   import { convertHandwriting } from "../lib/handwriting.svelte";
+  import { editInk, INK_ALT } from "../lib/ink.svelte";
   import { bulletToTodoContent, isTaskContent, normalizeTaskPrefix, splitBlockEnterContent } from "../lib/taskSyntax";
   import { isEmptyOrderedListItem, orderedListMarker, ORDERED_MARKER_LOOKAHEAD } from "../lib/orderedList";
   import { isEmptyEditorBlock } from "../lib/editorEmpty";
@@ -1100,6 +1102,20 @@
     }
   }
 
+  function editImageDrawing(image: MenuImage) {
+    if (!image.assetPath) return;
+    const index = image.index;
+    const oldSrc = image.markdownSrc;
+    editInk({
+      path: image.assetPath,
+      onSaved: async (newPath) => {
+        await saveContent(replaceMarkdownImageSource(block.content, index, newPath));
+        const name = localImageFilename(oldSrc);
+        if (name) await trashAssetIfUnused(name).catch((e) => console.error("Old drawing could not be cleaned up:", e));
+      },
+    }, pageId);
+  }
+
   function convertImageHandwriting(image: MenuImage) {
     if (!image.assetPath) return;
     const index = image.index;
@@ -1136,6 +1152,9 @@
           },
           { id: "image.open", label: "Open Image", onSelect: () => runImageAction("open image", () => openImageExternally(image)) },
           { id: "image.save", label: "Save Image As...", onSelect: () => runImageAction("save image", () => saveImageAs(image)) },
+          ...(image.assetPath && image.altText === INK_ALT
+            ? [{ id: "image.editDrawing", label: "Edit Drawing…", onSelect: () => editImageDrawing(image) }]
+            : []),
           ...(image.assetPath
             ? [{ id: "image.handwriting", label: "Convert Handwriting to Text…", onSelect: () => convertImageHandwriting(image) }]
             : []),
