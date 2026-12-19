@@ -152,8 +152,8 @@ Press the pen icon (**Write**) at the top of a page, or type `/draw` in a block,
 - Pick **Pen**, **Eraser** or **Scroll**, a color and a thickness. **Undo** and **Redo** (Ctrl/Cmd+Z) step through strokes. **More space** adds room below.
 - Once a pen touches the screen, **Pen only** turns on so a resting palm does not mark the page. Switch to **Scroll** to move around with a finger.
 - **Insert** saves the drawing as an ordinary PNG image in the graph's assets and places it at the caret (or at the end of the page), with the caret on the line below. Empty space below your last mark is cropped.
-- The canvas follows your theme: on a dark theme the page is dark and ink is light so you can see it. Saved drawings always use a white page with dark ink.
-- **Edit a drawing:** tap it (or right-click) and choose **Edit Drawing…** to add more strokes, then **Save**. Tapping a drawing also offers **Convert Handwriting to Text…** and **Delete Image**.
+- The canvas follows your theme: on a dark theme the page is dark and ink is light so you can see it. Saved drawings are stored with a white page and dark ink.
+- **Edit a drawing:** press the pencil buttons at the top-right and bottom-right of a saved drawing, or long-press (right-click) it and choose **Edit Drawing…**, add more strokes, then **Save**. The same menu offers **Convert Handwriting to Text…** and **Delete Image**. Saved drawings display in light ink on dark themes.
 - **Add to Studies** now lives in the page's **…** menu.
 - Because it is a normal image, **Delete Image** and **Save Image As...** work on it too.
 - **Convert to text:** right-click the drawing (long-press with a stylus or finger) and choose **Convert Handwriting to Text…**. Recognition runs entirely on this device, with no network, and happens after you write, not while you write. Every line shows up in a box so you can fix mistakes before pressing **Insert text**, which adds it as a paragraph below the drawing. The drawing stays. A full page can take a few minutes on a tablet; the dialog shows progress.

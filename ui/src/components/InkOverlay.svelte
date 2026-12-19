@@ -32,11 +32,13 @@
   let cssWidth = $state(900);
   let cssHeight = $state(PAGE_STEP);
   let saving = $state(false);
-  let strokes = $state<InkStroke[]>([]);
-  let redo = $state<InkStroke[]>([]);
+  let strokes = $state.raw<InkStroke[]>([]);
+  let redo = $state.raw<InkStroke[]>([]);
   let live: InkStroke | null = null;
   let livePointer: number | null = null;
   let dpr = 1;
+  let context: CanvasRenderingContext2D | null = null;
+  let liveRect: DOMRect | null = null;
   let dark = $state(false);
   let paper = $state("#ffffff");
   let backdrop: HTMLImageElement | null = null;
@@ -46,12 +48,15 @@
   const canSave = $derived(request?.edit ? strokes.length > 0 : hasInk);
 
   function ctx() {
-    return canvas?.getContext("2d") ?? null;
+    if (!canvas) return null;
+    // desynchronized paints straight to the screen, skipping a compositor frame of ink lag.
+    context ??= canvas.getContext("2d", { alpha: false, desynchronized: true });
+    return context;
   }
 
   function sizeCanvas() {
     if (!canvas || !scroller) return;
-    dpr = Math.min(2, window.devicePixelRatio || 1);
+    dpr = Math.min(1.5, window.devicePixelRatio || 1);
     cssWidth = Math.max(320, scroller.clientWidth - 24);
     canvas.width = Math.floor(cssWidth * dpr);
     canvas.height = Math.floor(cssHeight * dpr);
@@ -125,7 +130,7 @@
   }
 
   function pointFrom(event: PointerEvent) {
-    const rect = canvas!.getBoundingClientRect();
+    const rect = liveRect ?? canvas!.getBoundingClientRect();
     return { x: event.clientX - rect.left, y: event.clientY - rect.top, pressure: event.pressure };
   }
 
@@ -137,6 +142,7 @@
     event.preventDefault();
     canvas!.setPointerCapture(event.pointerId);
     livePointer = event.pointerId;
+    liveRect = canvas!.getBoundingClientRect();
     live = { tool: tool as InkTool, color, width, points: [pointFrom(event)] };
     const c = ctx();
     if (c) paint(c, live, dpr);
@@ -147,11 +153,22 @@
     event.preventDefault();
     const events = event.getCoalescedEvents?.() ?? [event];
     const c = ctx();
+    if (!c) return;
+    // One path per event batch instead of one stroke() per segment.
+    const eraser = live.tool === "eraser";
+    c.lineCap = "round";
+    c.lineJoin = "round";
+    c.strokeStyle = inkColor(live, true);
+    let prev = live.points[live.points.length - 1];
     for (const e of events.length ? events : [event]) {
-      const prev = live.points[live.points.length - 1];
       const next = pointFrom(e);
       live.points.push(next);
-      if (c) paint(c, { ...live, points: [prev, next] }, dpr);
+      c.lineWidth = (eraser ? live.width * 4 : strokeWidthAt(live.width, (prev.pressure + next.pressure) / 2)) * dpr;
+      c.beginPath();
+      c.moveTo(prev.x * dpr, prev.y * dpr);
+      c.lineTo(next.x * dpr, next.y * dpr);
+      c.stroke();
+      prev = next;
     }
   }
 
@@ -163,6 +180,7 @@
     }
     live = null;
     livePointer = null;
+    liveRect = null;
   }
 
   function undo() {

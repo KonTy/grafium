@@ -303,10 +303,12 @@
     const el = renderedEl;
     if (!el) return;
     el.addEventListener("click", handleRenderedClick);
+    el.addEventListener("ink-edit", handleInkEdit);
     el.addEventListener("pointerdown", protectReadingNotePointer);
     el.addEventListener("keydown", handleRenderedKeydown);
     return () => {
       el.removeEventListener("click", handleRenderedClick);
+      el.removeEventListener("ink-edit", handleInkEdit);
       el.removeEventListener("pointerdown", protectReadingNotePointer);
       el.removeEventListener("keydown", handleRenderedKeydown);
     };
@@ -1116,6 +1118,12 @@
     }, pageId);
   }
 
+  function handleInkEdit(event: Event) {
+    if (!(event.target instanceof HTMLImageElement)) return;
+    const image = describeImage(event.target);
+    if (image) editImageDrawing(image);
+  }
+
   function convertImageHandwriting(image: MenuImage) {
     if (!image.assetPath) return;
     const index = image.index;
@@ -1152,8 +1160,8 @@
           },
           { id: "image.open", label: "Open Image", onSelect: () => runImageAction("open image", () => openImageExternally(image)) },
           { id: "image.save", label: "Save Image As...", onSelect: () => runImageAction("save image", () => saveImageAs(image)) },
-          ...(image.assetPath && image.altText === INK_ALT
-            ? [{ id: "image.editDrawing", label: "Edit Drawing…", onSelect: () => editImageDrawing(image) }]
+          ...(image.assetPath
+            ? [{ id: "image.editDrawing", label: image.altText === INK_ALT ? "Edit Drawing…" : "Draw on Image…", onSelect: () => editImageDrawing(image) }]
             : []),
           ...(image.assetPath
             ? [{ id: "image.handwriting", label: "Convert Handwriting to Text…", onSelect: () => convertImageHandwriting(image) }]

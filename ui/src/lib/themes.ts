@@ -499,6 +499,7 @@ export function applyTheme(theme: ThemeColors, backgroundOpacity = 1): void {
 
   // Update meta color-scheme for scrollbar etc.
   root.style.colorScheme = theme.isLight ? "light" : "dark";
+  root.dataset.themeMode = theme.isLight ? "light" : "dark";
 
   // The shimmer's highlight. It cannot be derived from the text colours: a
   // good many themes set textPrimary and textSecondary to the *same* value

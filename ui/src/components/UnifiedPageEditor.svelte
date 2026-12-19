@@ -219,13 +219,11 @@
         row.addEventListener("pointerdown", protectReadingNotePointer);
         view.focus();
       });
-      registerContextMenu(row, ({ target }): ContextMenuSection[] | null => {
-        const img = target.closest("img.fc-img");
-        if (!(img instanceof HTMLImageElement) || !row.contains(img)) return null;
+      const describe = (img: HTMLImageElement): UnifiedImageMenuDetail | null => {
         const imageIndex = imageIndexFromElement(img);
         if (imageIndex === null) return null;
         const baseSize = renderedImageBaseSize(img, content.clientWidth);
-        const detail: UnifiedImageMenuDetail = {
+        return {
           blockId: this.blockId,
           blockPreviewFrom: this.previewFrom,
           blockContent: this.content,
@@ -236,13 +234,24 @@
           baseWidth: baseSize.width,
           baseHeight: baseSize.height,
         };
+      };
+      row.addEventListener("ink-edit", (event) => {
+        if (!(event.target instanceof HTMLImageElement)) return;
+        const detail = describe(event.target);
+        if (detail) editImageDrawing(detail);
+      });
+      registerContextMenu(row, ({ target }): ContextMenuSection[] | null => {
+        const img = target.closest("img.fc-img");
+        if (!(img instanceof HTMLImageElement) || !row.contains(img)) return null;
+        const detail = describe(img);
+        if (!detail) return null;
         return [
           imageSizeSection(detail),
           {
             id: "image-delete",
             items: [
-              ...(detail.assetPath && detail.altText === INK_ALT
-                ? [{ id: "image.editDrawing", label: "Edit Drawing…", onSelect: () => editImageDrawing(detail) }]
+              ...(detail.assetPath
+                ? [{ id: "image.editDrawing", label: detail.altText === INK_ALT ? "Edit Drawing…" : "Draw on Image…", onSelect: () => editImageDrawing(detail) }]
                 : []),
               ...(detail.assetPath
                 ? [{ id: "image.handwriting", label: "Convert Handwriting to Text…", onSelect: () => convertImageHandwriting(detail) }]

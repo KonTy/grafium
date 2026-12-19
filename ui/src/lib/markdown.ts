@@ -506,7 +506,14 @@ renderer.image = function ({ href, title, text }: { href: string; title?: string
     ? ` style="width: ${size.width}px; height: auto;" data-image-width="${size.width}"${size.height ? ` data-image-height="${size.height}"` : ""}`
     : "";
   const markdownSrcAttr = ` data-markdown-src="${escapeHtml(href)}"`;
-  return `<img class="fc-img" loading="lazy" decoding="async" fetchpriority="low" data-image-index="${index}"${markdownSrcAttr}${srcAttr} alt="${alt}"${titleAttr}${sizeAttrs}>`;
+  const imgHtml = `<img class="fc-img" loading="lazy" decoding="async" fetchpriority="low" data-image-index="${index}"${markdownSrcAttr}${srcAttr} alt="${alt}"${titleAttr}${sizeAttrs}>`;
+  if (isGraphAsset && text === "handwriting") {
+    // Visible edit handles at two corners: touch has no discoverable right-click.
+    const handle = (corner: string) =>
+      `<span class="fc-ink-edit ${corner}" role="button" tabindex="0" aria-label="Edit drawing" title="Edit drawing">\u270E</span>`;
+    return `<span class="fc-ink">${imgHtml}${handle("top")}${handle("bottom")}</span>`;
+  }
+  return imgHtml;
 };
 
 // Render links so external `http(s)` destinations are distinct from internal
@@ -1173,7 +1180,7 @@ function sanitizeAssistantHtml(html: string): string {
       // KaTeX/MathML presentation attributes.
       "xmlns", "display", "encoding", "mathvariant", "stretchy", "viewBox",
       "width", "height", "d", "x1", "x2", "y1", "y2", "fill", "stroke",
-      "aria-hidden",
+      "aria-hidden", "role", "tabindex", "aria-label",
     ],
     // Only these URL schemes may appear in href/src. `data:` is excluded even
     // for images: a data URL is a script-delivery vector in enough contexts
