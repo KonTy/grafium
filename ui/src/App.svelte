@@ -2712,7 +2712,7 @@
         onPageDeleted={() => { void sidebarRef?.refresh(); }}
       />
     {:else if currentView === "page" && currentPage}
-      {#if !activeStudy}
+      {#if !activeStudy && (isBookAnnotationPage(currentPage) || isOriginalBookPage(currentPage))}
         <div class="study-page-action"><button onclick={addCurrentPageToStudies}>Add to Studies</button></div>
       {/if}
       {#key currentPage.id}
@@ -2736,6 +2736,7 @@
         {:else}
         <PageContent
           page={currentPage}
+          onAddToStudies={activeStudy ? undefined : addCurrentPageToStudies}
           highlight={pendingHighlight}
           {showBlockGuides}
           onPageRenamed={(page) => {

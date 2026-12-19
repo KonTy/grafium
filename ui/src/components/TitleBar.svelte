@@ -2,6 +2,7 @@
   import { getCurrentWindow } from "@tauri-apps/api/window";
   import AppMenu from "./AppMenu.svelte";
   import JobActivity from "./JobActivity.svelte";
+  const isAndroidClient = typeof navigator !== "undefined" && /Android/i.test(navigator.userAgent);
   import { shortcutTitle, shortcutAria } from "../lib/shortcuts";
 
   interface Props {
@@ -133,6 +134,7 @@
         <path d="M22 3h-6a4 4 0 0 0-4 4v14a3 3 0 0 1 3-3h7z"></path>
       </svg>
     </button>
+    {#if !isAndroidClient}
     <button class="titlebar-btn window-ctl" data-tauri-drag-region="false" onclick={minimize} title="Minimize">
       <svg width="12" height="12" viewBox="0 0 12 12">
         <rect x="2" y="5.5" width="8" height="1" fill="currentColor" />
@@ -155,6 +157,7 @@
         <path d="M2 2 L10 10 M10 2 L2 10" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" />
       </svg>
     </button>
+    {/if}
   </div>
 </div>
 
