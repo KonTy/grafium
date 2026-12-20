@@ -1129,16 +1129,27 @@
   function handleInkConvert(event: Event) {
     if (!(event.target instanceof HTMLImageElement)) return;
     const image = describeImage(event.target);
-    if (image) convertImageHandwriting(image);
+    if (image) convertImageHandwriting(image, event.target);
   }
 
-  function convertImageHandwriting(image: MenuImage) {
+  function convertImageHandwriting(image: MenuImage, anchorEl?: HTMLElement) {
     if (!image.assetPath) return;
     const index = image.index;
     convertHandwriting({
       path: image.assetPath,
+      anchorEl,
       onAccept: async (text) => {
         await saveContent(insertTextAfterMarkdownImage(block.content, index, text));
+      },
+      onAcceptAndDelete: async (text) => {
+        const withText = insertTextAfterMarkdownImage(block.content, index, text);
+        await saveContent(removeMarkdownImage(withText, index));
+        const name = localImageFilename(image.markdownSrc);
+        if (name) {
+          await trashAssetIfUnused(name).catch((e) =>
+            console.error("Image removed, but its file could not be cleaned up:", e),
+          );
+        }
       },
     });
   }

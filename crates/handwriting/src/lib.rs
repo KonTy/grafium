@@ -14,6 +14,7 @@ pub mod bpe;
 pub mod image;
 pub mod layout;
 pub mod manifest;
+pub mod training;
 pub mod trocr;
 
 use std::path::Path;

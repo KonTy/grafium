@@ -530,6 +530,20 @@
         );
         if (!error) await saveSource();
       },
+      onAcceptAndDelete: async (text) => {
+        changeImageMarkdown(detail, "replace drawing with handwriting text", () =>
+          removeMarkdownImage(
+            insertTextAfterMarkdownImage(detail.blockContent, detail.imageIndex, text),
+            detail.imageIndex,
+          ),
+        );
+        if (error) return;
+        const name = localImageFilename(detail.markdownSrc);
+        if (!name || !(await saveSource())) return;
+        await trashAssetIfUnused(name).catch((e) =>
+          console.error("Image removed, but its file could not be cleaned up:", e),
+        );
+      },
     });
   }
 

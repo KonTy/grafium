@@ -65,6 +65,26 @@ impl GrayImage {
         let out = resample_axis(&tmp, width as usize, self.height as usize, height as usize, false);
         Self::new(width, height, out)
     }
+
+    /// Encode as an 8-bit grayscale PNG.
+    pub fn to_png(&self) -> Result<Vec<u8>> {
+        if self.width == 0 || self.height == 0 {
+            return err("Cannot encode an empty image.");
+        }
+        let mut out = Vec::new();
+        {
+            let mut encoder = png::Encoder::new(&mut out, self.width, self.height);
+            encoder.set_color(png::ColorType::Grayscale);
+            encoder.set_depth(png::BitDepth::Eight);
+            let mut writer = encoder
+                .write_header()
+                .map_err(|e| crate::Error::Msg(format!("PNG header error: {e}")))?;
+            writer
+                .write_image_data(&self.data)
+                .map_err(|e| crate::Error::Msg(format!("PNG encode error: {e}")))?;
+        }
+        Ok(out)
+    }
 }
 
 fn resample_axis(src: &[u8], w: usize, h: usize, to: usize, horizontal: bool) -> Vec<u8> {
@@ -109,5 +129,15 @@ mod tests {
         }
         let small = GrayImage::new(100, 100, data).resize(10, 10);
         assert!(small.data.iter().any(|&p| p < 200));
+    }
+
+    #[test]
+    fn roundtrips_png() {
+        let orig = GrayImage::new(4, 3, vec![0, 64, 128, 255, 10, 20, 30, 40, 200, 210, 220, 230]);
+        let bytes = orig.to_png().expect("encode");
+        let decoded = GrayImage::from_png(&bytes).expect("decode");
+        assert_eq!(decoded.width, 4);
+        assert_eq!(decoded.height, 3);
+        assert_eq!(decoded.data, orig.data);
     }
 }

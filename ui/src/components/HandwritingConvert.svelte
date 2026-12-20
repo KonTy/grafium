@@ -1,15 +1,23 @@
 <script lang="ts">
   import { listen } from "@tauri-apps/api/event";
-  import { recognizeHandwriting } from "../lib/api";
+  import { recognizeHandwriting, saveHandwritingCorrection } from "../lib/api";
   import { aiGetConfig } from "../lib/knowledge";
-  import { closeHandwriting, handwritingState } from "../lib/handwriting.svelte";
+  import {
+    closeHandwriting,
+    handwritingState,
+    openHandwritingTraining,
+  } from "../lib/handwriting.svelte";
   import { describeError, showToast } from "../lib/toast.svelte";
 
   let text = $state("");
+  let originalText = $state("");
+  let originalLines = $state<string[]>([]);
+  let learnFromEdits = $state(true);
   let phase = $state<"reading" | "review" | "failed">("reading");
   let progress = $state({ done: 0, total: 0 });
   let message = $state("");
   let area: HTMLTextAreaElement | undefined = $state();
+  let mountedInline = $state(false);
   let run = 0;
 
   async function modelsDir(): Promise<string | undefined> {
@@ -21,12 +29,67 @@
   }
 
   const request = $derived(handwritingState.request);
+  const edited = $derived(text.trim() !== originalText.trim());
+
+  function findDrawingAnchor(req: { path: string; anchorEl?: HTMLElement | null }): HTMLElement | null {
+    if (req.anchorEl && req.anchorEl.isConnected) {
+      return (
+        (req.anchorEl.closest(".ink-figure, .fc-img-wrap, figure, .cm-image-widget") as HTMLElement | null) ??
+        req.anchorEl
+      );
+    }
+    const filename = req.path.split("/").pop();
+    if (!filename) return null;
+    const encoded = encodeURIComponent(filename);
+    const imgs = document.querySelectorAll<HTMLImageElement>("img");
+    for (let i = imgs.length - 1; i >= 0; i--) {
+      const img = imgs[i];
+      const src = img.getAttribute("src") || "";
+      if (src.includes(filename) || src.includes(encoded)) {
+        return (
+          (img.closest(".ink-figure, .fc-img-wrap, figure, .cm-image-widget") as HTMLElement | null) ??
+          img
+        );
+      }
+    }
+    return null;
+  }
+
+  /** Portals the review card directly after the drawing in the document flow so the user can scroll and compare. */
+  function mountBelowDrawing(node: HTMLElement, req: { path: string; anchorEl?: HTMLElement | null }) {
+    const place = (target: { path: string; anchorEl?: HTMLElement | null }) => {
+      const anchor = findDrawingAnchor(target);
+      if (anchor && anchor.parentElement) {
+        anchor.insertAdjacentElement("afterend", node);
+        mountedInline = true;
+        node.scrollIntoView({ behavior: "smooth", block: "nearest" });
+      } else {
+        mountedInline = false;
+      }
+    };
+    place(req);
+    const raf = requestAnimationFrame(() => {
+      if (!mountedInline) place(req);
+    });
+    return {
+      update(next: { path: string; anchorEl?: HTMLElement | null }) {
+        place(next);
+      },
+      destroy() {
+        cancelAnimationFrame(raf);
+        node.remove();
+        mountedInline = false;
+      },
+    };
+  }
 
   $effect(() => {
     const current = request;
     if (!current) return;
     const id = ++run;
     text = "";
+    originalText = "";
+    originalLines = [];
     phase = "reading";
     progress = { done: 0, total: 0 };
     let unlisten: (() => void) | undefined;
@@ -43,6 +106,8 @@
           return;
         }
         text = result.text;
+        originalText = result.text;
+        originalLines = result.lines.map((l) => l.text);
         phase = "review";
         queueMicrotask(() => area?.focus());
       } catch (e) {
@@ -61,21 +126,43 @@
     closeHandwriting();
   }
 
-  async function accept() {
+  async function accept(deleteDrawing: boolean) {
     const current = request;
     if (!current) return;
     const body = text.trim();
+    const shouldLearn = learnFromEdits && edited;
+    const savedPath = current.path;
+    const savedOrigLines = [...originalLines];
     run++;
     closeHandwriting();
     if (!body) {
       showToast("No text was recognized in the drawing.");
       return;
     }
+    if (shouldLearn) {
+      try {
+        const res = await saveHandwritingCorrection(savedPath, savedOrigLines, body);
+        showToast(
+          `Learned from your edits (${res.stats.sampleCount} samples, ${res.stats.learnedWords} words)`,
+        );
+      } catch {
+        // Never block inserting the recognized text if saving training data fails.
+      }
+    }
     try {
-      await current.onAccept(body);
+      if (deleteDrawing && current.onAcceptAndDelete) {
+        await current.onAcceptAndDelete(body);
+      } else {
+        await current.onAccept(body);
+      }
     } catch (e) {
       showToast(`Could not insert the text: ${describeError(e)}`);
     }
+  }
+
+  function openTrain() {
+    cancel();
+    openHandwritingTraining();
   }
 
   function onKeydown(event: KeyboardEvent) {
@@ -84,31 +171,67 @@
       cancel();
     } else if (event.key === "Enter" && (event.ctrlKey || event.metaKey) && phase === "review") {
       event.preventDefault();
-      void accept();
+      void accept(false);
     }
   }
 </script>
 
 {#if request}
-  <div class="hw-backdrop" role="presentation">
-    <div class="hw-dialog" role="dialog" aria-modal="true" aria-labelledby="hw-title" tabindex="-1" onkeydown={onKeydown}>
+  <!-- svelte-ignore a11y_no_noninteractive_element_interactions -->
+  <div
+    class="hw-panel"
+    class:hw-dock={!mountedInline}
+    role="region"
+    aria-labelledby="hw-title"
+    tabindex="-1"
+    use:mountBelowDrawing={request}
+    onkeydown={onKeydown}
+  >
+    <div class="hw-head">
       <h2 id="hw-title">Handwriting to text</h2>
-      {#if phase === "reading"}
-        <p class="hw-status" role="status">
-          Reading your handwriting{progress.total ? ` — ${progress.done} of ${progress.total}` : "…"}
-        </p>
-        <progress max={progress.total || 1} value={progress.done}></progress>
-        <p class="hw-hint">This runs on this device and can take a while on a tablet.</p>
-      {:else if phase === "failed"}
-        <p class="hw-error" role="alert">{message}</p>
-      {:else}
-        <p class="hw-hint">Fix any mistakes, then insert it below the drawing.</p>
-        <textarea bind:this={area} bind:value={text} rows="10" aria-label="Recognized text"></textarea>
+      <button
+        type="button"
+        class="hw-train-btn"
+        onclick={openTrain}
+        title="Write sample sentences so Grafium learns your handwriting"
+      >
+        Train on my writing…
+      </button>
+    </div>
+    {#if phase === "reading"}
+      <p class="hw-status" role="status">
+        Reading your handwriting{progress.total ? ` — ${progress.done} of ${progress.total}` : "…"}
+      </p>
+      <progress max={progress.total || 1} value={progress.done}></progress>
+    {:else if phase === "failed"}
+      <p class="hw-error" role="alert">{message}</p>
+    {:else}
+      <textarea bind:this={area} bind:value={text} rows="6" aria-label="Recognized text"></textarea>
+    {/if}
+    <div class="hw-footer">
+      {#if phase === "review"}
+        <label class="hw-learn" title="Save your edits to improve recognition on your handwriting">
+          <input type="checkbox" bind:checked={learnFromEdits} />
+          Learn from my edits
+        </label>
       {/if}
       <div class="hw-actions">
         <button type="button" onclick={cancel}>{phase === "review" ? "Cancel" : "Close"}</button>
         {#if phase === "review"}
-          <button type="button" class="primary" onclick={accept} disabled={!text.trim()}>Insert text</button>
+          {#if request.onAcceptAndDelete}
+            <button
+              type="button"
+              class="danger"
+              onclick={() => accept(true)}
+              disabled={!text.trim()}
+              title="Insert the text and delete the drawing above"
+            >
+              Insert &amp; delete drawing
+            </button>
+          {/if}
+          <button type="button" class="primary" onclick={() => accept(false)} disabled={!text.trim()}>
+            Insert text
+          </button>
         {/if}
       </div>
     </div>
@@ -116,30 +239,46 @@
 {/if}
 
 <style>
-  .hw-backdrop {
-    position: fixed;
-    inset: 0;
-    z-index: 3100;
-    display: flex;
-    align-items: center;
-    justify-content: center;
-    background: rgb(0 0 0 / 45%);
-  }
-  .hw-dialog {
-    width: min(640px, 94vw);
-    max-height: 90vh;
+  .hw-panel {
+    margin: 10px 0 14px;
+    max-width: 720px;
     display: flex;
     flex-direction: column;
     gap: 10px;
-    padding: 18px;
-    border: 1px solid var(--border);
+    padding: 14px;
+    border: 1px solid var(--accent, var(--border));
     border-radius: 10px;
-    background: var(--surface-overlay);
+    background: var(--surface-overlay, var(--bg-secondary));
     color: var(--text-primary);
+    box-shadow: 0 2px 10px rgb(0 0 0 / 12%);
+  }
+  .hw-panel.hw-dock {
+    position: fixed;
+    left: 50%;
+    bottom: 12px;
+    transform: translateX(-50%);
+    z-index: 3100;
+    width: min(680px, 94vw);
+    margin: 0;
+  }
+  .hw-head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
   }
   h2 {
     margin: 0;
-    font-size: 1.1em;
+    font-size: 1em;
+  }
+  .hw-train-btn {
+    padding: 4px 10px;
+    font-size: 0.85em;
+    border: 1px solid var(--border);
+    border-radius: 6px;
+    background: transparent;
+    color: var(--text-primary);
+    cursor: pointer;
   }
   textarea {
     width: 100%;
@@ -155,7 +294,7 @@
   progress {
     width: 100%;
   }
-  .hw-hint {
+  .hw-status {
     margin: 0;
     color: var(--text-secondary);
     font-size: 0.9em;
@@ -164,14 +303,31 @@
     margin: 0;
     color: var(--danger, #b91c1c);
   }
-  .hw-actions {
+  .hw-footer {
     display: flex;
-    justify-content: flex-end;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
     gap: 8px;
   }
+  .hw-learn {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    font-size: 0.9em;
+    color: var(--text-secondary);
+    cursor: pointer;
+  }
+  .hw-actions {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: flex-end;
+    gap: 8px;
+    margin-left: auto;
+  }
   .hw-actions button {
-    min-height: 40px;
-    padding: 0 16px;
+    min-height: 38px;
+    padding: 0 14px;
     border: 1px solid var(--border);
     border-radius: 6px;
     background: transparent;
@@ -182,6 +338,10 @@
     background: var(--accent);
     border-color: var(--accent);
     color: var(--bg-primary);
+  }
+  .hw-actions button.danger {
+    border-color: var(--danger, #b91c1c);
+    color: var(--danger, #b91c1c);
   }
   .hw-actions button:disabled {
     opacity: 0.45;

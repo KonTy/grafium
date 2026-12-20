@@ -12,7 +12,7 @@
     type InkTool,
   } from "../lib/ink.svelte";
   import { assetBaseDirFor, cleanAssetPath } from "../lib/markdown";
-  import { convertHandwriting } from "../lib/handwriting.svelte";
+  import { convertHandwriting, openHandwritingTraining } from "../lib/handwriting.svelte";
   import { describeError, showToast } from "../lib/toast.svelte";
 
   const COLORS = ["#1a1a1a", "#1d4ed8", "#b91c1c", "#15803d"];
@@ -417,6 +417,9 @@
         <input type="checkbox" bind:checked={lagStats} /> Lag stats
       </label>
       <div class="ink-spacer"></div>
+      <button type="button" onclick={openHandwritingTraining} disabled={saving} title="Write sample sentences so Grafium learns your handwriting">
+        Train
+      </button>
       <button type="button" onclick={cancel}>Cancel</button>
       <button type="button" onclick={() => insert(true)} disabled={!canSave || saving} title="Save the drawing and turn the handwriting into text">
         Turn to text
