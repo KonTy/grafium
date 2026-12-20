@@ -33,8 +33,15 @@ struct Progress {
 
 /// Folder with the model: one the user or the platform extracted into the app
 /// data folder wins over the one shipped inside the app resources.
-fn model_dir(app: &tauri::AppHandle) -> Option<PathBuf> {
+fn model_dir(app: &tauri::AppHandle, models_dir: Option<&str>) -> Option<PathBuf> {
     let mut candidates = Vec::new();
+    // The "On machine" models folder from Settings, then its default location.
+    if let Some(dir) = models_dir.map(str::trim).filter(|d| !d.is_empty()) {
+        candidates.push(PathBuf::from(dir).join(MODEL_DIR));
+    }
+    if let Ok(dir) = app.path().app_data_dir() {
+        candidates.push(grafium_core::model_library::default_models_dir(&dir).join(MODEL_DIR));
+    }
     if let Ok(dir) = app.path().app_data_dir() {
         candidates.push(dir.join(MODEL_DIR));
         // Android reports the app's data root; the unpacked model is in its `files` folder.
@@ -54,8 +61,8 @@ fn model_dir(app: &tauri::AppHandle) -> Option<PathBuf> {
 }
 
 #[tauri::command(rename_all = "camelCase")]
-pub fn handwriting_status(app: tauri::AppHandle) -> HandwritingStatus {
-    let manifest = model_dir(&app).and_then(|dir| grafium_handwriting::Manifest::read(&dir).ok());
+pub fn handwriting_status(app: tauri::AppHandle, models_dir: Option<String>) -> HandwritingStatus {
+    let manifest = model_dir(&app, models_dir.as_deref()).and_then(|dir| grafium_handwriting::Manifest::read(&dir).ok());
     HandwritingStatus {
         available: manifest.is_some(),
         model_name: manifest.map(|m| m.name),
@@ -69,14 +76,15 @@ pub async fn recognize_handwriting(
     app: tauri::AppHandle,
     state: State<'_, AppState>,
     path: String,
+    models_dir: Option<String>,
 ) -> Result<HandwritingResult, String> {
     let root = {
         let graph = state.graph.lock().map_err(|e| e.to_string())?;
         graph.root_dir.clone()
     };
     let file = graph_asset_path_in(&root, &path)?;
-    let dir = model_dir(&app)
-        .ok_or_else(|| "The handwriting model is not installed in this build.".to_string())?;
+    let dir = model_dir(&app, models_dir.as_deref())
+        .ok_or_else(|| "The handwriting model is not installed. Put the handwriting-model folder in your local models folder (Settings > AI).".to_string())?;
 
     tauri::async_runtime::spawn_blocking(move || {
         let bytes = std::fs::read(&file).map_err(|e| format!("Could not read the drawing: {e}"))?;

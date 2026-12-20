@@ -1,6 +1,7 @@
 <script lang="ts">
   import { listen } from "@tauri-apps/api/event";
   import { recognizeHandwriting } from "../lib/api";
+  import { aiGetConfig } from "../lib/knowledge";
   import { closeHandwriting, handwritingState } from "../lib/handwriting.svelte";
   import { describeError, showToast } from "../lib/toast.svelte";
 
@@ -10,6 +11,14 @@
   let message = $state("");
   let area: HTMLTextAreaElement | undefined = $state();
   let run = 0;
+
+  async function modelsDir(): Promise<string | undefined> {
+    try {
+      return (await aiGetConfig()).local?.models_dir || undefined;
+    } catch {
+      return undefined;
+    }
+  }
 
   const request = $derived(handwritingState.request);
 
@@ -26,7 +35,7 @@
         if (id === run) progress = payload;
       });
       try {
-        const result = await recognizeHandwriting(current.path);
+        const result = await recognizeHandwriting(current.path, await modelsDir());
         if (id !== run) return;
         text = result.text;
         phase = "review";

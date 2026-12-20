@@ -807,13 +807,13 @@ export interface HandwritingResult {
   text: string;
 }
 
-export function handwritingStatus(): Promise<HandwritingStatus> {
-  return invoke("handwriting_status", {});
+export function handwritingStatus(modelsDir?: string): Promise<HandwritingStatus> {
+  return invoke("handwriting_status", { modelsDir });
 }
 
 /** Reads the handwriting in a graph image, entirely offline. Progress arrives as `handwriting-progress` events. */
-export function recognizeHandwriting(path: string): Promise<HandwritingResult> {
-  return invoke("recognize_handwriting", { path });
+export function recognizeHandwriting(path: string, modelsDir?: string): Promise<HandwritingResult> {
+  return invoke("recognize_handwriting", { path, modelsDir });
 }
 
 /** Moves the file to the recoverable asset trash if no page mentions it any more. */

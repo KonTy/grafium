@@ -5,7 +5,7 @@ import android.util.Log
 import java.io.File
 
 /**
- * Unpacks the bundled handwriting model from the APK's assets into app storage,
+ * Unpacks the bundled handwriting model from the APK's assets into the shared on-machine models folder,
  * where the Rust engine can memory-map it. Done once per model version; the
  * folder only becomes visible (renamed into place) after every file is copied.
  */
@@ -24,12 +24,13 @@ object HandwritingModel {
     val names = assets.list(ASSET_DIR) ?: return
     if (!names.contains(MANIFEST)) return // built without a model
 
-    val target = File(context.filesDir, ASSET_DIR)
+    val target = File(File(context.dataDir, "models"), ASSET_DIR)
     val bundled = assets.open("$ASSET_DIR/$MANIFEST").use { it.readBytes() }
     val installed = File(target, MANIFEST)
     if (installed.isFile && installed.readBytes().contentEquals(bundled) && target.resolve(".complete").isFile) return
 
-    val staging = File(context.filesDir, "$ASSET_DIR.tmp")
+    target.parentFile?.mkdirs()
+    val staging = File(target.parentFile, ".$ASSET_DIR.tmp")
     staging.deleteRecursively()
     staging.mkdirs()
     for (name in names) {
