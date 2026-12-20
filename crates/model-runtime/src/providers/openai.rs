@@ -6,7 +6,7 @@ use super::{
 };
 use crate::{
     error::Result,
-    types::{BoxFuture, ChatMessage, CompletionOptions, Embedder, LlmProvider},
+    types::{BoxFuture, ChatMessage, CompletionDelta, CompletionOptions, Embedder, LlmProvider},
 };
 
 pub struct OpenAiLlm(OpenAiCompatibleLlm);
@@ -31,6 +31,15 @@ impl OpenAiLlm {
 }
 
 impl LlmProvider for OpenAiLlm {
+    fn complete_stream_events<'a>(
+        &'a self,
+        messages: &'a [ChatMessage],
+        options: &'a CompletionOptions,
+        on_delta: &'a mut (dyn FnMut(CompletionDelta<'_>) + Send),
+    ) -> BoxFuture<'a, Result<String>> {
+        self.0.complete_stream_events(messages, options, on_delta)
+    }
+
     fn complete<'a>(
         &'a self,
         messages: &'a [ChatMessage],

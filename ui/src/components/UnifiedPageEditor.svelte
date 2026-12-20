@@ -30,7 +30,7 @@
   import { markdown } from "@codemirror/lang-markdown";
   import { applyBionicReaderToElement, bionicReaderEnabled, isBionicReaderEnabled } from "../lib/bionicReader";
   import { emojiIconCompletionSource } from "../lib/emojiIconCompletion";
-  import type { Page } from "../lib/api";
+  import { trashAssetIfUnused, type Page } from "../lib/api";
   import { loadPageSourceSession, type PageSourceSession } from "../lib/pageSourcePersistence";
   import { editorWriteLockExtension, registerEditorFlush } from "../lib/editorPersistence";
   import { openReadingNoteFromEvent, protectReadingNotePointer } from "../lib/readingNoteLinks";
@@ -41,6 +41,9 @@
   import {
     assetBaseDirFor,
     clearMarkdownImageWidth,
+    removeMarkdownImage,
+    insertTextAfterMarkdownImage,
+    replaceMarkdownImageSource,
     hydrateAssetMedia,
     renderBlock,
     outlineListMarker,
@@ -49,7 +52,15 @@
   import { registerContextMenu } from "../lib/contextMenuHost.svelte";
   import type { ContextMenuSection } from "../lib/contextMenuSections";
   import { buildImageSizeSection } from "../lib/imageMenu";
-  import { imageIndexFromElement, renderedImageBaseSize } from "../lib/imageSizing";
+  import {
+    assetPathFromImageUrl,
+    imageIndexFromElement,
+    imageSourceUrl,
+    localImageFilename,
+    renderedImageBaseSize,
+  } from "../lib/imageSizing";
+  import { convertHandwriting } from "../lib/handwriting.svelte";
+  import { editInk, INK_ALT } from "../lib/ink.svelte";
   import { applyWritingEditorChanges, EDITOR_UNDO_MIN_DEPTH, markStructuralUndoBoundary, undoEditor, redoEditor } from "../lib/editorUndo";
   import {
     parsePageSourceMap,
@@ -90,10 +101,13 @@
 
   /** Where an image sits in the page source, as far as the size menu needs to know. */
   interface UnifiedImageMenuDetail {
+    assetPath: string | null;
     blockId: string | null;
     blockPreviewFrom: number;
     blockContent: string;
     imageIndex: number;
+    markdownSrc: string;
+    altText: string;
     baseWidth: number;
     baseHeight: number;
   }
@@ -205,20 +219,52 @@
         row.addEventListener("pointerdown", protectReadingNotePointer);
         view.focus();
       });
-      registerContextMenu(row, ({ target }): ContextMenuSection | null => {
-        const img = target.closest("img.fc-img");
-        if (!(img instanceof HTMLImageElement) || !row.contains(img)) return null;
+      const describe = (img: HTMLImageElement): UnifiedImageMenuDetail | null => {
         const imageIndex = imageIndexFromElement(img);
         if (imageIndex === null) return null;
         const baseSize = renderedImageBaseSize(img, content.clientWidth);
-        return imageSizeSection({
+        return {
           blockId: this.blockId,
           blockPreviewFrom: this.previewFrom,
           blockContent: this.content,
           imageIndex,
+          markdownSrc: img.dataset.markdownSrc ?? "",
+          altText: img.alt || "",
+          assetPath: assetPathFromImageUrl(imageSourceUrl(img)) ?? assetPathFromImageUrl(img.dataset.src),
           baseWidth: baseSize.width,
           baseHeight: baseSize.height,
-        });
+        };
+      };
+      row.addEventListener("ink-edit", (event) => {
+        if (!(event.target instanceof HTMLImageElement)) return;
+        const detail = describe(event.target);
+        if (detail) editImageDrawing(detail);
+      });
+      row.addEventListener("ink-convert", (event) => {
+        if (!(event.target instanceof HTMLImageElement)) return;
+        const detail = describe(event.target);
+        if (detail) convertImageHandwriting(detail);
+      });
+      registerContextMenu(row, ({ target }): ContextMenuSection[] | null => {
+        const img = target.closest("img.fc-img");
+        if (!(img instanceof HTMLImageElement) || !row.contains(img)) return null;
+        const detail = describe(img);
+        if (!detail) return null;
+        return [
+          imageSizeSection(detail),
+          {
+            id: "image-delete",
+            items: [
+              ...(detail.assetPath
+                ? [{ id: "image.editDrawing", label: detail.altText === INK_ALT ? "Edit Drawing…" : "Draw on Image…", onSelect: () => editImageDrawing(detail) }]
+                : []),
+              ...(detail.assetPath
+                ? [{ id: "image.handwriting", label: "Convert Handwriting to Text…", onSelect: () => convertImageHandwriting(detail) }]
+                : []),
+              { id: "image.delete", label: "Delete Image", danger: true, onSelect: () => void deleteImage(detail) },
+            ],
+          },
+        ];
       });
       queueMicrotask(() => {
         if (this.bionic) applyBionicReaderToElement(content);
@@ -455,6 +501,62 @@
     } catch (e) {
       error = `Failed to ${failure}: ${errorMessage(e)}`;
       console.error(`Failed to ${failure}:`, e);
+    }
+  }
+
+  function editImageDrawing(detail: UnifiedImageMenuDetail) {
+    if (!detail.assetPath) return;
+    editInk({
+      path: detail.assetPath,
+      onSaved: async (newPath) => {
+        changeImageMarkdown(detail, "replace drawing", () =>
+          replaceMarkdownImageSource(detail.blockContent, detail.imageIndex, newPath),
+        );
+        if (error) return;
+        await saveSource();
+        const name = localImageFilename(detail.markdownSrc);
+        if (name) await trashAssetIfUnused(name).catch((e) => console.error("Old drawing could not be cleaned up:", e));
+      },
+    }, page.id);
+  }
+
+  function convertImageHandwriting(detail: UnifiedImageMenuDetail) {
+    if (!detail.assetPath) return;
+    convertHandwriting({
+      path: detail.assetPath,
+      onAccept: async (text) => {
+        changeImageMarkdown(detail, "insert handwriting text", () =>
+          insertTextAfterMarkdownImage(detail.blockContent, detail.imageIndex, text),
+        );
+        if (!error) await saveSource();
+      },
+      onAcceptAndDelete: async (text) => {
+        changeImageMarkdown(detail, "replace drawing with handwriting text", () =>
+          removeMarkdownImage(
+            insertTextAfterMarkdownImage(detail.blockContent, detail.imageIndex, text),
+            detail.imageIndex,
+          ),
+        );
+        if (error) return;
+        const name = localImageFilename(detail.markdownSrc);
+        if (!name || !(await saveSource())) return;
+        await trashAssetIfUnused(name).catch((e) =>
+          console.error("Image removed, but its file could not be cleaned up:", e),
+        );
+      },
+    });
+  }
+
+  /** Removes the image from the source, saves, then trashes its file if nothing else uses it. */
+  async function deleteImage(detail: UnifiedImageMenuDetail) {
+    changeImageMarkdown(detail, "delete image", () => removeMarkdownImage(detail.blockContent, detail.imageIndex));
+    if (error) return;
+    const name = localImageFilename(detail.markdownSrc);
+    if (!name || !(await saveSource())) return;
+    try {
+      await trashAssetIfUnused(name);
+    } catch (e) {
+      console.error("Image removed, but its file could not be cleaned up:", e);
     }
   }
 

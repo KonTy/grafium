@@ -31,6 +31,7 @@ const BASE_URL = process.env.UI_TEST_URL ?? "http://localhost:5199/";
               code: "en_US", name: "English (US)", nativeName: "English (US)", script: "latin", memoryMb: 12,
             }];
             case "ai_default_concept_edge_prompt": return "Extract concepts from the selected notes.";
+            case "ai_default_writing_analysis_prompt": return "Assess AI-like style independently; allow inconclusive results.";
             case "ai_get_config": return { enabled: true, mode: "local", local: { provider: "openai_compatible" } };
             case "ai_health_check": return { enabled: true, llm_available: true, embedder_available: true, vector_count: 0 };
             case "ai_index_status": return {

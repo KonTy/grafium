@@ -41,6 +41,9 @@ Press **F1** while editing for quick editor help.
   when the clipboard also contains rich formatting. Outside code, normal paste
   still creates outline blocks from paragraphs and lists; **Ctrl/Cmd+Shift+V**
   keeps the pasted content in the current block.
+  While a multi-block paste is saving, its remaining text stays visible below
+  the editor. A save error keeps that text available to copy; do not close the
+  app until saving finishes or you have preserved the unfinished text.
 - **Tab** indents; **Shift+Tab** outdents. An outdented block moves below its
   old parent's remaining children, and the guide lines follow it immediately.
 - Deleting a block removes only that block: **Backspace** or **Delete** in an
@@ -123,7 +126,9 @@ order:
    typing in offers these same actions, and they use the text as you have
    typed it so far. When blocks are selected, **Clear selection** is added and
    the block actions apply to all of them. On an image it is the size choices
-   and image actions. In the sidebar, All Pages, the page tree, the journal
+   and image actions, including **Delete Image**: it removes the image from the
+   page, and moves its file to the recoverable asset trash when no other page
+   uses it. In the sidebar, All Pages, the page tree, the journal
    and the chat list it is that row's actions.
 3. **Cut**, **Copy**, **Paste** and **Select all**, wherever you can type or
    have text selected. **Cut** and **Copy** are greyed out with nothing
@@ -139,6 +144,26 @@ to be, and a right-click on something with nothing to offer shows no menu.
   closes it too, and the click still reaches what you clicked.
 - Inside an open book or an embedded video, the system's own menu still
   appears.
+
+## Write or draw by hand
+
+Press the pen icon (**Write**) in the top toolbar while a page is open, or type `/draw` in a block, to open a full-screen canvas for your stylus.
+
+- Pick **Pen**, **Eraser** or **Scroll**, a color and a thickness. **Undo** and **Redo** (Ctrl/Cmd+Z) step through strokes. **More space** adds room below.
+- Once a pen touches the screen, **Pen only** turns on so a resting palm does not mark the page. Switch to **Scroll** to move around with a finger.
+- **Pressure** (on by default) makes strokes thicker the harder the pen presses, so you can sketch with varied line weight. Turn it off for a constant line width.
+- **Lag stats** shows live pen latency numbers (average/max milliseconds for delivery, painting and gap between events) while you draw. Use it to tell whether lag comes from the app or the device.
+- The **guide** drop-down overlays lines, wide lines, a math grid or dots to write on. Guides are only a visual aid and are not saved with the drawing.
+- **Insert** saves the drawing as an ordinary PNG image in the graph's assets and places it at the caret (or at the end of the page), with the caret on the line below. Empty space below your last mark is cropped.
+- The canvas follows your theme: on a dark theme the page is dark and ink is light so you can see it. Saved drawings are stored with a white page and dark ink.
+- **Edit a drawing:** press the pencil button at the top-right or bottom-right of a saved drawing (the **Aa** button next to it converts the handwriting to text), or long-press (right-click) it and choose **Edit Drawing…**, add more strokes, then **Save**. The same menu offers **Convert Handwriting to Text…** and **Delete Image**. Saved drawings display in light ink on dark themes.
+- **Add to Studies** now lives in the page's **…** menu.
+- Because it is a normal image, **Delete Image** and **Save Image As...** work on it too.
+- **Turn to text** (next to Insert) saves the drawing and opens the text conversion right away.
+- The handwriting model lives in the same on-machine models folder as your other local models (Settings > AI), in a `handwriting-model` subfolder. Point the folder elsewhere and put the model there to use your own copy.
+- **Convert to text:** right-click the drawing (long-press with a stylus or finger) and choose **Convert Handwriting to Text…**, or tap the **Aa** button on the drawing. Recognition runs entirely on this device, with no network. The review box opens **inline right below the drawing** so you can scroll up and down to compare against your handwriting, fix any mistakes, and choose **Insert text** (keeps the drawing) or **Insert & delete drawing** (replaces the drawing with text).
+- **Learn from my edits & Train on my writing:** leave **Learn from my edits** checked when fixing recognized text, or open **Train** in the drawing toolbar (or **Train on my writing…** in the review box) to write guided sample sentences. Samples, raw strokes, and word corrections save inside `knowledge/handwriting/` in your graph so USB sync carries them automatically. Word corrections apply immediately on-device; sync your graph to Desktop and run `scripts/train-handwriting-lora.py --graph <your-graph>` to fine-tune a personal TrOCR model into `knowledge/handwriting/model/`, then sync back to use it automatically on your tablet.
+- The recognizer reads English text lines (not diagrams, plots, or charts — keep math/statistics drawings as images). Write on separate lines with a little space between them for the best results.
 
 ## Spell check
 

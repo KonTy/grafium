@@ -2397,7 +2397,8 @@ fn ocr_pdf_document(
     }))
 }
 
-fn missing_pdf_ocr_tools() -> Vec<&'static str> {
+/// Command-line tools scanned-PDF OCR needs that are not on PATH.
+pub fn missing_pdf_ocr_tools() -> Vec<&'static str> {
     ["pdfinfo", "pdftoppm", "tesseract"]
         .into_iter()
         .filter(|tool| !tool_on_path(tool))

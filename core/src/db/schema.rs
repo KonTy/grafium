@@ -454,6 +454,7 @@ pub fn create_tables(conn: &Connection) -> Result<()> {
             source_is_book INTEGER NOT NULL DEFAULT 0,
             mode TEXT NOT NULL DEFAULT 'answer',
             context_json TEXT NOT NULL DEFAULT '{}',
+            model_selection_json TEXT,
             created_at INTEGER NOT NULL,
             updated_at INTEGER NOT NULL
         );
@@ -490,6 +491,15 @@ pub fn create_tables(conn: &Connection) -> Result<()> {
         )?;
     }
     migrate_link_proposals(conn)?;
+    let has_chat_model = conn
+        .prepare("PRAGMA table_info(chat_threads)")?
+        .query_map([], |row| row.get::<_, String>(1))?
+        .collect::<std::result::Result<Vec<_>, _>>()?
+        .iter()
+        .any(|name| name == "model_selection_json");
+    if !has_chat_model {
+        conn.execute_batch("ALTER TABLE chat_threads ADD COLUMN model_selection_json TEXT;")?;
+    }
     create_entity_index(conn)?;
     Ok(())
 }

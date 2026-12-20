@@ -1,0 +1,50 @@
+AntiFeatures:
+  NonFreeNet:
+    en-US: Optional, off-by-default features contact non-free services when 
+      used, namely speech and AI model downloads from Hugging Face, YouTube 
+      video embeds, and web search or AI chat through a provider the user 
+      configures. Notes stay local otherwise.
+Categories:
+  - Note
+  - Task
+  - Writing
+License: AGPL-3.0-only
+AuthorName: KonTy
+SourceCode: https://github.com/KonTy/grafium
+IssueTracker: https://github.com/KonTy/grafium/issues
+Changelog: https://github.com/KonTy/grafium/releases
+
+AutoName: Grafium
+
+RepoType: git
+Repo: https://github.com/KonTy/grafium.git
+Binaries: 
+  https://github.com/KonTy/grafium/releases/download/v%v/grafium-%v-arm64-v8a.apk
+
+Builds:
+  - versionName: 0.0.203
+    versionCode: 203
+    commit: v0.0.203
+    sudo:
+      - apt-get update
+      - apt-get install -y --no-install-recommends build-essential pkg-config 
+        python3 nodejs npm rustup
+    output: target/android-release/grafium-$$VERSION$$-arm64-v8a-unsigned.apk
+    build:
+      - rustup toolchain install 1.100.0 --profile minimal --target 
+        aarch64-linux-android
+      - cargo +1.100.0 install tauri-cli --version 2.11.1 --locked --root 
+        "$HOME/tauri-cli"
+      - export GRAFIUM_GRADLE=gradle 
+        GRAFIUM_TAURI_CLI="$HOME/tauri-cli/bin/cargo-tauri"
+      - export NDK_HOME="$$NDK$$"
+      - ./scripts/build-android-release.sh
+    ndk: 27.0.12077973
+
+AllowedAPKSigningKeys: 
+  26460439f14de2d29b44e80712d45e6e38fb6d3db285ff2e8dc09d28ee77303c
+
+AutoUpdateMode: Version
+UpdateCheckMode: Tags ^v[0-9.]+$
+CurrentVersion: 0.0.203
+CurrentVersionCode: 203

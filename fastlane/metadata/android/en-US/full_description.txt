@@ -1,0 +1,32 @@
+<p><b>Write like an editor. Think like an outliner.</b></p>
+
+<p>Grafium is a local-first notebook for ideas that deserve more than a place to sit. Your notes are plain Markdown files in a folder you choose. Grafium indexes them, but it never locks them into a cloud account. It needs no sign-in, contains no ads and no trackers, and works fully offline.</p>
+
+<p><b>Writing</b></p>
+<ul>
+<li>Nested outlines with in-place Markdown: edit a block as source, read it rendered</li>
+<li>Daily journals, a go-to-date calendar and a quick time (and optional location) stamp</li>
+<li>Headings, tables you can sort, code blocks, KaTeX math, callouts, images, audio and video</li>
+<li>Offline spell check for English, Spanish, French, Russian, Hindi and Arabic</li>
+</ul>
+
+<p><b>Connecting</b></p>
+<ul>
+<li>[[Page links]], block references, #tags, namespaces and backlinks</li>
+<li>Full-text search across every note</li>
+<li>2D and 3D graphs of your notes, with a guided "space flight" through linked topics</li>
+<li>Live SQL query blocks that render tables from your own notes</li>
+</ul>
+
+<p><b>Tasks and learning</b></p>
+<ul>
+<li>TODO/DOING/DONE tasks with scheduled dates, deadlines, priorities and repeats</li>
+<li>Question :: Answer flashcards inside your notes, with spaced repetition and Anki import</li>
+<li>A private Library and reader for EPUB, PDF, audiobooks and video, with bookmarks and reading notes</li>
+<li>Offline text-to-speech for books with Sherpa voices you import yourself</li>
+</ul>
+
+<p><b>Your files, your choice</b></p>
+<p>Everything works without AI. Optional features that use the network only run when you turn them on or start them. These are web search, your own AI provider endpoint, downloading voice or model files, and YouTube playback. Android asks for "All files access" so the app can keep opening the graph folder you picked after a restart.</p>
+
+<p>Grafium is free software under the GNU AGPL-3.0. A desktop version for Linux, Windows and macOS uses the same graph folders.</p>

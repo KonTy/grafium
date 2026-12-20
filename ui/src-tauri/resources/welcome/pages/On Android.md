@@ -25,6 +25,22 @@ like Alt+T on a keyboard. Hold it to request Android location permission and
 insert the time with your current location. Choose OpenStreetMap link, plain
 coordinates, or a device `geo:` map link in **Settings → General → Mobile
 location format**. OpenStreetMap is the default. Grafium does not request
-location until you hold the button.
+location until you hold the button. Location comes from Android's own location
+service (GPS or network), so it also works on phones without Google Play
+Services; turn Location on in Android's quick settings if Grafium reports it is
+disabled.
+
+Grafium for Android is published on GitHub releases and, once accepted, on
+F-Droid. Both are the same reproducible build signed with Grafium's own release
+key, so you can update one from the other without uninstalling. An APK signed by
+a different key (for example an older test build) must be exported and
+reinstalled instead: back up your graph folder first; see [[Your Files]].
+
+Grafium accepts spoken commands such as "add todo …", "list my todos" and
+"read journal" only from the SilentPulse app, and only from a SilentPulse build
+that trusts Grafium's release key. Grafium also checks that SilentPulse carries
+SilentPulse's own release signature. If SilentPulse is not installed, is signed
+by another key (for example a test build), or another app claims its voice
+permission, Grafium ignores those commands and nothing is written to your graph.
 
 This Welcome Graph is shared learning material, not a promise of desktop/mobile feature parity or automatic synchronization between devices.

@@ -1,0 +1,22 @@
+# Maintainer: Grafium
+# Repackages the release .deb, which already bundles the native runtime libraries.
+pkgname=grafium-bin
+pkgver=0.0.0
+pkgrel=1
+pkgdesc='Local-first knowledge graph and writing app'
+arch=('x86_64')
+url='https://github.com/KonTy/grafium'
+license=('custom')
+depends=('webkit2gtk-4.1' 'gtk3' 'libsoup3' 'librsvg' 'libappindicator-gtk3')
+optdepends=('vulkan-icd-loader: GPU acceleration for local models')
+provides=('grafium')
+conflicts=('grafium')
+options=('!strip' '!debug')
+source=("Grafium_${pkgver}_amd64.deb::${url}/releases/download/v${pkgver}/Grafium_${pkgver}_amd64.deb")
+sha256sums=('SKIP')
+noextract=("Grafium_${pkgver}_amd64.deb")
+
+package() {
+  bsdtar -xOf "Grafium_${pkgver}_amd64.deb" 'data.tar.*' | bsdtar -xf - -C "$pkgdir"
+  test -x "$pkgdir/usr/bin/grafium"
+}

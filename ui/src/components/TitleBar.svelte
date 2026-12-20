@@ -2,6 +2,7 @@
   import { getCurrentWindow } from "@tauri-apps/api/window";
   import AppMenu from "./AppMenu.svelte";
   import JobActivity from "./JobActivity.svelte";
+  const isAndroidClient = typeof navigator !== "undefined" && /Android/i.test(navigator.userAgent);
   import { shortcutTitle, shortcutAria } from "../lib/shortcuts";
 
   interface Props {
@@ -23,6 +24,7 @@
     onZoomIn?: () => void;
     onZoomOut?: () => void;
     onZoomReset?: () => void;
+    onStartInk?: (() => void) | null;
   }
 
   let {
@@ -44,6 +46,7 @@
     onZoomIn = () => {},
     onZoomOut = () => {},
     onZoomReset = () => {},
+    onStartInk = null,
   }: Props = $props();
 
   const appWindow = getCurrentWindow();
@@ -126,6 +129,11 @@
         <path d="m21 21-4.35-4.35"></path>
       </svg>
     </button>
+    {#if onStartInk}
+      <button class="titlebar-btn" data-tauri-drag-region="false" onclick={onStartInk} title="Write or draw by hand with a stylus" aria-label="Write or draw by hand">
+        <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 20h9" /><path d="M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4Z" /></svg>
+      </button>
+    {/if}
     <JobActivity toolbar onOpen={onOpenJobs} />
     <button class="titlebar-btn" data-tauri-drag-region="false" onclick={onToggleReferencePanel} title={shortcutTitle("Knowledge Panel", "toggle-right-sidebar")} aria-label="Knowledge Panel" aria-keyshortcuts={shortcutAria("toggle-right-sidebar")}>
       <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
@@ -133,6 +141,7 @@
         <path d="M22 3h-6a4 4 0 0 0-4 4v14a3 3 0 0 1 3-3h7z"></path>
       </svg>
     </button>
+    {#if !isAndroidClient}
     <button class="titlebar-btn window-ctl" data-tauri-drag-region="false" onclick={minimize} title="Minimize">
       <svg width="12" height="12" viewBox="0 0 12 12">
         <rect x="2" y="5.5" width="8" height="1" fill="currentColor" />
@@ -155,6 +164,7 @@
         <path d="M2 2 L10 10 M10 2 L2 10" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" />
       </svg>
     </button>
+    {/if}
   </div>
 </div>
 

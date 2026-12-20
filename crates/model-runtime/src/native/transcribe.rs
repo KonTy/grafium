@@ -321,7 +321,10 @@ impl Transcriber for WhisperTranscriber {
         let stopped = std::sync::Arc::new(std::sync::Mutex::new(None::<String>));
         let stop_reason = stopped.clone();
         let mut last_check = std::time::Instant::now() - std::time::Duration::from_secs(1);
-        params.set_abort_callback_safe(move || {
+        // whisper-rs 0.16's abort trampoline reads the stored pointer as the closure
+        // type itself, so the closure must be a `Box<dyn FnMut>` or it dereferences
+        // the wrong layout and segfaults.
+        let abort_check: Box<dyn FnMut() -> bool> = Box::new(move || {
             if last_check.elapsed() < std::time::Duration::from_millis(500) {
                 return false;
             }
@@ -339,6 +342,7 @@ impl Transcriber for WhisperTranscriber {
             }
             false
         });
+        params.set_abort_callback_safe::<_, Box<dyn FnMut() -> bool>>(abort_check);
         params.set_n_threads(crate::native::policy::inference_thread_count());
         params.set_print_special(false);
         params.set_print_progress(false);

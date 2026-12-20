@@ -95,7 +95,14 @@ pub async fn assistant_chat(
     context: AssistantContext,
     history: Vec<ChatTurn>,
     mode: AssistantMode,
+    model_selection: Option<grafium_core::ai::chat_models::ChatModelSelection>,
+    conversation_id: Option<String>,
 ) -> Result<(), String> {
+    let model = super::chat_models::resolve_model(
+        &app,
+        model_selection.as_ref(),
+        conversation_id.as_deref(),
+    )?;
     let _ai_busy = library_index.ai_busy_guard();
     // Register before capture and model loading: Stop shares research_cancel's
     // early tombstones as well as its live flags.
@@ -124,21 +131,9 @@ pub async fn assistant_chat(
             return;
         }
 
-        let (delta, phase, note) = match event {
-            AskStreamEvent::Delta(value) => (value.to_string(), None, None),
-            AskStreamEvent::Phase(value) => (String::new(), Some(value.as_str().to_string()), None),
-            AskStreamEvent::Note(value) => (String::new(), None, Some(value.to_string())),
-        };
         let _ = app.emit(
             "ai://chat_stream",
-            AskStreamChunk {
-                request_id: request_id.clone(),
-                delta,
-                phase,
-                note,
-                done: false,
-                error: None,
-            },
+            AskStreamChunk::from_event(request_id.clone(), event),
         );
     };
     let run = async {
@@ -149,6 +144,7 @@ pub async fn assistant_chat(
         let browser = HttpBrowserDriver::new();
         engine
             .assistant_chat_using(
+                model.as_ref(),
                 &source,
                 &question,
                 &history,
@@ -201,6 +197,7 @@ pub async fn assistant_chat(
             delta: String::new(),
             phase: None,
             note: None,
+            reasoning: None,
             done: true,
             error: error.clone(),
         },

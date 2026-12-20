@@ -60,6 +60,7 @@ class MainActivity : TauriActivity() {
     // runs inside that call and needs the colour to already be known.
     applyStartupChrome()
     super.onCreate(savedInstanceState)
+    HandwritingModel.unpackInBackground(applicationContext)
 
     readerLocationLauncher = registerForActivityResult(ActivityResultContracts.StartActivityForResult()) { result ->
       val id = readerLocationRequest

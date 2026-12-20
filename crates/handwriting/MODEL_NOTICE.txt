@@ -1,0 +1,7 @@
+Handwriting model: TrOCR base (handwritten), microsoft/trocr-base-handwritten.
+Copyright (c) Microsoft Corporation. Released under the MIT License.
+https://huggingface.co/microsoft/trocr-base-handwritten
+Weights are stored at half precision (f16); no other changes.
+
+Li et al., "TrOCR: Transformer-based Optical Character Recognition with
+Pre-trained Models", AAAI 2023.

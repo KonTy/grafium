@@ -13,7 +13,14 @@ fixture="$generated/reader-check"
 mkdir -p "$fixture/src/main/java/com/grafium/app"
 cat > "$fixture/settings.gradle.kts" <<'EOF'
 pluginManagement { repositories { google(); mavenCentral(); gradlePluginPortal() } }
-dependencyResolutionManagement { repositories { google(); mavenCentral() } }
+dependencyResolutionManagement {
+  repositories {
+    google(); mavenCentral()
+    maven("https://jitpack.io") {
+      content { includeModule("com.github.k2-fsa.sherpa-onnx", "sherpa-onnx") }
+    }
+  }
+}
 rootProject.name = "grafium-reader-check"
 EOF
 cat > "$fixture/gradle.properties" <<'EOF'
@@ -69,7 +76,7 @@ dependencies {
   implementation("com.google.android.material:material:1.12.0")
   implementation("androidx.media3:media3-exoplayer:1.5.1")
   implementation("androidx.media3:media3-session:1.5.1")
-  implementation(files("../app/libs/sherpa-onnx-1.13.8.aar"))
+  implementation("com.github.k2-fsa.sherpa-onnx:sherpa-onnx:v1.13.8@aar")
   testImplementation("junit:junit:4.13.2")
   testImplementation("org.robolectric:robolectric:4.14.1")
 }

@@ -6,6 +6,7 @@
     collectionKind?: string | null;
     busy?: boolean;
     onSetCollection: (kind: string | null) => void | Promise<void>;
+    onAddToStudies?: () => void;
   }
 
   let {
@@ -13,12 +14,14 @@
     collectionKind = null,
     busy = false,
     onSetCollection,
+    onAddToStudies,
   }: Props = $props();
 
   let open = $state(false);
   let container: HTMLDivElement | null = $state(null);
   let trigger: HTMLButtonElement | null = $state(null);
   let menu: HTMLDivElement | null = $state(null);
+  let studiesAction: HTMLButtonElement | null = $state(null);
   let bookAction: HTMLButtonElement | null = $state(null);
   let paperAction: HTMLButtonElement | null = $state(null);
   let removeAction: HTMLButtonElement | null = $state(null);
@@ -49,7 +52,7 @@
   }
 
   function focusableActions(): HTMLButtonElement[] {
-    return [bookAction, paperAction, removeAction]
+    return [studiesAction, bookAction, paperAction, removeAction]
       .filter((element): element is HTMLButtonElement => Boolean(element && !element.disabled));
   }
 
@@ -122,6 +125,18 @@
       aria-busy={busy}
       onkeydown={handleMenuKeydown}
     >
+      {#if onAddToStudies}
+        <button
+          type="button"
+          class="page-menu-item"
+          role="menuitem"
+          bind:this={studiesAction}
+          onclick={() => { onAddToStudies?.(); void setOpen(false, true); }}
+        >
+          <span>Add to Studies</span>
+        </button>
+        <div class="menu-separator" role="separator"></div>
+      {/if}
       {#if collectionStatus === "loading" || collectionStatus === "unavailable" || collectionStatus === "error"}
         <button type="button" class="page-menu-item" role="menuitem" disabled>
           <svg width="15" height="15" viewBox="0 0 16 16" fill="none" aria-hidden="true">

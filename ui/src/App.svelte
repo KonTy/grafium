@@ -22,12 +22,18 @@
   import { loadReaderPlaybackPreferences } from "./lib/readerPlaybackPreferences";
   import { readerShortcut } from "./lib/readerHotkeys";
   import TitleBar from "./components/TitleBar.svelte";
+  import { openInk } from "./lib/ink.svelte";
   import Toaster from "./components/Toaster.svelte";
   import ContextMenuHost from "./components/ContextMenuHost.svelte";
+  import InkOverlay from "./components/InkOverlay.svelte";
+  import HandwritingConvert from "./components/HandwritingConvert.svelte";
+  import HandwritingTrain from "./components/HandwritingTrain.svelte";
+  import DrawingTapMenu from "./components/DrawingTapMenu.svelte";
   import { installContextMenu } from "./lib/contextMenuHost.svelte";
   import PrivateReaderToolbar from "./components/PrivateReaderToolbar.svelte";
   import PrivateReaderBook from "./components/PrivateReaderBook.svelte";
   import PrivateReaderLibrary from "./components/PrivateReaderLibrary.svelte";
+  import BookShelf from "./components/BookShelf.svelte";
   import { privateLibrary, refreshPrivateLibrary, type ReaderBook, type ReaderBookmark } from "./lib/privateReader";
   import { libraryBookmarkJournalSnippet, routeLibraryLink } from "./lib/libraryLinks";
   import { studyClockItem } from "./lib/studyLibrary";
@@ -92,6 +98,14 @@
 
   let shuttingDown = $state(false);
   let privateBookId = $state<string | null>(null);
+  let libraryShelf = $state<"reading" | "books">("reading");
+  let bookView = $state<{ id: string | null; tab: string }>({ id: null, tab: "" });
+  let bookViewKey = $state(0);
+
+  function onBookView(id: string | null, tab: string) {
+    bookView = { id, tab };
+    pushHistoryEntry({ kind: "library", scrollTop: 0, shelf: "books", bookView });
+  }
   let privateBookmarkId = $state<string | undefined>();
   let privateOpenTarget = $state<{ nonce: number; bookId: string; trackId?: string | null; startMs?: number | null; quote?: string | null; chapter?: string | null } | null>(null);
   let privateLibraryRef: { focusSearch: () => boolean } | undefined = $state();
@@ -404,7 +418,7 @@
   let commandPaletteQuery = $state("");
   let commandPaletteIndex = $state(0);
   let referencePanelVisible = $state(false);
-  let referencePanelTab = $state<"chat" | "writing" | "notes" | "conflicts">("chat");
+  let referencePanelTab = $state<"chat" | "writing" | "notes" | "analysis" | "conflicts">("chat");
   let referencePanelFocusTrigger = $state(0);
   let readingNoteFocus = $state({ pageId: "", label: "", trigger: 0 });
   let mainContentEl: HTMLElement | null = null;
@@ -423,6 +437,8 @@
     sourcePageTitle?: string;
     conversationId?: string | null;
     bookId?: string;
+    shelf?: "reading" | "books";
+    bookView?: { id: string | null; tab: string };
   };
 
   type LinkNavigateDetail = {
@@ -816,7 +832,7 @@
       return { kind: "studies", scrollTop: currentScrollTop() };
     }
     if (currentView === "library") {
-      return { kind: "library", scrollTop: currentScrollTop(), bookId: privateBookId ?? undefined };
+      return { kind: "library", scrollTop: currentScrollTop(), bookId: privateBookId ?? undefined, shelf: libraryShelf, bookView };
     }
     if (currentView === "settings") {
       return { kind: "settings", scrollTop: currentScrollTop() };
@@ -1094,7 +1110,7 @@
     globalSearchOpen = true;
   }
 
-  function openReferencePanelTab(tab: "chat" | "writing" | "notes" | "conflicts") {
+  function openReferencePanelTab(tab: "chat" | "writing" | "notes" | "analysis" | "conflicts") {
     referencePanelTab = tab;
     referencePanelFocusTrigger += 1;
     referencePanelVisible = true;
@@ -1252,6 +1268,7 @@
     commandPaletteCommands = [
       ...appCommands().map(({ id, label, bindings, run }) => ({ id, description: label, bindings, run })),
       { id: "ai-writing", description: "Open writing assistance", bindings: [], run: () => openReferencePanelTab("writing") },
+      { id: "ai-analysis", description: "Open AI text analysis", bindings: [], run: () => openReferencePanelTab("analysis") },
       { id: "reading-notes", description: "Open reading notes", bindings: [], run: () => openReferencePanelTab("notes") },
     ];
   }
@@ -1353,6 +1370,14 @@
     }
   }
 
+  // Focus may be on <body>; the deepest mounted writing area is the visible tab.
+  function openWritingContext(): HelpContext | null {
+    if (currentView !== "library") return null;
+    const all = document.querySelectorAll('[data-help-context^="writing"]');
+    const value = all.length ? all[all.length - 1].getAttribute("data-help-context") : null;
+    return isHelpContext(value) ? value : null;
+  }
+
   function openCurrentContextualHelp(eventTarget: EventTarget | null) {
     const section =
       eventTarget instanceof Element
@@ -1362,6 +1387,7 @@
     const currentContext: HelpContext =
       context ||
       (document.querySelector('[data-help-context="iq"]') ? "iq" : null) ||
+      openWritingContext() ||
       (currentView === "library" && privateBookId ? "reader" : null) ||
       ((
         {
@@ -1898,6 +1924,14 @@
       loading = false;
       error = null;
       if (!skipHistory) pushHistoryEntry({ kind: "library", scrollTop: 0 });
+      if (restoreEntry?.shelf) {
+        libraryShelf = restoreEntry.shelf;
+        bookView = restoreEntry.bookView ?? { id: null, tab: "" };
+        bookViewKey += 1;
+      } else if (!restoreEntry) {
+        bookView = { id: null, tab: "" };
+        bookViewKey += 1;
+      }
       if (restoreEntry?.bookId) {
         try {
           await refreshPrivateLibrary();
@@ -2260,6 +2294,7 @@
       showImportMediaDialog = false;
       importMediaUrl = "";
       showToast("Media import job added", "info");
+      void navigateToPage("__jobs__");
     } catch (e) {
       importMediaError = e instanceof Error ? e.message : String(e);
     } finally {
@@ -2501,6 +2536,7 @@
       onZoomIn={() => adjustUiZoom(1)}
       onZoomOut={() => adjustUiZoom(-1)}
       onZoomReset={resetUiZoom}
+      onStartInk={currentView === "page" && currentPage ? () => openInk({ pageId: currentPage!.id, pageTitle: currentPage!.title }) : null}
     />
   {/if}
   <PrivateReaderToolbar onOpen={bookId => { void openPrivateBook(bookId); }} />
@@ -2620,8 +2656,16 @@
             onActivity={() => studyClock?.activity()} />
         {/key}
       {:else}
+        <div class="shelf-switch" role="tablist" aria-label="Library shelf">
+          <button type="button" role="tab" class:active={libraryShelf === "reading"} aria-selected={libraryShelf === "reading"} onclick={() => (libraryShelf = "reading")}>Reading</button>
+          <button type="button" role="tab" class:active={libraryShelf === "books"} aria-selected={libraryShelf === "books"} onclick={() => (libraryShelf = "books")}>My books</button>
+        </div>
+        {#if libraryShelf === "books"}
+          <div data-help-context="writing">{#key bookViewKey}<BookShelf initialId={bookView.id} initialTab={bookView.tab} onView={onBookView} onNavigate={handleNavigate} />{/key}</div>
+        {:else}
         <PrivateReaderLibrary bind:this={privateLibraryRef} onOpen={(bookId, position) => { void openPrivateBook(bookId, undefined, position); }}
           onSettings={openPrivateLibrarySettings} onAddToStudies={book => { void addLibraryToStudies(book); }} />
+        {/if}
       {/if}
     {:else if currentView === "studies"}
       {#if activeStudy}
@@ -2702,7 +2746,7 @@
         onPageDeleted={() => { void sidebarRef?.refresh(); }}
       />
     {:else if currentView === "page" && currentPage}
-      {#if !activeStudy}
+      {#if !activeStudy && (isBookAnnotationPage(currentPage) || isOriginalBookPage(currentPage))}
         <div class="study-page-action"><button onclick={addCurrentPageToStudies}>Add to Studies</button></div>
       {/if}
       {#key currentPage.id}
@@ -2726,6 +2770,7 @@
         {:else}
         <PageContent
           page={currentPage}
+          onAddToStudies={activeStudy ? undefined : addCurrentPageToStudies}
           highlight={pendingHighlight}
           {showBlockGuides}
           onPageRenamed={(page) => {
@@ -2887,6 +2932,10 @@
 {/if}
 
 <ContextMenuHost />
+<InkOverlay />
+<HandwritingConvert />
+<HandwritingTrain />
+<DrawingTapMenu />
 <Toaster />
 
 {#if shuttingDown}
@@ -2946,6 +2995,7 @@
         onQueued={() => {
           showImportBooksDialog = false;
           showToast("Book import job added", "info");
+          void navigateToPage("__jobs__");
         }}
       />
     {/snippet}
@@ -3042,6 +3092,9 @@
 {/if}
 
 <style>
+  .shelf-switch { display: flex; gap: 6px; padding: 8px 16px 0; }
+  .shelf-switch button { background: none; border: 1px solid var(--border); border-radius: 999px; padding: 4px 14px; color: var(--text-secondary); cursor: pointer; font: inherit; }
+  .shelf-switch button.active { color: var(--text-primary); border-color: var(--accent); font-weight: 600; }
   .study-session-controls { position: sticky; top: 0; z-index: 20; }
   .study-session-bar {
     display: flex;

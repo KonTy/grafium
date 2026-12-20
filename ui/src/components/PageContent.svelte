@@ -110,6 +110,7 @@
   interface Props {
     page: Page;
     compact?: boolean;
+    onAddToStudies?: () => void;
     /** Term to highlight on arrival, e.g. what was searched in the graph. */
     highlight?: string;
     /** Draw the vertical lines that connect a nested block to its ancestors. */
@@ -122,7 +123,7 @@
     onNavigateBoundary?: (direction: "up" | "down", caretX: number) => void;
   }
 
-  let { page, compact = false, highlight = "", showBlockGuides = true, onPageRenamed, onPageDeleted, onLoadSettled, onDeleteJournalEntry, onNavigateBoundary }: Props = $props();
+  let { page, compact = false, onAddToStudies, highlight = "", showBlockGuides = true, onPageRenamed, onPageDeleted, onLoadSettled, onDeleteJournalEntry, onNavigateBoundary }: Props = $props();
 
   // Asset references in this page's blocks are resolved relative to the
   // directory its markdown file lives in, so media stored beside a page (and a
@@ -3226,15 +3227,17 @@
           {collectionKind}
           busy={collectionBusy}
           onSetCollection={updateCollection}
+          {onAddToStudies}
         />
         <button
-          class="prototype-toggle"
+          class="prototype-toggle icon-action"
           type="button"
           onclick={handleSuggestLinks}
           disabled={linkCandidatesLoading || conceptEdgeBusy || blocks.length === 0}
-          title="Find reviewable link suggestions: exact page-title mentions and AI concept edges"
+          title={suggestLinksButtonLabel === "Suggest links" ? "Find reviewable link suggestions: exact page-title mentions and AI concept edges" : suggestLinksButtonLabel}
+          aria-label="Suggest links"
         >
-          {suggestLinksButtonLabel}
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" class:spin={linkCandidatesLoading || conceptEdgeBusy}><path d="M10 13a5 5 0 0 0 7.5.5l3-3a5 5 0 0 0-7-7l-1.7 1.7" /><path d="M14 11a5 5 0 0 0-7.5-.5l-3 3a5 5 0 0 0 7 7l1.7-1.7" /></svg>
         </button>
       {/if}
       {#if SHOW_UNIFIED_EDITOR_PROTOTYPE}
@@ -3743,6 +3746,21 @@
     padding: 5px 8px;
     flex-shrink: 0;
   }
+
+  .icon-action {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 32px;
+    height: 32px;
+    padding: 0;
+  }
+
+  .icon-action .spin {
+    animation: icon-spin 1s linear infinite;
+  }
+
+  @keyframes icon-spin { to { transform: rotate(360deg); } }
 
   .prototype-toggle:hover {
     background: var(--bg-hover);

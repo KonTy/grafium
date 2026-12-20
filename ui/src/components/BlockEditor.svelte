@@ -14,6 +14,9 @@
   import { open as openExternal } from "@tauri-apps/plugin-shell";
   import {
     clearMarkdownImageWidth,
+    removeMarkdownImage,
+    insertTextAfterMarkdownImage,
+    replaceMarkdownImageSource,
     renderBlock,
     outlineListMarker,
     hydrateAssetMedia,
@@ -60,6 +63,7 @@
   import type { PasteBlock } from "../lib/htmlToMd";
   import type { Block } from "../lib/api";
   import { EMOJI_ICON_SLASH_COMMANDS, emojiIconMenuBeforeCursor } from "../lib/emojiIconPicker";
+  import { openInk } from "../lib/ink.svelte";
   import { FORMATTING_SLASH_COMMANDS, angleTemplateMenu } from "../lib/slashCommands";
   import {
     loadWikiLinkPages,
@@ -86,8 +90,12 @@
     assetPathFromImageUrl,
     imageIndexFromElement,
     imageSourceUrl,
+    localImageFilename,
     renderedImageBaseSize,
   } from "../lib/imageSizing";
+  import { trashAssetIfUnused } from "../lib/api";
+  import { convertHandwriting } from "../lib/handwriting.svelte";
+  import { editInk, INK_ALT } from "../lib/ink.svelte";
   import { bulletToTodoContent, isTaskContent, normalizeTaskPrefix, splitBlockEnterContent } from "../lib/taskSyntax";
   import { isEmptyOrderedListItem, orderedListMarker, ORDERED_MARKER_LOOKAHEAD } from "../lib/orderedList";
   import { isEmptyEditorBlock } from "../lib/editorEmpty";
@@ -295,10 +303,14 @@
     const el = renderedEl;
     if (!el) return;
     el.addEventListener("click", handleRenderedClick);
+    el.addEventListener("ink-edit", handleInkEdit);
+    el.addEventListener("ink-convert", handleInkConvert);
     el.addEventListener("pointerdown", protectReadingNotePointer);
     el.addEventListener("keydown", handleRenderedKeydown);
     return () => {
       el.removeEventListener("click", handleRenderedClick);
+      el.removeEventListener("ink-edit", handleInkEdit);
+      el.removeEventListener("ink-convert", handleInkConvert);
       el.removeEventListener("pointerdown", protectReadingNotePointer);
       el.removeEventListener("keydown", handleRenderedKeydown);
     };
@@ -464,6 +476,12 @@
 
   const SLASH_COMMANDS: SlashCommand[] = [
     {
+      label: "/draw",
+      detail: "Write or draw by hand with a stylus",
+      apply: "",
+      action: "ink",
+    },
+    {
       label: "/query",
       detail: "Run a SQL SELECT and display results",
       apply: "{{query SELECT }}",
@@ -607,6 +625,9 @@
               changes: { from, to, insert: text },
               selection: EditorSelection.cursor(from + text.length),
             });
+          } else if (cmd.action === "ink") {
+            view.dispatch({ changes: { from, to, insert: "" } });
+            openInk({ pageId });
           } else if (cmd.action) {
             // Remove the slash command text
             view.dispatch({
@@ -1068,6 +1089,71 @@
     await saveContent(nextContent);
   }
 
+  async function deleteImage(image: MenuImage) {
+    const next = removeMarkdownImage(block.content, image.index);
+    if (next === block.content) return;
+    try {
+      await saveContent(next);
+    } catch {
+      return;
+    }
+    const name = localImageFilename(image.markdownSrc);
+    if (!name) return;
+    try {
+      await trashAssetIfUnused(name);
+    } catch (e) {
+      console.error("Image removed, but its file could not be cleaned up:", e);
+    }
+  }
+
+  function editImageDrawing(image: MenuImage) {
+    if (!image.assetPath) return;
+    const index = image.index;
+    const oldSrc = image.markdownSrc;
+    editInk({
+      path: image.assetPath,
+      onSaved: async (newPath) => {
+        await saveContent(replaceMarkdownImageSource(block.content, index, newPath));
+        const name = localImageFilename(oldSrc);
+        if (name) await trashAssetIfUnused(name).catch((e) => console.error("Old drawing could not be cleaned up:", e));
+      },
+    }, pageId);
+  }
+
+  function handleInkEdit(event: Event) {
+    if (!(event.target instanceof HTMLImageElement)) return;
+    const image = describeImage(event.target);
+    if (image) editImageDrawing(image);
+  }
+
+  function handleInkConvert(event: Event) {
+    if (!(event.target instanceof HTMLImageElement)) return;
+    const image = describeImage(event.target);
+    if (image) convertImageHandwriting(image, event.target);
+  }
+
+  function convertImageHandwriting(image: MenuImage, anchorEl?: HTMLElement) {
+    if (!image.assetPath) return;
+    const index = image.index;
+    convertHandwriting({
+      path: image.assetPath,
+      anchorEl,
+      onAccept: async (text) => {
+        await saveContent(insertTextAfterMarkdownImage(block.content, index, text));
+      },
+      onAcceptAndDelete: async (text) => {
+        const withText = insertTextAfterMarkdownImage(block.content, index, text);
+        await saveContent(removeMarkdownImage(withText, index));
+        const name = localImageFilename(image.markdownSrc);
+        if (name) {
+          await trashAssetIfUnused(name).catch((e) =>
+            console.error("Image removed, but its file could not be cleaned up:", e),
+          );
+        }
+      },
+    });
+  }
+
   /** What a right-click on a rendered image offers: its actions, and its size. */
   function renderedMenuSections({ target }: ContextMenuContext): ContextMenuSection[] | null {
     const img = target.closest("img.fc-img");
@@ -1093,6 +1179,13 @@
           },
           { id: "image.open", label: "Open Image", onSelect: () => runImageAction("open image", () => openImageExternally(image)) },
           { id: "image.save", label: "Save Image As...", onSelect: () => runImageAction("save image", () => saveImageAs(image)) },
+          ...(image.assetPath
+            ? [{ id: "image.editDrawing", label: image.altText === INK_ALT ? "Edit Drawing…" : "Draw on Image…", onSelect: () => editImageDrawing(image) }]
+            : []),
+          ...(image.assetPath
+            ? [{ id: "image.handwriting", label: "Convert Handwriting to Text…", onSelect: () => convertImageHandwriting(image) }]
+            : []),
+          { id: "image.delete", label: "Delete Image", danger: true, onSelect: () => void deleteImage(image) },
         ],
       },
       buildImageSizeSection({

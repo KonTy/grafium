@@ -18,10 +18,13 @@ import syncHelp from "../../src-tauri/resources/welcome/pages/Help - Sync.md?raw
 import syncPrivacyHelp from "../../src-tauri/resources/welcome/pages/Sync And Privacy.md?raw";
 import syncResolution from "../components/SyncConflictResolution.svelte?raw";
 import helpIndex from "../../src-tauri/resources/welcome/pages/Grafium Help.md?raw";
+import analysisPanelSource from "../components/AnalysisPanel.svelte?raw";
+import analysisHelp from "../../src-tauri/resources/welcome/pages/Help - AI Analysis.md?raw";
 import printingHelp from "../../src-tauri/resources/welcome/pages/Help - Printing.md?raw";
 import printDialogSource from "../components/PrintDialog.svelte?raw";
 import importDialog from "../components/BookImportDialog.svelte?raw";
 import appSource from "../App.svelte?raw";
+import workspaceSource from "../components/BookWorkspace.svelte?raw";
 import recoverySource from "../components/RuntimeRecovery.svelte?raw";
 import searchSource from "../components/GlobalSearchDialog.svelte?raw";
 import journalGuideHelp from "../../src-tauri/resources/welcome/pages/Help - Journal Guide.md?raw";
@@ -150,6 +153,17 @@ describe("contextual help", () => {
     expect(readerHelp).toMatch(/original\s+colors/);
     expect(booksHelp).toContain("DjVu is not an original-reader");
     expect(readerHelp).toContain("offset within a spoken passage");
+  });
+  it("routes the My books workspace to its own help page", () => {
+    expect(helpPageTitle("writing")).toBe("Help - Writing Books");
+    expect(isHelpContext("writing")).toBe(true);
+    expect(appSource).toContain('data-help-context="writing"');
+    expect(helpIndex).toContain("[[Help - Writing Books]]");
+    expect(helpPageTitle("writing-brainstorm")).toBe("Writing books: Brainstorm");
+    expect(isHelpContext("writing-codex")).toBe(true);
+    expect(helpPageTitle("writing-map")).toBe("Writing books: Story map");
+    expect(helpPageTitle("writing-premise")).toBe("Writing books: Premise");
+    expect(workspaceSource).toContain("data-help-context={`writing-${tab}`}");
   });
   it("routes Library independently and explains reference-only study plans", async () => {
     expect(helpPageTitle("library")).toBe("Help - Library");
@@ -309,6 +323,13 @@ describe("contextual help", () => {
     expect(chatHelp).toContain("Change model");
     expect(chatHelp).not.toContain("GPU safety or approval");
   });
+  it("documents the analysis tab, its limits and watermark honesty", () => {
+    for (const phrase of ["Ctrl+Shift+B", "Selected text", "Procedural", "Procedural + AI", "cannot be detected", "not proof"]) {
+      expect(analysisHelp).toContain(phrase);
+    }
+    expect(helpIndex).toContain("[[Help - AI Analysis]]");
+    expect(analysisPanelSource).toContain('data-help-context="analysis"');
+  });
   it("documents printing, including what is printed and the white-paper rule", () => {
     for (const phrase of [
       "Ctrl+P",
@@ -431,6 +452,7 @@ describe("contextual help", () => {
       "reader",
       "library",
       "printing",
+      "analysis",
     ];
 
     for (const context of contexts) {

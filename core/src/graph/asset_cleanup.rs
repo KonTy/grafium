@@ -342,6 +342,31 @@ impl Graph {
         })
     }
 
+    /// After an image is removed from a page: if no page, source file or index
+    /// entry still mentions the file, move it to the recoverable asset trash.
+    /// Ambiguous names (the same filename in several folders) are left alone.
+    /// Returns the moved relative path, or `None` when the file is still in use.
+    pub fn trash_asset_if_unused(&self, filename: &str) -> Result<Option<String>> {
+        if filename.is_empty() || filename.contains(['/', '\\']) {
+            return Err(error("Expected a bare asset filename"));
+        }
+        let scan = self.scan_unused_assets()?;
+        let mut matches = scan.assets.into_iter().filter(|asset| {
+            Path::new(&asset.filename)
+                .file_name()
+                .and_then(|n| n.to_str())
+                .is_some_and(|n| n == filename)
+        });
+        let (Some(asset), None) = (matches.next(), matches.next()) else {
+            return Ok(None);
+        };
+        let result = self.trash_unused_assets(&scan.graph_path, std::slice::from_ref(&asset))?;
+        if let Some(e) = result.errors.into_iter().next() {
+            return Err(error(e));
+        }
+        Ok(result.moved.into_iter().next())
+    }
+
     pub fn trash_unused_assets(
         &self,
         graph_path: &str,

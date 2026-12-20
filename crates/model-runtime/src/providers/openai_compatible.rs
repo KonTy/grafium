@@ -12,13 +12,43 @@ use super::{
 };
 use crate::{
     error::{Result, RuntimeError},
-    types::{BoxFuture, ChatMessage, CompletionOptions, Embedder, LlmProvider, MessageRole},
+    types::{
+        BoxFuture, ChatMessage, CompletionDelta, CompletionOptions, Embedder, LlmProvider,
+        MessageRole,
+    },
 };
 
 pub struct OpenAiCompatibleLlm {
     endpoint: Endpoint,
     api_key: Option<String>,
     model: String,
+    session: Option<reqwest::header::HeaderValue>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
+pub struct OpenAiModel {
+    pub id: String,
+    #[serde(default)]
+    pub name: Option<String>,
+    #[serde(default)]
+    pub owned_by: Option<String>,
+    #[serde(default)]
+    pub max_input_tokens: Option<usize>,
+    #[serde(default)]
+    pub max_output_tokens: Option<u32>,
+}
+
+#[derive(Deserialize)]
+struct ModelsResponse {
+    data: Vec<OpenAiModel>,
+}
+
+#[derive(Debug, Clone, Deserialize, Serialize)]
+pub struct SparkModelStatus {
+    pub status: String,
+    pub model: Option<String>,
+    #[serde(default)]
+    pub active_requests: usize,
 }
 
 impl OpenAiCompatibleLlm {
@@ -41,11 +71,89 @@ impl OpenAiCompatibleLlm {
             endpoint: Endpoint::new(base_url, network)?,
             api_key,
             model: model.into(),
+            session: None,
         })
     }
 
+    pub fn with_session(mut self, session: &str) -> Result<Self> {
+        if session.is_empty() || session.len() > 160 {
+            return Err(RuntimeError::Other(
+                "Invalid chat session identifier".into(),
+            ));
+        }
+        self.session = Some(
+            reqwest::header::HeaderValue::from_str(session)
+                .map_err(|_| RuntimeError::Other("Invalid chat session identifier".into()))?,
+        );
+        Ok(self)
+    }
+
+    /// Catalog discovery never probes inference or loads a model.
+    pub async fn discover_models(&self) -> Result<Vec<OpenAiModel>> {
+        let response = self
+            .endpoint
+            .send(self.request(Method::GET, "models"), &None)
+            .await?;
+        let response: ModelsResponse =
+            http::json(http::success(response)?, self.endpoint.limits(), &None).await?;
+        let mut models = response.data;
+        if models.iter().any(|model| {
+            model.id.trim().is_empty()
+                || model.max_input_tokens == Some(0)
+                || model.max_output_tokens == Some(0)
+        }) {
+            return Err(RuntimeError::Other(
+                "Endpoint returned an invalid model catalog".into(),
+            ));
+        }
+        models.sort_by(|a, b| a.id.cmp(&b.id));
+        models.dedup_by(|a, b| a.id == b.id);
+        Ok(models)
+    }
+
+    pub async fn spark_status(&self) -> Result<SparkModelStatus> {
+        let response = self
+            .endpoint
+            .send(self.request(Method::GET, "spark/status"), &None)
+            .await?;
+        http::json(http::success(response)?, self.endpoint.limits(), &None).await
+    }
+
+    /// Explicitly release only this session on a Spark model gateway.
+    pub async fn release_session(&self) -> Result<()> {
+        if self.session.is_none() {
+            return Err(RuntimeError::Other(
+                "A chat session is required for release".into(),
+            ));
+        }
+        #[derive(Deserialize)]
+        struct Released {
+            released: bool,
+        }
+        let response = self
+            .endpoint
+            .send(
+                self.request(Method::POST, "spark/release")
+                    .json(&serde_json::json!({})),
+                &None,
+            )
+            .await?;
+        let result: Released =
+            http::json(http::success(response)?, self.endpoint.limits(), &None).await?;
+        if !result.released {
+            return Err(RuntimeError::Other(
+                "The server did not release this chat's reservation".into(),
+            ));
+        }
+        Ok(())
+    }
+
     fn request(&self, method: Method, path: &str) -> RequestBuilder {
-        auth(self.endpoint.request(method, path), &self.api_key)
+        let request = auth(self.endpoint.request(method, path), &self.api_key);
+        match &self.session {
+            Some(session) => request.header("X-Opencode-Session", session),
+            None => request,
+        }
     }
 
     async fn chat(
@@ -122,6 +230,7 @@ fn response_text(response: ChatResponse) -> Result<String> {
 
 #[derive(Deserialize)]
 struct StreamResponse {
+    #[serde(default)]
     choices: Vec<StreamChoice>,
     error: Option<serde_json::Value>,
 }
@@ -133,6 +242,8 @@ struct StreamChoice {
 #[derive(Deserialize)]
 struct Delta {
     content: Option<String>,
+    #[serde(alias = "reasoning")]
+    reasoning_content: Option<String>,
 }
 
 impl LlmProvider for OpenAiCompatibleLlm {
@@ -155,6 +266,22 @@ impl LlmProvider for OpenAiCompatibleLlm {
         on_token: &'a mut (dyn FnMut(&str) + Send),
     ) -> BoxFuture<'a, Result<String>> {
         Box::pin(async move {
+            self.complete_stream_events(messages, options, &mut |delta| {
+                if let CompletionDelta::Text(text) = delta {
+                    on_token(text);
+                }
+            })
+            .await
+        })
+    }
+
+    fn complete_stream_events<'a>(
+        &'a self,
+        messages: &'a [ChatMessage],
+        options: &'a CompletionOptions,
+        on_delta: &'a mut (dyn FnMut(CompletionDelta<'_>) + Send),
+    ) -> BoxFuture<'a, Result<String>> {
+        Box::pin(async move {
             let response = self.chat(messages, options, true).await?;
             let limits = self.endpoint.limits();
             let mut text = String::new();
@@ -166,7 +293,7 @@ impl LlmProvider for OpenAiCompatibleLlm {
                     &response_text(parsed)?,
                     limits,
                     &options.cancel,
-                    on_token,
+                    &mut |text| on_delta(CompletionDelta::Text(text)),
                 )?;
             } else {
                 http::frames(response, true, limits, &options.cancel, |frame| {
@@ -185,8 +312,17 @@ impl LlmProvider for OpenAiCompatibleLlm {
                                 "Unexpected completion choice index".into(),
                             ));
                         }
+                        if let Some(reasoning) = choice.delta.reasoning_content {
+                            on_delta(CompletionDelta::Reasoning(&reasoning));
+                        }
                         if let Some(delta) = choice.delta.content {
-                            http::append(&mut text, &delta, limits, &options.cancel, on_token)?;
+                            http::append(
+                                &mut text,
+                                &delta,
+                                limits,
+                                &options.cancel,
+                                &mut |text| on_delta(CompletionDelta::Text(text)),
+                            )?;
                         }
                     }
                     Ok(false)

@@ -797,6 +797,64 @@ export function findOrphanedAssets(): Promise<AssetCleanupScan> {
 }
 
 /** Move reviewed, unchanged assets to graph-local trash after rechecking references. */
+export interface HandwritingStatus {
+  available: boolean;
+  modelName: string | null;
+  personalModel?: boolean;
+}
+
+export interface HandwritingResult {
+  lines: { text: string; top: number; bottom: number }[];
+  text: string;
+}
+
+export interface HandwritingTrainingStats {
+  sampleCount: number;
+  calibrationCount: number;
+  correctionCount: number;
+  learnedWords: number;
+  datasetDir: string;
+}
+
+export interface SaveCorrectionResult {
+  savedLines: number;
+  stats: HandwritingTrainingStats;
+}
+
+export function handwritingStatus(modelsDir?: string): Promise<HandwritingStatus> {
+  return invoke("handwriting_status", { modelsDir });
+}
+
+/** Reads the handwriting in a graph image, entirely offline. Progress arrives as `handwriting-progress` events. */
+export function recognizeHandwriting(path: string, modelsDir?: string): Promise<HandwritingResult> {
+  return invoke("recognize_handwriting", { path, modelsDir });
+}
+
+export function handwritingTrainingStats(): Promise<HandwritingTrainingStats> {
+  return invoke("handwriting_training_stats");
+}
+
+export function saveHandwritingCalibration(
+  pngBase64: string,
+  text: string,
+  strokesJson?: string,
+): Promise<HandwritingTrainingStats> {
+  return invoke("save_handwriting_calibration", { pngBase64, strokesJson, text });
+}
+
+export function saveHandwritingCorrection(
+  path: string,
+  originalLines: string[],
+  correctedText: string,
+): Promise<SaveCorrectionResult> {
+  return invoke("save_handwriting_correction", { path, originalLines, correctedText });
+}
+
+/** Moves the file to the recoverable asset trash if no page mentions it any more. */
+export function trashAssetIfUnused(filename: string): Promise<string | null> {
+  return invoke("trash_asset_if_unused", { filename });
+}
+
 export function trashAssets(graphPath: string, assets: OrphanedAsset[]): Promise<AssetCleanupResult> {
   return invoke("trash_assets", { graphPath, assets });
 }
@@ -875,6 +933,24 @@ export function mediaGetConfig(): Promise<MediaConfig> {
 
 export function mediaSetConfig(payload: MediaConfigPayload): Promise<void> {
   return invoke("media_set_config", { payload });
+}
+
+export interface WhisperDownloadOption {
+  file_name: string;
+  label: string;
+}
+
+export function ocrToolsStatus(): Promise<{ missing: string[] }> {
+  return invoke("ocr_tools_status");
+}
+
+export function mediaWhisperDownloads(): Promise<WhisperDownloadOption[]> {
+  return invoke("media_whisper_downloads");
+}
+
+// Starts a background job; progress shows in the Jobs view.
+export function mediaDownloadWhisperModel(fileName: string, modelsDir?: string): Promise<string> {
+  return invoke("media_download_whisper_model", { fileName, modelsDir });
 }
 
 // Local model library (browse locally-downloaded model files for dropdowns)

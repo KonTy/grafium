@@ -43,7 +43,17 @@ fn main() {
 /// answer is to assume it is current and unknowingly test stale code.
 fn emit_build_stamp() {
     let sha = git(&["rev-parse", "--short=7", "HEAD"]).unwrap_or_else(|| "unknown".to_string());
-    let dirty = git(&["status", "--porcelain", "--untracked-files=no"])
+    // The deprecated standalone `android/` companion is not an input to this
+    // binary. F-Droid's source scanner deletes its Gradle wrapper before the
+    // build, which must not mark F-Droid's rebuild "dirty" while ours is clean:
+    // the stamp is embedded, so the two APKs would no longer be identical.
+    let dirty = git(&[
+        "status",
+        "--porcelain",
+        "--untracked-files=no",
+        "--",
+        ":(top,exclude)android",
+    ])
         .map(|status| !status.is_empty())
         .unwrap_or(false);
 
@@ -103,11 +113,22 @@ fn git(args: &[&str]) -> Option<String> {
     Some(text.trim().to_string())
 }
 
+/// Reproducible builds (F-Droid, release APKs) pin the stamp to the commit
+/// time through the standard `SOURCE_DATE_EPOCH`; ordinary builds use now.
 fn build_timestamp() -> String {
-    let seconds = std::time::SystemTime::now()
-        .duration_since(std::time::UNIX_EPOCH)
-        .map(|since_epoch| since_epoch.as_secs() as i64)
-        .unwrap_or(0);
+    println!("cargo:rerun-if-env-changed=SOURCE_DATE_EPOCH");
+    let seconds = match env::var("SOURCE_DATE_EPOCH") {
+        Ok(epoch) => epoch
+            .trim()
+            .parse::<i64>()
+            .ok()
+            .filter(|seconds| *seconds >= 0)
+            .unwrap_or_else(|| panic!("invalid SOURCE_DATE_EPOCH: {epoch:?}")),
+        Err(_) => std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .map(|since_epoch| since_epoch.as_secs() as i64)
+            .unwrap_or(0),
+    };
     format_utc(seconds)
 }
 
@@ -194,7 +215,9 @@ fn bundle_native_libs() {
         // needed here. Verified against an actual built `.deb` with `ldd`.
         // Immutable local builds keep their exact library generation beside
         // the executable; packaged .deb/AppImage layouts use the second path.
-        println!("cargo:rustc-link-arg=-Wl,--disable-new-dtags,-rpath,$ORIGIN:$ORIGIN/../lib/Grafium");
+        println!(
+            "cargo:rustc-link-arg=-Wl,--disable-new-dtags,-rpath,$ORIGIN:$ORIGIN/../lib/Grafium"
+        );
     }
 }
 
@@ -211,14 +234,17 @@ fn bundle_native_libs() {
 /// would stay partial until something forced a rebuild.
 fn copy_native_libs() {
     let out_dir = PathBuf::from(env::var("OUT_DIR").expect("OUT_DIR is always set for build.rs"));
-    // OUT_DIR looks like `<target-dir>/<profile>/build/grafium-<hash>/out`;
-    // `build_dir` is `<target-dir>/<profile>/build`, where every crate's
-    // build-script output for this profile lives, including
-    // `llama-cpp-sys-2-<hash>/out/...`.
-    let Some(build_dir) = out_dir.ancestors().nth(2) else {
+    // OUT_DIR may be `<profile>/build/grafium-<hash>/out` or
+    // `<profile>/build/grafium/<hash>/out` depending on Cargo's artifact
+    // layout. Locate the profile's shared `build` directory by name rather
+    // than assuming a fixed number of parent directories.
+    let Some(build_dir) = out_dir
+        .ancestors()
+        .find(|path| path.file_name().and_then(|name| name.to_str()) == Some("build"))
+    else {
         return;
     };
-    let Some(profile_dir) = out_dir.ancestors().nth(3) else {
+    let Some(profile_dir) = build_dir.parent() else {
         return;
     };
     let dest = profile_dir.join("bundled-libs");
@@ -242,7 +268,7 @@ fn copy_native_libs() {
         .filter(|p| {
             p.file_name()
                 .and_then(|n| n.to_str())
-                .map(|n| n.starts_with("llama-cpp-sys-2-"))
+                .map(|n| n == "llama-cpp-sys-2" || n.starts_with("llama-cpp-sys-2-"))
                 .unwrap_or(false)
         })
         .collect();
@@ -250,7 +276,15 @@ fn copy_native_libs() {
     let is_windows = env::var("CARGO_CFG_TARGET_OS").as_deref() == Ok("windows");
     let mut copied_any = false;
     for sys_dir in &sys_crate_dirs {
-        let search_root = sys_dir.join("out");
+        // Older Cargo artifact layouts have `out/` directly below the
+        // hashed crate directory; newer ones put that directory below a
+        // stable crate-name directory.
+        let direct_out = sys_dir.join("out");
+        let search_root = if direct_out.is_dir() {
+            direct_out
+        } else {
+            sys_dir.clone()
+        };
         // Also track the directory the libraries themselves land in, so a
         // rebuild of llama.cpp alone (same crate dir, new `.so`s) re-copies.
         println!("cargo:rerun-if-changed={}", search_root.display());
@@ -270,6 +304,10 @@ fn copy_native_libs() {
                 if fs::copy(&real_path, dest.join(file_name)).is_ok() {
                     if resource_dest != dest {
                         let _ = fs::copy(&real_path, resource_dest.join(file_name));
+                    }
+                    let _ = fs::remove_file(dest.join("copilot-dev-placeholder"));
+                    if resource_dest != dest {
+                        let _ = fs::remove_file(resource_dest.join("copilot-dev-placeholder"));
                     }
                     copied_any = true;
                 }
@@ -322,10 +360,14 @@ fn find_native_libs(root: &Path, is_windows: bool) -> Vec<PathBuf> {
             let is_native_lib = if is_windows {
                 name.ends_with(".dll")
             } else {
-                // Matches the real SONAME files Linux/macOS actually load at
-                // runtime (e.g. `libggml-base.so.0`), not the unversioned
-                // `.so` dev symlinks used only at link time.
-                name.contains(".so.") || name.ends_with(".dylib")
+                // llama.cpp uses one-component ELF SONAMEs such as
+                // `libggml-base.so.0`. Do not collect its fully versioned
+                // backing files (`libggml-base.so.0.19.0`): they share the
+                // SONAME and would make the package carry duplicate libraries.
+                name.split_once(".so.")
+                    .map(|(_, suffix)| !suffix.contains('.'))
+                    .unwrap_or(false)
+                    || name.ends_with(".dylib")
             };
             if is_native_lib {
                 found.push(path);

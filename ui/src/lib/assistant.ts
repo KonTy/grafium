@@ -1,5 +1,6 @@
 import { invoke } from "@tauri-apps/api/core";
 import type { ChatTurn } from "./knowledge";
+import type { ChatModelSelection } from "./chatModels";
 import { researchCancel, researchStream, type ResearchScopeInfo, type ResearchStreamHandlers } from "./research";
 
 export type AssistantMode = "answer" | "web" | "deep";
@@ -20,12 +21,14 @@ export interface AssistantRequest {
   context: AssistantContext;
   history: ChatTurn[];
   mode: AssistantMode;
+  modelSelection?: ChatModelSelection | null;
+  conversationId?: string;
 }
 
 export interface LibraryChatAvailability { available: boolean; reason: string | null }
 
-export function libraryChatAvailable(): Promise<LibraryChatAvailability> {
-  return invoke("library_chat_available");
+export function libraryChatAvailable(modelSelection?: ChatModelSelection | null, conversationId?: string): Promise<LibraryChatAvailability> {
+  return invoke("library_chat_available", { modelSelection, conversationId });
 }
 
 export function assistantContextInfo(graphPath: string, pageId: string, blockId?: string): Promise<AssistantContextInfo> {

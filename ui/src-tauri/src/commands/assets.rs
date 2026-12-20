@@ -13,7 +13,7 @@ fn graph_asset_path(state: &State<AppState>, path: &str) -> Result<PathBuf, Stri
     graph_asset_path_in(&graph.root_dir, path)
 }
 
-fn graph_asset_path_in(root: &Path, path: &str) -> Result<PathBuf, String> {
+pub(super) fn graph_asset_path_in(root: &Path, path: &str) -> Result<PathBuf, String> {
     let rel = path.trim_start_matches('/');
     if rel.is_empty() || rel.split('/').any(|c| c == "..") {
         return Err("invalid asset path".into());
@@ -302,6 +302,20 @@ pub async fn trash_assets(
         graph
             .trash_unused_assets(&graph_path, &assets)
             .map_err(|e| e.to_string())
+    })
+    .await
+    .map_err(|e| e.to_string())?
+}
+
+/// Move an image's file to the recoverable trash once no page mentions it.
+#[tauri::command(rename_all = "camelCase")]
+pub async fn trash_asset_if_unused(
+    state: State<'_, AppState>,
+    filename: String,
+) -> Result<Option<String>, String> {
+    let graph = state.graph.lock().map_err(|e| e.to_string())?.clone();
+    tauri::async_runtime::spawn_blocking(move || {
+        graph.trash_asset_if_unused(&filename).map_err(|e| e.to_string())
     })
     .await
     .map_err(|e| e.to_string())?

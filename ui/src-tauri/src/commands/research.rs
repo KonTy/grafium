@@ -195,21 +195,9 @@ pub async fn research_deep(
     let app_for_events = app.clone();
     let rid = request_id.clone();
     let mut on_event = move |ev: AskStreamEvent<'_>| {
-        let (delta, phase, note) = match ev {
-            AskStreamEvent::Delta(d) => (d.to_string(), None, None),
-            AskStreamEvent::Phase(p) => (String::new(), Some(p.as_str().to_string()), None),
-            AskStreamEvent::Note(n) => (String::new(), None, Some(n.to_string())),
-        };
         let _ = app_for_events.emit(
             "ai://chat_stream",
-            AskStreamChunk {
-                request_id: rid.clone(),
-                delta,
-                phase,
-                note,
-                done: false,
-                error: None,
-            },
+            AskStreamChunk::from_event(rid.clone(), ev),
         );
     };
 
@@ -260,6 +248,7 @@ pub async fn research_deep(
                 delta: message,
                 phase: None,
                 note: None,
+                reasoning: None,
                 done: false,
                 error: None,
             },
@@ -274,6 +263,7 @@ pub async fn research_deep(
             delta: String::new(),
             phase: None,
             note: None,
+            reasoning: None,
             done: true,
             error: None,
         },
@@ -449,21 +439,9 @@ pub async fn research_scoped(
         if flag.load(std::sync::atomic::Ordering::Acquire) {
             return;
         }
-        let (delta, phase, note) = match event {
-            AskStreamEvent::Delta(value) => (value.to_string(), None, None),
-            AskStreamEvent::Phase(value) => (String::new(), Some(value.as_str().to_string()), None),
-            AskStreamEvent::Note(value) => (String::new(), None, Some(value.to_string())),
-        };
         let _ = app_for_events.emit(
             "ai://chat_stream",
-            AskStreamChunk {
-                request_id: rid.clone(),
-                delta,
-                phase,
-                note,
-                done: false,
-                error: None,
-            },
+            AskStreamChunk::from_event(rid.clone(), event),
         );
     };
     let run = async {
@@ -526,6 +504,7 @@ pub async fn research_scoped(
             delta: String::new(),
             phase: None,
             note: None,
+            reasoning: None,
             done: true,
             error: error.clone(),
         },

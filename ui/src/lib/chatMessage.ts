@@ -9,6 +9,10 @@ export type ChatThinkingTone = "thinking" | "working" | "web" | "stalled";
 export interface ChatMessageModel {
   role: ChatRole;
   content: string;
+  /** Model-provided text for this app session only; never saved or sent as history. */
+  reasoning?: string;
+  reasoningActive?: boolean;
+  reasoningTruncated?: boolean;
   sources?: ChatSource[];
   /** Web citations for a research answer's "From the web" section. */
   webSources?: WebSource[];

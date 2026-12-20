@@ -2,6 +2,9 @@ import { describe, expect, it } from "vitest";
 import {
   clearMarkdownImageWidth,
   hydrateAssetMedia,
+  insertTextAfterMarkdownImage,
+  removeMarkdownImage,
+  replaceMarkdownImageSource,
   renderBlock,
   setMarkdownImageWidth,
 } from "./markdown";
@@ -117,5 +120,32 @@ describe("markdown image rendering", () => {
       "![One](assets/one.png|240)\n![Two](assets/two.png){:width 480}",
       0,
     )).toBe("![One](assets/one.png)\n![Two](assets/two.png){:width 480}");
+  });
+});
+
+describe("removeMarkdownImage", () => {
+  it("removes only the chosen image and its size attributes", () => {
+    const text = "a ![x](assets/1.png){: width=40} b ![y](assets/2.png)";
+    expect(removeMarkdownImage(text, 0)).toBe("a  b ![y](assets/2.png)");
+    expect(removeMarkdownImage(text, 1)).toBe("a ![x](assets/1.png){: width=40} b ");
+    expect(removeMarkdownImage("```\n![c](a.png)\n```", 0)).toBe("```\n![c](a.png)\n```");
+  });
+});
+
+describe("insertTextAfterMarkdownImage", () => {
+  it("adds a paragraph after only the chosen image and keeps its attributes", () => {
+    const text = "![a](assets/1.png){:width 40}\n![b](assets/2.png)";
+    expect(insertTextAfterMarkdownImage(text, 1, " hello ")).toBe(
+      "![a](assets/1.png){:width 40}\n![b](assets/2.png)\n\nhello\n"
+    );
+    expect(insertTextAfterMarkdownImage(text, 0, "x")).toContain("{:width 40}\n\nx\n\n![b]");
+    expect(insertTextAfterMarkdownImage(text, 0, "  ")).toBe(text);
+  });
+});
+
+describe("replaceMarkdownImageSource", () => {
+  it("swaps only the chosen image and keeps alt and size", () => {
+    const md = "![handwriting](a.png){:width 300}\n\n![x](b.png)";
+    expect(replaceMarkdownImageSource(md, 0, "c.png")).toBe("![handwriting](c.png){:width 300}\n\n![x](b.png)");
   });
 });

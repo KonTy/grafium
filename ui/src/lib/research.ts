@@ -209,6 +209,7 @@ export interface ResearchStreamHandlers {
   onLibrarySources?: (sources: LibrarySource[]) => void;
   onPhase?: (phase: string) => void;
   onNote?: (note: string) => void;
+  onReasoning?: (delta: string) => void;
   onStart?: (requestId: string) => void;
   /** A stopped run can be superseded while the event listeners are still attaching. */
   shouldContinue?: () => boolean;
@@ -302,6 +303,7 @@ export async function researchStream(
       if (payload.phase) handlers.onPhase?.(payload.phase);
       // "Reading source 2 of 6: <title>" — display-only progress detail.
       if (payload.note) handlers.onNote?.(payload.note);
+      if (payload.reasoning) handlers.onReasoning?.(payload.reasoning);
       if (payload.delta) handlers.onChunk(payload.delta);
       if (payload.done) handlers.onDone();
     });

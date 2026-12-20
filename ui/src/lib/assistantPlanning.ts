@@ -1,8 +1,10 @@
 import { assistantCancel, assistantChat, copyAssistantContext, type AssistantContext } from "./assistant";
 import { showToast } from "./toast.svelte";
+import type { ChatModelSelection } from "./chatModels";
 
 export async function collectAssistantPlan(
   graphPath: string, question: string, context: AssistantContext, signal: AbortSignal,
+  modelSelection?: ChatModelSelection | null, conversationId?: string,
 ): Promise<string> {
   const checkCancelled = () => {
     if (signal.aborted) throw new DOMException("Planning stopped. No changes were saved.", "AbortError");
@@ -21,6 +23,7 @@ export async function collectAssistantPlan(
   try {
     await assistantChat({
       graphPath, question, requestId, context: copyAssistantContext(context), history: [], mode: "answer",
+      modelSelection, conversationId,
     }, {
       onChunk: delta => { if (!signal.aborted) answer += delta; },
       onDone: () => {},

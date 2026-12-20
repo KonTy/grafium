@@ -16,6 +16,50 @@ Chat's **Library** context for that request. See [[Help - Private Reader]] and
 
 ## Set up AI
 
+**Settings → AI / Knowledge Engine** has four tabs, one per job:
+
+- **Chat** — the models that write, summarize and answer. Choose where they
+  come from: **Local (this computer)**, **Network** (a server such as Spark,
+  vLLM, LM Studio or Ollama, with its connections and model list) or **Cloud**.
+  The model picker beside Chat's prompt lists them
+  together, each labelled **Local**, **Network** or **Cloud**.
+- **Search** — the embedding model that finds related notes by meaning, and the
+  index controls. It never writes text.
+- **Transcription** — the Whisper model for audio and video import, with a
+  download button.
+- **Scanned PDFs** — shows whether Tesseract and poppler are installed for
+  reading PDFs that have no text layer.
+
+For additional Chat-only server models, open **Chat → Network**, where
+**Chat model connections** lives. Add an OpenAI-compatible base URL ending in `/v1`, an optional API
+key, and select **Find all models**. Discovery reads `GET /models` without
+inference or note text. Enable the returned models, choose a default for new
+chats, and **Save Chat models**. Each conversation has its own model picker.
+Existing conversations keep their previous choice. Indexing, embedding,
+transcription, and other AI defaults below are not replaced.
+
+Below the connections, **Server for notes AI** is chosen from those same connections
+(server and model); writing analysis and indexing use it. **Save Configuration** applies it
+separately. Spark imports default new chats to **Use
+currently loaded model**: readiness is read once per new conversation, never polled
+per token. No ready or enabled loaded model means an actionable error, not a switch.
+
+Chat's **On this computer** choices list GGUFs from the configured and default model
+folders. Browse a specific file on another disk with **Choose GGUF file**, or refresh
+after adding files. Grafium does not search the whole drive, import a duplicate, or
+load weights during discovery. Each conversation pins its local path and reuses the
+shared native worker with existing resource and acceleration settings. Missing or
+unusable files are reported; there is no fallback to an endpoint.
+
+Connections and keys are stored in the app configuration, outside graphs and
+graph sync; keys are not encrypted at rest. Protect your device account and
+configuration backups. Server requests include the explicit notes context,
+question, and permitted conversation history. A LAN or VPN server is still
+off-device and cannot receive private Library context. There is no automatic
+cloud fallback. Use HTTPS or a trusted encrypted VPN for remote endpoints.
+Spark reservations persist until you explicitly release that conversation
+beside its prompt; Grafium never releases another conversation's reservation.
+
 1. Open **Settings → AI / Knowledge Engine**.
 2. Choose how the model runs:
    - **Embedded local model:** select compatible GGUF model files. Inference
@@ -31,6 +75,12 @@ Chat's **Library** context for that request. See [[Help - Private Reader]] and
 4. Configure **generation** and **embedding** models separately when available.
    Chat can work with keyword retrieval before embeddings are ready.
 5. Index only graph content you intend to make available to AI.
+
+**AI writing assessment prompt** has its own editable rubric and reset control.
+Save Configuration applies it to Analysis and Writing assistance, not procedural
+scoring, Chat, or concept linking. The backend retains the JSON/evidence contract.
+The LLM estimate is uncalibrated and cannot prove authorship or verify a statistical
+watermark. See [[Help - AI Analysis]] for research, coverage, and classroom limitations.
 
 Model settings are validated by Grafium's shared model manager. The current
 settings dialog stays the same; existing model paths and provider choices are

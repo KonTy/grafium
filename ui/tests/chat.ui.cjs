@@ -53,6 +53,117 @@ const metrics = (page) => composer(page).evaluate((node) => {
 });
 
 const cases = [
+  ["Chat endpoint discovery and per-conversation model selection", { global: true }, async (page) => {
+    const picker = () => panel(page).getByRole("combobox", { name: "Chat model", exact: true });
+    assert.equal(await picker().inputValue(), "");
+    if (process.env.UI_TEST_SCREENSHOT_DIR) await panel(page).screenshot({
+      path: require("node:path").join(process.env.UI_TEST_SCREENSHOT_DIR, "grafium-model-picker-before.png"),
+    });
+    await page.keyboard.press("Alt+s");
+    const section = page.locator("details.settings-section").filter({ has: page.locator(".ai-settings") });
+    if (await section.getAttribute("open") === null) await section.locator("summary").click();
+    const settings = page.getByRole("region", { name: "Chat model connections" });
+    await settings.getByRole("button", { name: "Add connection", exact: true }).click();
+    await settings.getByRole("textbox", { name: "Connection name", exact: true }).fill("Synthetic Spark");
+    await settings.getByRole("textbox", { name: "Connection base URL", exact: true }).fill("http://synthetic-server.invalid/v1");
+    await settings.getByRole("button", { name: "Find all models", exact: true }).click();
+    await settings.getByText("2 enabled", { exact: true }).waitFor();
+    assert.equal(await page.evaluate(() => window.__assistantFixture.requests.length), 0);
+    await settings.getByRole("combobox", { name: "Default Chat model", exact: true }).selectOption({ label: "Synthetic One" });
+    await settings.getByRole("button", { name: "Save Chat models", exact: true }).click();
+    await settings.getByText("Chat models saved. Existing conversations keep their selection.").waitFor();
+    await page.keyboard.press("Alt+c");
+    await picker().waitFor();
+    assert.equal(await picker().inputValue(), "", "saving a new default must not retarget an existing conversation");
+    await page.locator("button.new-chat").click();
+    await page.waitForFunction(() => document.querySelector('select[aria-label="Chat model"]')?.value.includes("synthetic-one"));
+    await context(page).selectOption("none");
+    await page.evaluate(() => {
+      window.__assistantFixture.connected = false;
+      window.dispatchEvent(new Event("ai-configuration-changed"));
+    });
+    const first = await send(page, "Synthetic endpoint request");
+    assert.equal(first.args.modelSelection.modelId, "synthetic-one");
+    assert.ok(first.args.conversationId);
+    const secondSelection = await picker().locator("option").filter({ hasText: "Synthetic Two" }).getAttribute("value");
+    await picker().selectOption(secondSelection);
+    const second = await send(page, "A second synthetic request");
+    assert.equal(second.args.modelSelection.modelId, "synthetic-two");
+    assert.equal(second.args.conversationId, first.args.conversationId);
+    await panel(page).getByRole("button", { name: "Release reservation", exact: true }).click();
+    await panel(page).getByText("This conversation's reservation was released.").waitFor();
+    const result = await page.evaluate(() => {
+      const fixture = window.__assistantFixture;
+      return {
+        releases: fixture.releases, titles: fixture.titleSuggestions,
+        saved: fixture.calls.filter(({ cmd }) => cmd === "save_chat_thread").at(-1)?.args.thread,
+        otherAiWrites: fixture.calls.filter(({ cmd }) => cmd === "ai_set_config"),
+      };
+    });
+    assert.deepEqual(result.releases, [{ selection: second.args.modelSelection, conversationId: second.args.conversationId }]);
+    assert.equal(JSON.parse(result.saved.modelSelectionJson).modelId, "synthetic-two");
+    assert.deepEqual(result.titles, [], "endpoint chats never send titles to the unrelated default model");
+    assert.deepEqual(result.otherAiWrites, []);
+    if (process.env.UI_TEST_SCREENSHOT_DIR) await panel(page).screenshot({
+      path: require("node:path").join(process.env.UI_TEST_SCREENSHOT_DIR, "grafium-model-picker-after.png"),
+    });
+  }],
+
+  ["Provider dialog finds models, defaults to loaded Spark, and switches to embedded Chat", { global: true }, async (page) => {
+    const picker = () => panel(page).getByRole("combobox", { name: "Chat model", exact: true });
+    await page.keyboard.press("Alt+s");
+    const section = page.locator("details.settings-section").filter({ has: page.locator(".ai-settings") });
+    if (await section.getAttribute("open") === null) await section.locator("summary").click();
+    const ai = page.locator(".ai-settings");
+    await ai.getByRole("button", { name: "Local", exact: true }).click();
+    await ai.locator("#ai-local-base-url").fill("http://synthetic-server.invalid/v1");
+    const providerForm = ai.locator(".settings-section").filter({ has: page.locator("#ai-local-base-url") });
+    await providerForm.scrollIntoViewIfNeeded();
+    if (process.env.UI_TEST_SCREENSHOT_DIR) await providerForm.screenshot({
+      path: require("node:path").join(process.env.UI_TEST_SCREENSHOT_DIR, "grafium-provider-discovery-before.png"),
+    });
+    await ai.getByRole("button", { name: "Find all models", exact: true }).click();
+    await ai.locator("#ai-local-llm-model").selectOption("synthetic-two");
+    if (process.env.UI_TEST_SCREENSHOT_DIR) await providerForm.screenshot({
+      path: require("node:path").join(process.env.UI_TEST_SCREENSHOT_DIR, "grafium-provider-discovery-after.png"),
+    });
+    await ai.getByRole("button", { name: "Save endpoint for Chat", exact: true }).click();
+    await ai.getByText("Endpoint saved for Chat; other AI settings are unchanged.").waitFor();
+    assert.ok((await ai.getByRole("combobox", { name: "Default Chat model", exact: true }).inputValue()).startsWith("loaded:"));
+    await page.keyboard.press("Alt+c");
+    await picker().waitFor();
+    assert.equal(await picker().inputValue(), "", "an existing conversation stays pinned");
+    await page.locator("button.new-chat").click();
+    await page.waitForFunction(() => document.querySelector('select[aria-label="Chat model"]')?.value.includes("synthetic-one"));
+    await context(page).selectOption("none");
+    assert.equal((await send(page, "Use the already loaded model")).args.modelSelection.modelId, "synthetic-one");
+    const counts = await page.evaluate(() => ({
+      status: window.__assistantFixture.calls.filter(call => call.cmd === "loaded_chat_model").length,
+      catalog: window.__assistantFixture.calls.filter(call => call.cmd === "discover_chat_models").length,
+      local: window.__assistantFixture.calls.filter(call => call.cmd === "chat_local_models").length,
+    }));
+    assert.equal(counts.status, 1);
+    assert.equal(counts.catalog, 1);
+    const localValue = await picker().locator("option").filter({ hasText: "local-chat.gguf" }).getAttribute("value");
+    await picker().selectOption(localValue);
+    const local = await send(page, "Use a model on this computer");
+    assert.deepEqual(local.args.modelSelection, { localModelPath: "/synthetic/models/local-chat.gguf" });
+    assert.equal(await panel(page).getByRole("button", { name: "Release reservation", exact: true }).count(), 0);
+    const after = await page.evaluate(() => ({
+      status: window.__assistantFixture.calls.filter(call => call.cmd === "loaded_chat_model").length,
+      catalog: window.__assistantFixture.calls.filter(call => call.cmd === "discover_chat_models").length,
+      local: window.__assistantFixture.calls.filter(call => call.cmd === "chat_local_models").length,
+      aiWrites: window.__assistantFixture.calls.filter(call => call.cmd === "ai_set_config"),
+      saved: window.__assistantFixture.calls.filter(call => call.cmd === "save_chat_thread").at(-1).args.thread.modelSelectionJson,
+    }));
+    assert.deepEqual({ status: after.status, catalog: after.catalog, local: after.local }, counts, "questions and streamed text never rescan models or reread status");
+    assert.deepEqual(JSON.parse(after.saved), local.args.modelSelection);
+    assert.deepEqual(after.aiWrites, []);
+    await page.evaluate(() => { window.__assistantFixture.loadedModelError = "No Spark model is ready"; });
+    await page.locator("button.new-chat").click();
+    await panel(page).getByText(/Could not choose the default model:.*No Spark model is ready/).waitFor();
+    assert.equal(await button(page, "Send").isDisabled(), true);
+  }],
 
   ["Chat disables Library context when no on-device chat model is available", { global: true }, async (page) => {
     await page.evaluate(() => {
@@ -253,6 +364,45 @@ const cases = [
     await button(page, "Stop").click();
     await page.waitForFunction(() => window.__assistantFixture.cancellations.length === 1);
     assert.deepEqual(await page.evaluate(() => window.__assistantFixture.cancellations), [call.args.requestId]);
+    await button(page, "Send").waitFor();
+  }],
+  ["Chat expands transient model thinking without saving or resending it", { global: true }, async (page) => {
+    await page.evaluate(() => { window.__assistantFixture.hold = true; });
+    const call = await send(page, "Explain the synthetic pattern", true);
+    const screenshotDir = process.env.UI_TEST_SCREENSHOT_DIR;
+    if (screenshotDir) await panel(page).screenshot({
+      path: require("node:path").join(screenshotDir, "grafium-thinking-before.png"),
+    });
+    await page.evaluate(requestId => {
+      window.__assistantFixture.emit("ai://chat_stream", {
+        request_id: "unrelated", reasoning: "WRONG-THREAD", done: false,
+      });
+      window.__assistantFixture.emit("ai://chat_stream", {
+        request_id: requestId, reasoning: "I will compare the supplied examples. <script>not executable</script>", done: false,
+      });
+    }, call.args.requestId);
+    const thinking = panel(page).locator("details.model-reasoning");
+    await thinking.locator("summary").getByText("Thinking…", { exact: true }).waitFor();
+    assert.equal(await thinking.getAttribute("open"), null, "thinking starts collapsed");
+    assert.equal(await thinking.locator("summary .shimmer").count(), 1);
+    await thinking.locator("summary").click();
+    await thinking.getByText(/I will compare the supplied examples/).waitFor();
+    assert.equal(await thinking.locator("script").count(), 0, "model reasoning is plain text");
+    assert.ok(!(await panel(page).innerText()).includes("WRONG-THREAD"));
+    if (screenshotDir) await panel(page).screenshot({
+      path: require("node:path").join(screenshotDir, "grafium-thinking-after.png"),
+    });
+    await page.evaluate(requestId => window.__assistantFixture.emit("ai://chat_stream", {
+      request_id: requestId, delta: "The pattern repeats every three entries.", done: false,
+    }), call.args.requestId);
+    await thinking.locator("summary").getByText("Model thinking", { exact: true }).waitFor();
+    assert.equal(await thinking.locator(".shimmer").count(), 0, "shimmer ends when answer starts");
+    await finish(page, call.args.requestId, { delta: "", done: true });
+    await button(page, "Send").waitFor();
+    assert.ok(!(await page.evaluate(() => JSON.stringify(window.__assistantFixture.calls.filter(call => call.cmd === "save_chat_thread")))).includes("supplied examples"));
+    const followup = await send(page, "What follows?", true);
+    assert.ok(!JSON.stringify(followup.args).includes("supplied examples"), "thinking never enters history");
+    await button(page, "Stop").click();
     await button(page, "Send").waitFor();
   }],
   ["Chat shows streamed answer text while the model is still generating", { global: true }, async (page) => {

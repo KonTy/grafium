@@ -4,16 +4,20 @@ import type { AssistantRequest } from "./assistant";
 import {
   getGlobalConversation, getSourceConversation, getAssistantConversation, sendAssistantQuestion,
   assistantConversationRunning, stopAssistantConversation, newAssistantConversation, stopAllAssistantConversations,
+  initializeAssistantModel,
 } from "./assistantConversations";
 
-const mocks = vi.hoisted(() => ({ graph: vi.fn(), flush: vi.fn(), flushAll: vi.fn(), chat: vi.fn(), cancel: vi.fn(), saveChatThread: vi.fn() }));
+const mocks = vi.hoisted(() => ({ graph: vi.fn(), flush: vi.fn(), flushAll: vi.fn(), chat: vi.fn(), cancel: vi.fn(), saveChatThread: vi.fn(), settings: vi.fn(), defaultModel: vi.fn(), title: vi.fn() }));
+vi.mock("./chatModels", async original => ({
+  ...await original<typeof import("./chatModels")>(), chatModelSettings: mocks.settings, defaultChatModel: mocks.defaultModel,
+}));
 vi.mock("./api", () => ({ getGraphInfo: mocks.graph }));
 vi.mock("./editorPersistence", () => ({ flushPageEditors: mocks.flush, flushAllPageEditors: mocks.flushAll }));
 vi.mock("./assistant", async (original) => ({
   ...await original<typeof import("./assistant")>(), assistantChat: mocks.chat, assistantCancel: mocks.cancel,
 }));
 vi.mock("./chatStore", async (original) => ({
-  ...await original<typeof import("./chatStore")>(), saveChatThread: mocks.saveChatThread,
+  ...await original<typeof import("./chatStore")>(), saveChatThread: mocks.saveChatThread, suggestChatTitle: mocks.title,
 }));
 
 let graphNumber = 0;
@@ -26,6 +30,9 @@ beforeEach(() => {
   mocks.flushAll.mockResolvedValue(undefined);
   mocks.cancel.mockResolvedValue(undefined);
   mocks.saveChatThread.mockResolvedValue(undefined);
+  mocks.settings.mockResolvedValue({ connections: [], defaultModel: null });
+  mocks.defaultModel.mockImplementation(async settings => settings.defaultModel ? { ...settings.defaultModel } : null);
+  mocks.title.mockResolvedValue("");
   mocks.chat.mockImplementation(async (_request: AssistantRequest, handlers: ResearchStreamHandlers) => {
     handlers.onChunk("A complete answer.");
     handlers.onDone();
@@ -39,6 +46,110 @@ function deferred() {
 }
 
 describe("one conversation lifecycle for both placements", () => {
+  it("keeps bounded reasoning in session memory, never in persistence or follow-up prompts, and ignores it after Stop", async () => {
+    let callbacks!: ResearchStreamHandlers;
+    const waiting = deferred();
+    mocks.chat.mockImplementationOnce(async (_request: AssistantRequest, handlers: ResearchStreamHandlers) => {
+      callbacks = handlers;
+      handlers.onReasoning?.("MODEL-PLAN");
+      handlers.onChunk("Answer only.");
+      handlers.onDone();
+    });
+    const thread = getGlobalConversation(graphPath);
+    thread.modelSelection = { connectionId: "lan", modelId: "one" };
+    thread.draft = "First question";
+    await sendAssistantQuestion(thread);
+    expect(thread.messages[1]).toMatchObject({ reasoning: "MODEL-PLAN", reasoningActive: false, content: "Answer only." });
+    expect(JSON.stringify(mocks.saveChatThread.mock.calls)).not.toContain("MODEL-PLAN");
+    mocks.chat.mockImplementationOnce(async (_request: AssistantRequest, handlers: ResearchStreamHandlers) => {
+      callbacks = handlers;
+      handlers.onReasoning?.("x".repeat(70 * 1024));
+      await waiting.promise;
+    });
+    thread.draft = "Second question";
+    const pending = sendAssistantQuestion(thread);
+    await vi.waitFor(() => expect(thread.messages[3].reasoningTruncated).toBe(true));
+    expect(thread.messages[3].reasoning).toHaveLength(64 * 1024);
+    expect(JSON.stringify(mocks.chat.mock.calls[1][0])).not.toContain("MODEL-PLAN");
+    await stopAssistantConversation(thread);
+    expect(thread.messages[3].reasoningActive).toBe(false);
+    callbacks.onReasoning?.("late");
+    expect(thread.messages[3].reasoning).toHaveLength(64 * 1024);
+    waiting.resolve();
+    await pending;
+  });
+
+  it("joins default resolution across placements and preserves an explicit choice made while waiting", async () => {
+    const loading = deferred();
+    mocks.defaultModel.mockImplementationOnce(async () => { await loading.promise; return { connectionId: "spark", modelId: "loaded" }; });
+    const thread = getGlobalConversation(graphPath);
+    const settings = { connections: [], defaultModel: null, defaultLoadedConnectionId: "spark" };
+    const first = initializeAssistantModel(thread, settings);
+    const second = initializeAssistantModel(thread, settings);
+    thread.modelSelection = { localModelPath: "/synthetic/chosen.gguf" };
+    loading.resolve();
+    await Promise.all([first, second]);
+    expect(mocks.defaultModel).toHaveBeenCalledOnce();
+    expect(thread.modelSelection).toEqual({ localModelPath: "/synthetic/chosen.gguf" });
+    thread.draft = "Local question";
+    await sendAssistantQuestion(thread);
+    expect(mocks.chat.mock.calls[0][0].modelSelection).toEqual(thread.modelSelection);
+    expect(mocks.defaultModel).toHaveBeenCalledOnce();
+    expect(JSON.parse(mocks.saveChatThread.mock.calls.at(-1)![0].modelSelectionJson)).toEqual(thread.modelSelection);
+  });
+
+  it("does not invoke or fall back when no loaded Spark model is ready", async () => {
+    mocks.defaultModel.mockRejectedValueOnce(new Error("No Spark model is ready"));
+    const thread = getGlobalConversation(graphPath);
+    thread.draft = "Keep this question";
+    await sendAssistantQuestion(thread);
+    expect(thread.error).toContain("No Spark model is ready");
+    expect(thread.draft).toBe("Keep this question");
+    expect(mocks.chat).not.toHaveBeenCalled();
+    expect(mocks.title).not.toHaveBeenCalled();
+  });
+
+  it("uses the new-chat default once and freezes the selected model before flushing editors", async () => {
+    const selected = { connectionId: "lan", modelId: "one" };
+    mocks.settings.mockResolvedValue({ connections: [], defaultModel: selected });
+    const saving = deferred();
+    mocks.flush.mockReturnValueOnce(saving.promise);
+    const source = getSourceConversation(graphPath, "page", "Book");
+    source.draft = "Synthetic endpoint question";
+    const pending = sendAssistantQuestion(source);
+    await vi.waitFor(() => expect(mocks.flush).toHaveBeenCalled());
+    if (!source.modelSelection || !("modelId" in source.modelSelection)) throw new Error("Expected an endpoint selection");
+    source.modelSelection.modelId = "two";
+    saving.resolve();
+    await pending;
+    expect(mocks.chat.mock.calls[0][0]).toMatchObject({
+      conversationId: source.id, modelSelection: { connectionId: "lan", modelId: "one" },
+    });
+    expect(mocks.title).not.toHaveBeenCalled();
+    mocks.settings.mockResolvedValue({ connections: [], defaultModel: { connectionId: "elsewhere", modelId: "other" } });
+    source.draft = "Next question";
+    await sendAssistantQuestion(source);
+    expect(mocks.chat.mock.calls[1][0].modelSelection).toEqual({ connectionId: "lan", modelId: "two" });
+    expect(mocks.settings).toHaveBeenCalledOnce();
+    expect(JSON.parse(mocks.saveChatThread.mock.calls.at(-1)![0].modelSelectionJson)).toEqual(source.modelSelection);
+  });
+
+  it("preserves explicit configured-provider selection and reports default-settings failures without inference", async () => {
+    const legacy = getSourceConversation(graphPath, "legacy", "Existing");
+    legacy.modelSelection = null;
+    legacy.draft = "Existing chat";
+    mocks.settings.mockRejectedValue(new Error("Settings unreadable"));
+    await sendAssistantQuestion(legacy);
+    expect(mocks.settings).not.toHaveBeenCalled();
+    expect(mocks.chat.mock.calls[0][0].modelSelection).toBeNull();
+    const fresh = getGlobalConversation(graphPath);
+    fresh.draft = "Keep this question";
+    await sendAssistantQuestion(fresh);
+    expect(fresh.error).toContain("Settings unreadable");
+    expect(fresh.draft).toBe("Keep this question");
+    expect(mocks.chat).toHaveBeenCalledOnce();
+  });
+
   it("defaults global to the whole graph and sources to the current page or whole book, with no web", () => {
     expect(getGlobalConversation(graphPath)).toMatchObject({
       context: { kind: "graph" }, contextLabel: "Graph", mode: "answer",

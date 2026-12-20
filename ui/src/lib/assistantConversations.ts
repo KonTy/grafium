@@ -10,6 +10,7 @@ import {
   type AssistantContext, type AssistantMode,
 } from "./assistant";
 import { isLibraryIndexOffError } from "./libraryIndex";
+import { chatModelSettings, defaultChatModel, isEmbeddedSelection, modelSelectionValue, parseModelSelection, type ChatModelSelection, type ChatModelSettings } from "./chatModels";
 import {
   acquireChatSlot, cancelChatSlot, currentChatConcurrency, deriveChatTitle, deleteChatThread,
   listChatThreads, loadChatThread, parseContext, parseMode, queueWaitLabel,
@@ -36,6 +37,8 @@ export interface AssistantThread {
   context: AssistantContext;
   contextLabel: string;
   mode: AssistantMode;
+  modelSelection?: ChatModelSelection | null;
+  modelSelectionError?: string | null;
   messages: AssistantMessage[];
   history: ChatTurn[];
   historyContexts: AssistantContext[];
@@ -51,12 +54,32 @@ export interface AssistantThread {
   runContext: AssistantContext | null;
   /** How many requests are ahead of this one, or 0 when it isn't waiting. */
   queuePosition: number;
+  /** Text sent ahead of every question but never shown, e.g. a book's style and Codex. */
+  questionPrefix?: (() => Promise<string>) | null;
 }
 
 const conversations = new Map<string, AssistantThread>();
 const sourceConversations = new Map<string, string>();
 export const assistantConversationChanges = writable(0);
 export function updateAssistantConversation(): void { assistantConversationChanges.update((version) => version + 1); }
+
+const choosingModels = new WeakMap<AssistantThread, { generation: number; promise: Promise<void> }>();
+export async function initializeAssistantModel(thread: AssistantThread, settings?: ChatModelSettings): Promise<void> {
+  if (thread.modelSelection !== undefined) return;
+  const generation = thread.generation;
+  const pending = choosingModels.get(thread);
+  if (pending?.generation === generation) return pending.promise;
+  const promise = (async () => {
+    const selection = await defaultChatModel(settings ?? await chatModelSettings());
+    if (thread.generation !== generation || thread.modelSelection !== undefined) return;
+    thread.modelSelection = selection;
+    thread.modelSelectionError = null;
+    updateAssistantConversation();
+  })();
+  choosingModels.set(thread, { generation, promise });
+  try { await promise; }
+  finally { if (choosingModels.get(thread)?.promise === promise) choosingModels.delete(thread); }
+}
 
 export const GRAPH_CONTEXT_LABEL = "Graph";
 
@@ -132,6 +155,11 @@ export async function sendAssistantQuestion(
 ): Promise<void> {
   const question = thread.draft.trim();
   if (!question || assistantConversationRunning(thread)) return;
+  if (thread.modelSelectionError) {
+    thread.error = thread.modelSelectionError;
+    updateAssistantConversation();
+    return;
+  }
   let frozenContext: AssistantContext;
   try {
     frozenContext = copyAssistantContext(context);
@@ -176,12 +204,14 @@ export async function sendAssistantQuestion(
   thread.runContext = frozenContext;
   thread.requestId = requestId;
   dispatch(thread, { type: "start", at: Date.now() });
+  let modelSelection = thread.modelSelection ? { ...thread.modelSelection } : thread.modelSelection;
   const finish = (message?: string) => {
     if (!live()) return;
     thread.requestId = null;
     thread.pendingIndex = null;
     thread.note = "";
     const answer = thread.messages[assistantIndex];
+    answer.reasoningActive = false;
     if (message) {
       thread.error = message;
       if (!thread.draft) thread.draft = question;
@@ -194,7 +224,9 @@ export async function sendAssistantQuestion(
       thread.history = [...priorHistory, { role: "user", content: question }, { role: "assistant", content: answer.content }];
       thread.historyContexts = [...priorContexts, copyAssistantContext(frozenContext), copyAssistantContext(frozenContext)];
       dispatch(thread, { type: "done", at: Date.now() });
-      if (shouldAutoName && frozenContext.kind !== "library") void autoNameConversation(thread, question, answer.content, generation);
+      // Endpoint chats keep the question title, without a hidden request to
+      // the unrelated default provider or a reservation after explicit release.
+      if (shouldAutoName && frozenContext.kind !== "library" && modelSelection === null) void autoNameConversation(thread, question, answer.content, generation);
     }
     // Keep what the run did next to the answer it produced; thread.state is
     // reset by the next question.
@@ -206,16 +238,21 @@ export async function sendAssistantQuestion(
   try {
     if ((await getGraphInfo()).path !== thread.graphPath) throw new Error("The graph changed. Return to the original graph before asking.");
     if (!live()) return;
+    if (modelSelection === undefined) {
+      await initializeAssistantModel(thread);
+      if (!live()) return;
+      modelSelection = thread.modelSelection ? { ...thread.modelSelection } : null;
+    }
     // An embedded model serves one request at a time. Waiting here, visibly,
     // beats blocking inside the Rust worker where the user sees only a
     // spinner that looks like a hang.
-    releaseSlot = await acquireChatSlot(requestId, (position) => {
+    releaseSlot = modelSelection && !isEmbeddedSelection(modelSelection) ? () => {} : await acquireChatSlot(requestId, (position) => {
       if (!live()) return;
       thread.queuePosition = position;
-      const label = queueWaitLabel(position, currentChatConcurrency().provider);
+      const label = queueWaitLabel(position, isEmbeddedSelection(modelSelection) ? "embedded" : currentChatConcurrency().provider);
       thread.note = label;
       dispatch(thread, { type: "note", at: Date.now(), text: label });
-    });
+    }, isEmbeddedSelection(modelSelection) ? { parallel: false, slots: 1, provider: "embedded" } : undefined);
     if (!live()) {
       releaseSlot();
       return;
@@ -232,16 +269,34 @@ export async function sendAssistantQuestion(
     if (!live()) return;
     thread.note = "";
     updateAssistantConversation();
-    await assistantChat({ question, requestId, graphPath: thread.graphPath, context: frozenContext, history, mode }, {
+    const prefix = thread.questionPrefix ? (await thread.questionPrefix()).trim() : "";
+    if (!live()) return;
+    await assistantChat({
+      question: prefix ? `${prefix}\n\n---\nThe author's request:\n${question}` : question, requestId, graphPath: thread.graphPath, context: frozenContext, history, mode,
+      modelSelection, conversationId: thread.id,
+    }, {
       shouldContinue: live,
       onChunk(delta) {
         if (!live()) return;
+        thread.messages[assistantIndex].reasoningActive = false;
         thread.messages[assistantIndex].content += delta;
         dispatch(thread, { type: "delta", chars: delta.length, at: Date.now() });
+      },
+      onReasoning(delta) {
+        if (!live()) return;
+        const answer = thread.messages[assistantIndex];
+        const previous = answer.reasoning ?? "";
+        const remaining = Math.max(0, 64 * 1024 - previous.length);
+        const shown = delta.slice(0, remaining).replace(/[\uD800-\uDBFF]$/, "");
+        answer.reasoning = previous + shown;
+        answer.reasoningTruncated ||= delta.length > remaining;
+        answer.reasoningActive = true;
+        dispatch(thread, { type: "phase", phase: "thinking", at: Date.now() });
       },
       onPhase(phase) {
         if (!live()) return;
         if (isStreamPhase(phase)) {
+          if (phase !== "thinking") thread.messages[assistantIndex].reasoningActive = false;
           dispatch(thread, { type: "phase", phase, at: Date.now() });
         } else {
           console.warn("[chat] Unknown progress phase:", phase);
@@ -295,6 +350,7 @@ export async function sendAssistantQuestion(
 export async function stopAssistantConversation(thread: AssistantThread): Promise<void> {
   const requestId = thread.requestId;
   if (!assistantConversationRunning(thread)) return;
+  if (thread.pendingIndex !== null) thread.messages[thread.pendingIndex].reasoningActive = false;
   const generation = ++thread.generation;
   thread.requestId = null;
   thread.pendingIndex = null;
@@ -329,6 +385,8 @@ export function newAssistantConversation(thread: AssistantThread): void {
   thread.context = defaultContext(thread.sourcePageId, thread.sourceIsBook);
   thread.contextLabel = sourceContextLabel(thread);
   thread.mode = "answer";
+  thread.modelSelection = undefined;
+  thread.modelSelectionError = null;
   thread.selection = null;
   thread.selectionError = null;
   thread.state = initialState();
@@ -402,6 +460,7 @@ export async function persistConversation(thread: AssistantThread): Promise<void
       sourceIsBook: thread.sourceIsBook,
       mode: thread.mode,
       contextJson: serializeContext(persistedContext),
+      modelSelectionJson: modelSelectionValue(thread.modelSelection) || null,
       createdAt: 0,
       updatedAt: now,
     }, messages);
@@ -483,6 +542,12 @@ export async function restoreAssistantConversations(graphPath: string): Promise<
     thread.title = full.title;
     thread.titleIsCustom = full.title.trim().length > 0;
     thread.mode = parseMode(full.mode);
+    try {
+      thread.modelSelection = parseModelSelection(full.modelSelectionJson);
+    } catch (error) {
+      thread.modelSelection = null;
+      thread.modelSelectionError = `Could not restore this chat's model: ${String(error)} Choose a model before sending.`;
+    }
     thread.context = parseContext(full.contextJson);
     thread.contextLabel = sourceContextLabel(thread);
     thread.messages = full.messages.map((message) => ({

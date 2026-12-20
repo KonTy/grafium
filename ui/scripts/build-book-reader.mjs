@@ -31,6 +31,8 @@ await build({
   absWorkingDir: root, entryPoints: ["src/lib/reader/runtime.js"],
   outfile: "public/book-reader/runtime.js", bundle: true, format: "iife",
   target: "es2022", minify: true, legalComments: "eof",
+  // Keep ES module strict mode in IIFE wrappers without depending on tsconfig discovery.
+  tsconfigRaw: { compilerOptions: { alwaysStrict: true } },
   define: {
     PDF_WORKER_SOURCE: JSON.stringify(pdfWorker.code),
     PDF_LOCAL_ASSETS: JSON.stringify(assets),
@@ -38,6 +40,11 @@ await build({
   plugins: [{
     name: "pinned-foliate-isolation",
     setup(build) {
+      // npm 9 copies file: dependencies into node_modules; newer npm symlinks them.
+      // Always bundle the vendored source so output does not depend on the npm version.
+      build.onResolve({ filter: /^foliate-js\// }, args => ({
+        path: path.join(root, "vendor", args.path),
+      }));
       build.onResolve({ filter: /\/vendor\/zip\.js$/ }, () => ({ path: path.join(root, "node_modules/@zip.js/zip.js/index.js") }));
       build.onResolve({ filter: /\/vendor\/fflate\.js$/ }, () => ({ path: path.join(root, "node_modules/fflate/esm/browser.js") }));
       // Foliate's convenience makeBook includes a PDF adapter. It is deliberately never used.

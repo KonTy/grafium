@@ -32,6 +32,8 @@ pub struct ChatThreadRecord {
     /// Opaque to the core: the UI owns the shape of an assistant context.
     #[serde(default)]
     pub context_json: String,
+    #[serde(default)]
+    pub model_selection_json: Option<String>,
     pub created_at: i64,
     pub updated_at: i64,
 }
@@ -76,7 +78,7 @@ impl Database {
         let conn = self.conn()?;
         let mut stmt = conn.prepare(
             "SELECT id, title, source_page_id, source_page_title, source_is_book, mode,
-                    context_json, created_at, updated_at
+                    context_json, created_at, updated_at, model_selection_json
              FROM chat_threads
              ORDER BY updated_at DESC",
         )?;
@@ -92,6 +94,7 @@ impl Database {
                     context_json: row.get(6)?,
                     created_at: row.get(7)?,
                     updated_at: row.get(8)?,
+                    model_selection_json: row.get(9)?,
                 })
             })?
             .collect::<std::result::Result<Vec<_>, _>>()?;
@@ -105,7 +108,7 @@ impl Database {
         let thread = conn
             .query_row(
                 "SELECT id, title, source_page_id, source_page_title, source_is_book, mode,
-                        context_json, created_at, updated_at
+                        context_json, created_at, updated_at, model_selection_json
                  FROM chat_threads WHERE id = ?1",
                 params![thread_id],
                 |row| {
@@ -119,6 +122,7 @@ impl Database {
                         context_json: row.get(6)?,
                         created_at: row.get(7)?,
                         updated_at: row.get(8)?,
+                        model_selection_json: row.get(9)?,
                     })
                 },
             )
@@ -170,8 +174,8 @@ impl Database {
         tx.execute(
             "INSERT INTO chat_threads
                 (id, title, source_page_id, source_page_title, source_is_book, mode,
-                 context_json, created_at, updated_at)
-             VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9)
+                 context_json, created_at, updated_at, model_selection_json)
+             VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10)
              ON CONFLICT(id) DO UPDATE SET
                 title = excluded.title,
                 source_page_id = excluded.source_page_id,
@@ -179,6 +183,7 @@ impl Database {
                 source_is_book = excluded.source_is_book,
                 mode = excluded.mode,
                 context_json = excluded.context_json,
+                model_selection_json = excluded.model_selection_json,
                 updated_at = excluded.updated_at",
             params![
                 thread.id,
@@ -190,6 +195,7 @@ impl Database {
                 thread.context_json,
                 created_at,
                 now,
+                thread.model_selection_json,
             ],
         )?;
         tx.execute(
@@ -295,6 +301,7 @@ mod tests {
             source_is_book: false,
             mode: "answer".into(),
             context_json: "{\"kind\":\"none\"}".into(),
+            model_selection_json: None,
             created_at: 0,
             updated_at: 0,
         }
@@ -311,6 +318,45 @@ mod tests {
             sources_json: None,
             created_at: 0,
         }
+    }
+
+    #[test]
+    fn model_selection_migrates_in_place_and_stays_per_conversation() -> Result<()> {
+        let db = Database::in_memory()?;
+        db.save_chat_thread(
+            &thread("legacy", "Existing"),
+            &[message("user", "Keep this text")],
+        )?;
+        {
+            let conn = db.conn()?;
+            conn.execute_batch("ALTER TABLE chat_threads DROP COLUMN model_selection_json;")?;
+            super::super::schema::create_tables(&conn)?;
+            super::super::schema::create_tables(&conn)?;
+        }
+        let legacy = db.load_chat_thread("legacy")?.unwrap();
+        assert_eq!(legacy.thread.model_selection_json, None);
+        assert_eq!(legacy.messages[0].content, "Keep this text");
+        for (id, model) in [("first", "one"), ("second", "two")] {
+            let mut selected = thread(id, id);
+            selected.model_selection_json =
+                Some(format!(r#"{{"connectionId":"lan","modelId":"{model}"}}"#));
+            db.save_chat_thread(&selected, &[message("user", "Synthetic")])?;
+        }
+        assert_ne!(
+            db.load_chat_thread("first")?
+                .unwrap()
+                .thread
+                .model_selection_json,
+            db.load_chat_thread("second")?
+                .unwrap()
+                .thread
+                .model_selection_json,
+        );
+        assert_eq!(
+            db.load_chat_thread("legacy")?.unwrap().messages[0].content,
+            "Keep this text"
+        );
+        Ok(())
     }
 
     #[test]

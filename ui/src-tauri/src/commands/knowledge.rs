@@ -1,7 +1,7 @@
 //! Tauri commands for the Knowledge Engine — AI, references, vector search, schemas.
 
 use grafium_core::ai::config::{
-    AiConfig, AiMode, CloudConfig, LocalConfig, LocalEmbeddingSettings, LocalLlmSettings,
+    AiConfig, AiMode, CloudConfig, EmbeddingEndpoint, LocalConfig, LocalEmbeddingSettings, LocalLlmSettings,
     ProviderType, ReferenceConfig,
 };
 use grafium_core::ai::references::{chunk_blocks_by_content_size, PageReferencesMeta};
@@ -999,6 +999,10 @@ pub struct AiConfigPayload {
     /// `ModelKind::Llm`, so an "Embedded" provider can do semantic search /
     /// "Research this page" on its own. See `LocalEmbeddingSettings`.
     pub local_embedding_model_path: Option<String>,
+    /// Independent provider for the search model; absent follows `local_provider`.
+    pub local_embedding_provider: Option<String>,
+    pub local_embedding_base_url: Option<String>,
+    pub local_embedding_api_key: Option<String>,
     /// Shared directory to search for local model files (embedded LLM
     /// GGUF, and in future Whisper) instead of Grafium's own managed
     /// `<data_dir>/models` folder — lets a user point at e.g.
@@ -1016,6 +1020,7 @@ pub struct AiConfigPayload {
     pub cloud_embedding_api_key: Option<String>,
     pub cloud_embedding_model: Option<String>,
     pub concept_edge_prompt: Option<String>,
+    pub writing_analysis_prompt: Option<String>,
 }
 
 #[tauri::command]
@@ -1051,6 +1056,11 @@ pub async fn ai_runtime_settings(
 #[tauri::command]
 pub fn ai_default_concept_edge_prompt() -> String {
     grafium_core::ai::references::DEFAULT_CONCEPT_EDGE_PROMPT.to_string()
+}
+
+#[tauri::command]
+pub fn ai_default_writing_analysis_prompt() -> String {
+    grafium_core::ai::writing::DEFAULT_ANALYSIS_PROMPT.to_string()
 }
 
 #[cfg(test)]
@@ -1125,6 +1135,22 @@ pub async fn ai_set_config(
         embedding_model: payload
             .embedding_model
             .unwrap_or_else(|| "nomic-embed-text".to_string()),
+        embedding_endpoint: payload.local_embedding_provider.as_deref().map(|name| {
+            let provider = parse_provider(name);
+            let default_url = match provider {
+                ProviderType::Ollama => "http://localhost:11434",
+                _ => "http://localhost:8000/v1",
+            };
+            EmbeddingEndpoint {
+                provider,
+                base_url: payload
+                    .local_embedding_base_url
+                    .clone()
+                    .filter(|url| !url.trim().is_empty())
+                    .unwrap_or_else(|| default_url.to_string()),
+                api_key: payload.local_embedding_api_key.clone().filter(|k| !k.is_empty()),
+            }
+        }),
     });
 
     let cloud = if let (Some(provider), Some(model)) =
@@ -1172,6 +1198,10 @@ pub async fn ai_set_config(
         local,
         cloud,
         references,
+        writing_analysis_prompt: payload
+            .writing_analysis_prompt
+            .map(|prompt| prompt.trim().to_string())
+            .filter(|prompt| !prompt.is_empty()),
         ..AiConfig::default()
     };
     config.validate().map_err(|error| error.to_string())?;
@@ -2393,16 +2423,39 @@ pub struct AskStreamChunk {
     /// `thinking`, `generating`, and — in the two-part web-research flow —
     /// `searching_web`, `reading_sources`), when this chunk reports a phase
     /// transition. `None` for a pure text delta or the terminal `done` event.
-    /// Drives the UI's evidence-based status indicator; reasoning is never sent
-    /// as `delta`, only reflected as the `thinking` phase.
+    /// Drives the UI's evidence-based status indicator.
     pub phase: Option<String>,
     /// A transient human-readable progress note for the current phase — e.g.
     /// "Reading source 2/5: …" during a web-research pass. Shown verbatim under
     /// the status label and then discarded; never appended to the answer text.
     #[serde(default)]
     pub note: Option<String>,
+    /// Transient model-provided reasoning, separate from answer and progress.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub reasoning: Option<String>,
     pub done: bool,
     pub error: Option<String>,
+}
+
+impl AskStreamChunk {
+    pub(super) fn from_event(request_id: String, event: AskStreamEvent<'_>) -> Self {
+        let mut chunk = Self {
+            request_id,
+            delta: String::new(),
+            phase: None,
+            note: None,
+            reasoning: None,
+            done: false,
+            error: None,
+        };
+        match event {
+            AskStreamEvent::Delta(text) => chunk.delta = text.to_string(),
+            AskStreamEvent::Phase(phase) => chunk.phase = Some(phase.as_str().to_string()),
+            AskStreamEvent::Note(note) => chunk.note = Some(note.to_string()),
+            AskStreamEvent::Reasoning(text) => chunk.reasoning = Some(text.to_string()),
+        }
+        chunk
+    }
 }
 
 /// A web source cited by the "From the web" research section, surfaced to the
@@ -2604,26 +2657,13 @@ pub async fn ai_ask_stream(
 
     // Forward real token deltas and phase transitions as they happen. Phase
     // events let the UI show *what* the model is doing (and prove it's alive);
-    // reasoning is surfaced only as the `thinking` phase, never as `delta`. In
-    // the research flow, `Note` carries the per-source progress line.
+    // Reasoning and per-source progress remain separate from answer deltas.
     let app_for_events = app.clone();
     let rid = request_id.clone();
     let mut on_event = move |ev: AskStreamEvent<'_>| {
-        let (delta, phase, note) = match ev {
-            AskStreamEvent::Delta(d) => (d.to_string(), None, None),
-            AskStreamEvent::Phase(p) => (String::new(), Some(p.as_str().to_string()), None),
-            AskStreamEvent::Note(n) => (String::new(), None, Some(n.to_string())),
-        };
         let _ = app_for_events.emit(
             "ai://chat_stream",
-            AskStreamChunk {
-                request_id: rid.clone(),
-                delta,
-                phase,
-                note,
-                done: false,
-                error: None,
-            },
+            AskStreamChunk::from_event(rid.clone(), ev),
         );
     };
 
@@ -2689,6 +2729,7 @@ pub async fn ai_ask_stream(
                 delta: message,
                 phase: None,
                 note: None,
+                reasoning: None,
                 done: false,
                 error: None,
             },
@@ -2703,6 +2744,7 @@ pub async fn ai_ask_stream(
             delta: String::new(),
             phase: None,
             note: None,
+            reasoning: None,
             done: true,
             error: None,
         },

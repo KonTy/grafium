@@ -4,6 +4,7 @@ import type { AssistantContext } from "./assistant";
 import { groupAssistantTasks, type WorkflowTask } from "./assistantTaskGrouping";
 import { buildCleanedNoteDraft, buildRelatedTopicDraft, type WorkflowPage } from "./assistantNoteWorkflows";
 import { showToast } from "./toast.svelte";
+import type { ChatModelSelection } from "./chatModels";
 
 export type AssistantWorkflowKind = "tasks" | "topics" | "rewrite";
 export interface WorkflowSnapshot {
@@ -58,7 +59,10 @@ function checkActive(signal: AbortSignal): void {
   if (signal.aborted) throw new DOMException("Analysis cancelled. No changes were saved.", "AbortError");
 }
 
-async function completeWorkflow(graphPath: string, prompt: string, signal: AbortSignal): Promise<string> {
+async function completeWorkflow(
+  graphPath: string, prompt: string, signal: AbortSignal,
+  modelSelection?: ChatModelSelection | null, conversationId?: string,
+): Promise<string> {
   checkActive(signal);
   const requestId = crypto.randomUUID();
   const cancel = () => {
@@ -69,7 +73,7 @@ async function completeWorkflow(graphPath: string, prompt: string, signal: Abort
   };
   signal.addEventListener("abort", cancel, { once: true });
   try {
-    const answer = await invoke<string>("assistant_workflow_complete", { graphPath, prompt, requestId });
+    const answer = await invoke<string>("assistant_workflow_complete", { graphPath, prompt, requestId, modelSelection, conversationId });
     checkActive(signal);
     return answer;
   } finally {
@@ -83,7 +87,7 @@ export async function prepareAssistantWorkflow(
   context: AssistantContext,
   sourcePageId: string | null,
   request: string,
-  options: { signal: AbortSignal; onProgress: (message: string) => void },
+  options: { signal: AbortSignal; onProgress: (message: string) => void; modelSelection?: ChatModelSelection | null; conversationId?: string },
 ): Promise<WorkflowProposal> {
   checkActive(options.signal);
   if (!graphPath) throw new Error("Open a graph before asking for note actions.");
@@ -105,7 +109,7 @@ export async function prepareAssistantWorkflow(
   const generation = {
     signal: options.signal,
     onProgress: options.onProgress,
-    complete: (prompt: string) => completeWorkflow(graphPath, prompt, options.signal),
+    complete: (prompt: string) => completeWorkflow(graphPath, prompt, options.signal, options.modelSelection, options.conversationId),
   };
   let draft: { title: string; content: string; summary: string };
   if (kind === "tasks") draft = await groupAssistantTasks(snapshot.tasks, request, generation);

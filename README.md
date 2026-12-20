@@ -275,6 +275,11 @@ The Welcome graph includes working examples against its own sample notes.
 AI is an addition to the notebook, not a requirement for writing, linking,
 searching, querying, graph exploration, or flashcard review.
 
+Chat can expand model-provided thinking from compatible streams and embedded
+reasoning models. Its label shimmers while reasoning arrives. Thinking is
+temporary, not saved or resent as conversation history, and never fabricated
+for models that do not expose it.
+
 | Feature | What you can do |
 | --- | --- |
 | One Chat, two placements | Use the same conversation interface in the main Chat view or beside your notes. The right panel has **Chat** and **Notes** tabs. Expanding a conversation keeps its identity, messages, draft, and active request rather than starting another chat. |
@@ -284,7 +289,8 @@ searching, querying, graph exploration, or flashcard review.
 | Deep web research | Grafium plans searches, reads sources, assesses gaps, refines queries, and synthesizes a cited answer over multiple rounds. This is an explicit mode, not a second checkbox or a promise to read an entire book. |
 | Research controls | Configure search engines, source/round limits, and workflow prompts. |
 | Source-specific conversations | Each source has its own thread and draft. Answers continue while the panel is hidden or another page is open. Requests retain their initiating context and mode. Returning restores that source's conversation; **New conversation** clears it and restores the default context and no-web mode. Switching graphs stops active requests. |
-| Several conversations at once | Chat keeps a list of conversations rather than one box, with a switcher to move between them. Each is named from its opening question and then renamed by the model once there is an answer to summarize; a name you type yourself is never overwritten. Right-click to rename or delete. |
+| Several conversations at once | Chat keeps a list of conversations rather than one box, with a switcher to move between them. Each is named from its opening question; configured-default chats can then get a model-written title. Server-model chats keep the question title without a hidden request to another provider. A name you type yourself is never overwritten. Right-click to rename or delete. |
+| Per-conversation models | **Find all models** discovers OpenAI-compatible catalogs in both AI provider and Chat connection settings. Choose server models or local GGUFs beside each prompt; browse another drive without copying weights or changing global AI configuration. Spark can resolve and pin its currently loaded model for each new chat, with an explicit error when none is ready or enabled. Existing conversations stay unchanged. Questions, research, and Chat edit planning use the selected model with no provider fallback. Local requests share the native worker and queue visibly. Server cold starts allow up to 20 minutes; Spark reservation release is conversation-scoped. Private Library context remains on-device only. |
 | Clearing chats out | One trash button covers both jobs: with nothing selected it deletes every chat, and with chats ticked it deletes only those. Hover a chat for its checkbox, shift-click for a range, **Escape** to clear. The confirmation names the exact scope and warns when a conversation being deleted is still mid-answer. |
 | Conversations are stored, and stay on this machine | The 50 most recent conversations are saved in the graph's `.grafium` folder and reloaded on restart. Sync never collects them, so they do not travel to a phone, a USB stick, or a file server -- a conversation can quote notes the other end has no business receiving. |
 | Conversation memory is recency-based | A conversation that still fits is sent in full. Once it does not, the last four turns are kept and everything older is cut to its first 220 characters and gathered into a recap, capped at about 4,000 characters and shrunk further when the prompt still does not fit. The recap is truncation, not a model-written summary, and old turns are not searchable by meaning -- unlike notes, there is no semantic recall over conversation history. The full transcript stays readable on screen; the limit is on what the model is sent. |
@@ -297,7 +303,7 @@ searching, querying, graph exploration, or flashcard review.
 | Reviewable ASK actions | Ask to group open TODOs by similarity, create a related-topic reference page, or clean up rough notes. Inspect and edit the proposal before Apply. Task groups reference original blocks without duplicating or moving tasks; cleaned-up drafts are appended below the original. Graph/source checks reject stale proposals, and insertions are undoable. |
 | Safe summary insertion | Generated summaries remain associated with their source page. **Insert into page** adds a linked block tree after the captured reading position, leaves original text unchanged, and records one undo action. It reuses existing concept pages, creates new concepts only on insertion, and reports ambiguous concepts left unlinked. Code, math, URLs, and existing links are protected. |
 | Ask about long videos and notes | Block context searches the block and its children; page context searches only the selected page or journal day. Chat selects bounded, relevant excerpts from current text rather than pasting the whole transcript into the question. Keyword retrieval works immediately without an embedding index; available, current vector matches improve ranking. Full prompts, history, and answer reserves are fitted to the model context, using the native tokenizer for embedded models. Long sources may be only partially covered. |
-| AI writing assessment | Open **Writing assistance** from Chat's tools or the command palette. **Analyze AI style** uses your connected model to explain formulaic writing patterns, with a subjective 0-100 style score or an inconclusive result and explicit coverage. This is not a validated authorship detector or a probability that AI wrote the text. |
+| AI writing assessment | The right panel's **Analysis** tab offers local procedural scoring or **Procedural + AI**, with independent procedural and LLM AI-likeness percentages—not a blended score or calibrated authorship probability. The selected local/server LLM reads the original text and returns quoted observations, counterevidence, uncertainty and coverage; failures leave its score unavailable. Its separate rubric is editable in **Settings > AI > AI writing assessment prompt** and also serves **Writing assistance**. Text-artifact scanning reports actual character/citation matches, never verified statistical watermarks. These fallible assessments alone must not justify grading penalties or discipline. See [analysis help](ui/src-tauri/resources/welcome/pages/Help%20-%20AI%20Analysis.md). |
 | Natural rewriting | **Rewrite naturally** makes small wording edits in the selected block or page, including scientific and technical text. Grafium retains protected numbers, citations, and formatting instead of asking the model to reproduce them; this limits sentence rearrangement. Invalid proposals leave the affected wording unchanged and are reported by block and line; validated edits apply together. Block identities and unsupported blocks stay unchanged. Review meaning and scientific details before keeping changes. In journals, Page scope uses only the selected day. Rewrites are guarded against concurrent edits and recorded as one Ctrl+Z undo action; Ctrl+Y redoes them. No guarantee of lower scores from external detectors. |
 
 **Grafium owns web access, not the model provider.** Web search and Deep web
@@ -450,16 +456,33 @@ menus and dialogs keep their own keyboard navigation. Graph controls are unchang
 
 | Platform | Packages |
 | --- | --- |
-| Linux x86-64 | AppImage and Debian package (`.deb`) |
-| Linux ARM64 (for example NVIDIA DGX Spark) | AppImage and Debian package (`_arm64.deb`) |
+| Linux x86-64 | AppImage, Debian package (`.deb`), and Fedora RPM (`.x86_64.rpm`) |
+| Linux ARM64 (for example NVIDIA DGX Spark) | AppImage, Debian package (`_arm64.deb`), and Fedora RPM (`.aarch64.rpm`) |
 | Windows | Installer (`.exe`) and MSI |
-| Android | APK; check the release's signing status before installing |
+| Android | APK (arm64), signed with Grafium's release key; F-Droid submission pending |
 
 Grafium is in active development. This README describes the current source;
 packaged releases may not include the newest additions. Android's embedded desktop
 AI/transcription engines are not included in its build. An APK explicitly named
 `unsigned` needs signing before it can be installed. macOS packages are not
 currently produced by the release workflow.
+
+The Linux pipeline builds unsigned RPMs and checks installation, packaged native
+libraries, and `grafium --version` using DNF in clean Fedora 44 and 45 containers.
+This is package/runtime-loader coverage, not a graphical or GPU test.
+Install a downloaded RPM with `pkexec dnf install ./Grafium-<version>-1.x86_64.rpm`
+(use the `aarch64` package on ARM64). No DNF repository is configured.
+Checksums accompany the packages; a checksum is not a publisher signature.
+RPMs stay in workflow artifacts for local signing and manual release upload;
+CI has no RPM signing key and does not publish unsigned RPM release assets.
+After locally signing an RPM, regenerate its checksum and make a detached
+signature locally before uploading it with the package.
+
+Run **Release > Run workflow** on `master` with **release_tag** empty to build
+Linux artifacts without publishing a release or running Windows/Android jobs.
+Download RPMs from that run's `linux-artifacts` or `linux-arm64-artifacts`.
+Version-tag builds also stage RPM artifacts while preserving the existing
+all-platform release gates. Older releases are not retroactively changed.
 
 ## Build from source
 
@@ -503,8 +526,13 @@ npm --prefix ui run tauri -- build --no-bundle
 ```
 
 The native executable is under `target/release/`; installers are under
-`target/release/bundle/`. Desktop builds also require their generated native AI
-libraries: distribute the package, not just a bare executable copied elsewhere.
+`target/release/bundle/`. Desktop builds also require a verified private native dependency closure:
+generated llama/GGML libraries and ABI-sensitive non-platform SONAMEs resolved by
+the linker, especially the JXL libraries when the build uses that ABI. Distribution
+platform libraries such as glibc, GTK/WebKit, Vulkan and Mesa remain system-owned.
+JXL required by Grafium or its private libraries is bundled; JXL used only by the
+distribution's WebKit stays system-owned.
+Distribute the package, not just a bare executable copied elsewhere.
 Keep `custom-protocol` as a crate feature rather than enabling it directly on the
 `tauri` dependency, so development loads Vite and releases embed the built frontend.
 
@@ -570,10 +598,23 @@ These checks exist because every one of these failures is invisible: the build
 succeeds, the app starts, and it simply is not the code you expected, which
 reads as "my change did nothing" and sends you hunting a bug that is not there.
 
-Local deployment now stages the executable and dereferenced native libraries in
-one immutable build directory. It verifies the staged loader dependencies and
-build identity, saves and verifies the previous entry points, and then switches
-launchers atomically. After that it keeps only the build it installed (set
+`scripts/linux-private-libs.py` is the packaging gate. It copies only exact private
+SONAMEs, rejects unresolved dependencies and platform-runtime copies, and verifies
+that every bundled dependency resolves from `$ORIGIN` rather than an ambient
+`LD_LIBRARY_PATH`. Staged private libraries receive their own `$ORIGIN` RUNPATH
+so CMake build-cache paths cannot override the installed bundle. The synthetic
+ELF regression runs with `python3 scripts/test-linux-private-libs.py`.
+
+The AppImage check explicitly supplies its extracted AppDir with
+`--appimage-root`. Linuxdeploy puts platform libraries and relocated copies of
+private libraries in `usr/lib`; app-owned SONAMEs must still belong to Grafium's
+private inventory and resolve inside that AppDir. Build-tree escapes remain errors.
+
+Local deployment now stages the executable and its minimal private dependency
+closure in one immutable build directory. It verifies staged loader dependencies
+and build identity, records only SHA-256 receipts for displaced entry points, and
+then switches the launcher atomically. After that it keeps only the build it
+installed (set
 `GRAFIUM_KEEP_BUILDS` to keep more) and any build a running Grafium still
 uses. Older builds go, together with the entry-point backups that could only
 restore them, and then the checkout's build cache is cleared. It does not
@@ -611,9 +652,27 @@ cargo run -p grafium-tui -- /path/to/your/graph
 Pass a graph path explicitly: without one, the terminal interface uses the current
 directory. It is a separate interface, not a claim of desktop feature parity.
 
-Android builds use Tauri's Android tooling and require the JDK, Android SDK/NDK,
-and target Rust toolchains. See the actual build steps in the
-[release workflow](.github/workflows/release.yml).
+Android builds use Tauri's Android tooling and require JDK 21, the Android SDK,
+NDK 27.0.12077973, Rust 1.100.0 with the `aarch64-linux-android` target, and
+`tauri-cli` 2.11.1 (`cargo install tauri-cli --version 2.11.1 --locked`).
+The canonical, reproducible release APK is built from a clean checkout with:
+
+```bash
+./scripts/build-android-release.sh      # -> target/android-release/*-unsigned.apk
+./scripts/sign-android-release.sh target/android-release/grafium-<version>-arm64-v8a-unsigned.apk
+```
+
+The build pins every toolchain, takes timestamps from the commit
+(`SOURCE_DATE_EPOCH`), remaps build paths and drops build IDs, so two clean
+checkouts of the same commit produce byte-identical unsigned APKs. F-Droid
+rebuilds it from source and ships the developer-signed APK only when they match;
+its draft recipe is in [`fdroid/`](fdroid/) and the store text in
+[`fastlane/`](fastlane/metadata/android/en-US). The signing key never enters the
+repository. The sign script defaults to `/mnt/development/keys/grafium/`
+(`grafium-release.p12`, its `.password` file, alias `grafium`); override it with
+`GRAFIUM_KEYSTORE`, `GRAFIUM_KEYSTORE_PASS` and `GRAFIUM_KEY_ALIAS`. The Android build uses no Google
+Play Services: geolocation comes from a vendored, patched
+`tauri-plugin-geolocation` (see its `GRAFIUM-PATCH.md`).
 The old standalone `android/` companion is deprecated; it is not the current app.
 
 </details>
@@ -634,6 +693,18 @@ npm run test:ui
 Browser tests start their own dev server and use Tauri IPC fixtures rather than a
 personal graph. They exercise interactions that unit tests alone cannot cover,
 including startup, journals, selection, tables, and graph rendering.
+
+After building the frontend, Linux desktop users can run the isolated live Chat
+endpoint check with `GRAFIUM_CHAT_TEST_ENDPOINT` set to an OpenAI-compatible base
+URL and `GRAFIUM_CHAT_TEST_MODEL` set to a discovered model ID:
+`cargo test -p grafium --lib native_chat_model_endpoint -- --ignored --nocapture --test-threads=1`.
+It sends one synthetic question through the real Chat UI, checks persistence,
+and explicitly releases its own Spark reservation. Spark checks use its loaded-model
+default. To also qualify embedded Chat, set `GRAFIUM_CHAT_TEST_GGUF` to an existing
+GGUF and `GRAFIUM_CHAT_TEST_WORKER` to the built Grafium executable. It exposes
+the model through an isolated catalog, submits a real local request with CPU-only
+admission and two inference threads, checks persistence, and shuts down its worker.
+It uses temporary settings and a throwaway graph, never personal notes.
 
 Background-transparency coverage is included in `test:ui`. On Linux,
 `python3 ui/tests/transparency.webkit.py` additionally checks native WebKitGTK

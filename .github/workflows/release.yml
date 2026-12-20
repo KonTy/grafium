@@ -7,8 +7,8 @@ on:
   workflow_dispatch:
     inputs:
       release_tag:
-        description: "Existing version tag to build with the current release pipeline"
-        required: true
+        description: "Existing version tag to publish; leave empty for Linux build artifacts only"
+        required: false
         type: string
 
 permissions:
@@ -48,8 +48,9 @@ jobs:
             SEMVER="${TAG#v}"
             echo "is_tag_build=true" >> "$GITHUB_OUTPUT"
           else
-            echo "::error::Manual release builds require an existing version tag"
-            exit 1
+            SEMVER="$CURRENT"
+            TAG=""
+            echo "is_tag_build=false" >> "$GITHUB_OUTPUT"
           fi
 
           echo "semver=$SEMVER" >> "$GITHUB_OUTPUT"
@@ -84,6 +85,7 @@ jobs:
             libappindicator3-dev \
             libfuse2 \
             patchelf \
+            rpm \
             libvulkan-dev \
             mesa-vulkan-drivers
 
@@ -99,7 +101,7 @@ jobs:
       - name: Rust cache
         uses: swatinem/rust-cache@v2
         with:
-          workspaces: ui/src-tauri
+          workspaces: ". -> target"
           cache-on-failure: true
 
       - name: Setup Node.js
@@ -117,11 +119,21 @@ jobs:
         working-directory: ui
         # On a cold build, build.rs can run before llama.cpp's normal dependency
         # finishes. A second Cargo pass refreshes the watched bundled-libs directory.
-        run: npx tauri build --no-bundle --verbose
+        run: |
+          mkdir -p ../target/release/build/deps
+          npx tauri build --no-bundle --verbose
+          cargo build --release -p grafium
+
+      - name: Collect private Linux ABI dependencies
+        run: |
+          python3 scripts/test-linux-private-libs.py
+          python3 scripts/linux-private-libs.py collect \
+            target/release/grafium target/release/bundled-libs \
+            --library-path target/release
 
       - name: Build Debian package
         working-directory: ui
-        run: npx tauri build --bundles deb --verbose
+        run: npx tauri bundle --bundles deb --verbose
 
       - name: Smoke-check Debian package without launching Grafium
         id: deb-smoke
@@ -141,14 +153,27 @@ jobs:
           for LIB in target/release/bundled-libs/*.so*; do
             cmp "$LIB" "$ROOT/usr/lib/Grafium/${LIB##*/}"
           done
-          # Do not let the build's library directory hide missing packaged libraries.
-          env -u LD_LIBRARY_PATH ldd "$ROOT/usr/bin/grafium" | tee target/deb-ldd.log
-          if grep -q 'not found' target/deb-ldd.log; then
-            echo "::error::Debian package has unresolved runtime libraries"
-            exit 1
-          fi
+          # Validate from the extracted package layout without an ambient
+          # LD_LIBRARY_PATH hiding missing or wrongly resolved private SONAMEs.
+          env -u LD_LIBRARY_PATH python3 scripts/linux-private-libs.py validate \
+            "$ROOT/usr/bin/grafium" "$ROOT/usr/lib/Grafium" |
+            tee target/deb-ldd.log
+          env -u LD_LIBRARY_PATH ldd "$ROOT/usr/bin/grafium" >> target/deb-ldd.log
           mkdir -p target/linux-artifacts
           cp "$DEB" target/linux-artifacts/
+
+      - name: Bundle Fedora RPM
+        working-directory: ui
+        run: npx tauri bundle --bundles rpm --verbose
+
+      - name: Install and smoke-check RPM on Fedora
+        env:
+          VERSION: ${{ needs.prepare-version.outputs.semver }}
+        run: |
+          set -euo pipefail
+          RPM="target/release/bundle/rpm/Grafium-${VERSION}-1.x86_64.rpm"
+          bash scripts/smoke-linux-rpm.sh "$RPM" "$VERSION" x86_64 2>&1 | tee target/rpm-smoke.log
+          cp "$RPM" target/linux-artifacts/
 
       - name: Bundle AppImage
         working-directory: ui
@@ -183,6 +208,9 @@ jobs:
             test -x squashfs-root/AppRun
             test -x squashfs-root/usr/bin/grafium
             test -f squashfs-root/usr/lib/Grafium/libllama.so.0
+            env -u LD_LIBRARY_PATH python3 "$GITHUB_WORKSPACE/scripts/linux-private-libs.py" validate \
+              squashfs-root/usr/bin/grafium squashfs-root/usr/lib/Grafium \
+              --appimage-root squashfs-root
           )
           cp "$APPIMAGE" target/linux-artifacts/
 
@@ -210,6 +238,10 @@ jobs:
           if compgen -G '*.AppImage' >/dev/null; then
             sha256sum ./*.AppImage >> SHA256SUMS-linux.txt
           fi
+          if compgen -G '*.rpm' >/dev/null; then
+            sha256sum ./*.rpm > SHA256SUMS-fedora-rpm.txt
+            sha256sum --check SHA256SUMS-fedora-rpm.txt
+          fi
           sha256sum --check SHA256SUMS-linux.txt
 
       - name: Upload Linux artifacts
@@ -232,6 +264,8 @@ jobs:
             target/deb-inventory.log
             target/release/bundle/deb/*.deb
             target/appimage-bundle.log
+            target/rpm-smoke.log
+            target/release/bundle/rpm/*.rpm
           if-no-files-found: ignore
 
   build-linux-arm64:
@@ -241,8 +275,48 @@ jobs:
       ref: ${{ needs.prepare-version.outputs.source_sha }}
       version: ${{ needs.prepare-version.outputs.semver }}
 
+  package-arch:
+    needs: [prepare-version, build-linux]
+    runs-on: ubuntu-22.04
+    container: archlinux:base-devel
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ needs.prepare-version.outputs.source_sha }}
+
+      - uses: actions/download-artifact@v4
+        with:
+          name: linux-artifacts
+          path: linux-artifacts
+
+      - name: Build Arch package from the verified DEB
+        env:
+          VERSION: ${{ needs.prepare-version.outputs.semver }}
+        run: |
+          set -euo pipefail
+          pacman -Syu --noconfirm --needed binutils zstd
+          useradd -m builder
+          mkdir -p /build && cp packaging/arch/PKGBUILD /build/
+          cp "linux-artifacts/Grafium_${VERSION}_amd64.deb" /build/
+          sed -i "s/^pkgver=.*/pkgver=${VERSION}/" /build/PKGBUILD
+          chown -R builder /build
+          cd /build
+          su builder -c 'makepkg --nodeps --nocheck --skipchecksums --noconfirm'
+          mkdir -p "$GITHUB_WORKSPACE/arch-artifacts"
+          cp ./*.pkg.tar.zst "$GITHUB_WORKSPACE/arch-artifacts/"
+          cd "$GITHUB_WORKSPACE/arch-artifacts"
+          sha256sum ./*.pkg.tar.zst > SHA256SUMS-arch.txt
+          bsdtar -tf ./*.pkg.tar.zst | grep -qx 'usr/bin/grafium'
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: arch-artifacts
+          path: arch-artifacts/
+          if-no-files-found: error
+
   build-windows:
     needs: [prepare-version]
+    if: needs.prepare-version.outputs.is_tag_build == 'true'
     runs-on: windows-latest
     env:
       CARGO_TARGET_DIR: C:/t
@@ -354,7 +428,9 @@ jobs:
         shell: pwsh
         run: |
           # Keep the short Cargo path while satisfying tauri.windows.conf.json.
-          New-Item -ItemType Directory -Force "$env:CARGO_TARGET_DIR/release/bundled-libs", "target/release" | Out-Null
+          # llama-cpp-sys-2's build script hard-links its DLLs into release/build/deps
+          # (three levels above OUT_DIR), which Cargo never creates itself.
+          New-Item -ItemType Directory -Force "$env:CARGO_TARGET_DIR/release/bundled-libs", "$env:CARGO_TARGET_DIR/release/build/deps", "target/release" | Out-Null
           New-Item -ItemType Junction -Path target/release/bundled-libs `
             -Target "$env:CARGO_TARGET_DIR/release/bundled-libs" | Out-Null
 
@@ -390,31 +466,25 @@ jobs:
 
   build-android:
     needs: [prepare-version]
-    runs-on: ubuntu-22.04
-    env:
-      ANDROID_KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
-      ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
-      ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
-      ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
+    if: needs.prepare-version.outputs.is_tag_build == 'true'
+    runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@v4
         with:
           ref: ${{ needs.prepare-version.outputs.source_sha }}
 
-      - name: Apply CI version
-        run: |
-          set -euo pipefail
-          VER="${{ needs.prepare-version.outputs.semver }}"
-          sed -i -E 's/^version = "[0-9]+\.[0-9]+\.[0-9]+"/version = "'"$VER"'"/' Cargo.toml
-          sed -i -E '0,/^version = "[0-9]+\.[0-9]+\.[0-9]+"/s//version = "'"$VER"'"/' ui/src-tauri/Cargo.toml
-          sed -i -E 's/"version": "[0-9]+\.[0-9]+\.[0-9]+"/"version": "'"$VER"'"/' ui/src-tauri/tauri.conf.json
-          sed -i -E 's/"version": "[0-9]+\.[0-9]+\.[0-9]+"/"version": "'"$VER"'"/' ui/package.json
-
+      # The Android APK is built only by scripts/build-android-release.sh, the
+      # same reproducible path F-Droid uses (fdroid/com.grafium.app.yml). It
+      # must run on the unmodified tag, so there is no "Apply CI version" step:
+      # prepare-version already requires the tag to match the committed version.
+      # CI does not sign it; the release key never leaves the maintainer's
+      # machine (scripts/sign-android-release.sh), and the signed APK is
+      # attached to the release afterwards.
       - name: Setup Java
         uses: actions/setup-java@v4
         with:
           distribution: temurin
-          java-version: 17
+          java-version: 21
 
       - name: Setup Android SDK
         uses: android-actions/setup-android@v4
@@ -435,15 +505,11 @@ jobs:
           sdkmanager --uninstall "ndk;27.0.12077973" || true
           sdkmanager --channel=0 --install "ndk;27.0.12077973"
 
-      - name: Setup Rust
-        uses: dtolnay/rust-toolchain@stable
-        with:
-          targets: aarch64-linux-android,armv7-linux-androideabi,x86_64-linux-android
-
-      - name: Rust cache
-        uses: swatinem/rust-cache@v2
-        with:
-          workspaces: ui/src-tauri
+      - name: Install pinned Rust and tauri-cli
+        run: |
+          set -euo pipefail
+          rustup toolchain install 1.100.0 --profile minimal --target aarch64-linux-android
+          cargo +1.100.0 install tauri-cli --version 2.11.1 --locked --root "$RUNNER_TEMP/tauri-cli"
 
       - name: Setup Node.js
         uses: actions/setup-node@v4
@@ -452,48 +518,34 @@ jobs:
           cache: npm
           cache-dependency-path: ui/package-lock.json
 
-      - name: Install frontend dependencies
-        working-directory: ui
-        run: npm ci
-
-      - name: Initialize Tauri Android
-        working-directory: ui
-        run: npx tauri android init
-
-      - name: Build Android APK
-        working-directory: ui
+      - name: Build reproducible Android APK
         env:
           NDK_HOME: ${{ env.ANDROID_HOME }}/ndk/27.0.12077973
-        run: ../scripts/prepare-android.sh && npx tauri android build --apk
-
-      - name: Sign Android APK
-        if: env.ANDROID_KEYSTORE_BASE64 != ''
         run: |
-          set -euo pipefail
-          echo "$ANDROID_KEYSTORE_BASE64" | base64 -d > "$RUNNER_TEMP/release.jks"
-          BUILD_TOOLS=$(ls -d "$ANDROID_HOME"/build-tools/* | sort -V | tail -1)
-          UNSIGNED=$(find ui/src-tauri/gen/android -name '*-release-unsigned.apk' | head -1)
-          SIGNED="ui/src-tauri/gen/android/Grafium-release.apk"
-          "$BUILD_TOOLS/zipalign" -f 4 "$UNSIGNED" "$SIGNED"
-          "$BUILD_TOOLS/apksigner" sign \
-            --ks "$RUNNER_TEMP/release.jks" \
-            --ks-pass env:ANDROID_KEYSTORE_PASSWORD \
-            --ks-key-alias "$ANDROID_KEY_ALIAS" \
-            --key-pass env:ANDROID_KEY_PASSWORD \
-            "$SIGNED"
-          "$BUILD_TOOLS/apksigner" verify --verbose "$SIGNED"
+          # Maven Central rate-limits shared runner IPs (HTTP 429); retry with backoff.
+          for attempt in 1 2 3; do
+            GRAFIUM_TAURI_CLI="$RUNNER_TEMP/tauri-cli/bin/cargo-tauri" ./scripts/build-android-release.sh && exit 0
+            echo "::warning::Android build attempt $attempt failed"
+            sleep $((attempt * 60))
+          done
+          exit 1
 
       - name: Upload Android artifacts
         uses: actions/upload-artifact@v4
         with:
           name: android-artifacts
-          path: |
-            ui/src-tauri/gen/android/Grafium-release.apk
-            ui/src-tauri/gen/android/app/build/outputs/apk/**/*.apk
-          if-no-files-found: warn
+          path: target/android-release/*-unsigned.apk
+          if-no-files-found: error
 
   release:
-    needs: [prepare-version, build-linux, build-linux-arm64, build-windows, build-android]
+    needs: [prepare-version, build-linux, build-linux-arm64, package-arch, build-windows, build-android]
+    # Windows stays best-effort until its build is fixed; everything else must pass.
+    if: >-
+      ${{ !cancelled() && needs.prepare-version.outputs.is_tag_build == 'true'
+      && needs.build-linux.result == 'success'
+      && needs.build-linux-arm64.result == 'success'
+      && needs.package-arch.result == 'success'
+      && needs.build-android.result == 'success' }}
     runs-on: ubuntu-22.04
     steps:
       - uses: actions/checkout@v4
@@ -514,8 +566,18 @@ jobs:
           prerelease: false
           generate_release_notes: true
           files: |
-            artifacts/linux-artifacts/**/*
-            artifacts/linux-arm64-artifacts/**/*
+            artifacts/linux-artifacts/*.deb
+            artifacts/linux-artifacts/*.AppImage
+            artifacts/linux-artifacts/*.rpm
+            artifacts/linux-artifacts/SHA256SUMS-fedora-rpm.txt
+            artifacts/arch-artifacts/*
+            artifacts/linux-artifacts/*.json
+            artifacts/linux-artifacts/SHA256SUMS-linux.txt
+            artifacts/linux-arm64-artifacts/*.deb
+            artifacts/linux-arm64-artifacts/*.AppImage
+            artifacts/linux-arm64-artifacts/*.rpm
+            artifacts/linux-arm64-artifacts/SHA256SUMS-fedora-rpm-arm64.txt
+            artifacts/linux-arm64-artifacts/*.json
+            artifacts/linux-arm64-artifacts/SHA256SUMS-linux-arm64.txt
             artifacts/windows-artifacts/**/*
-            artifacts/android-artifacts/**/Grafium-release.apk
-            artifacts/android-artifacts/**/*-release-unsigned.apk
+            artifacts/android-artifacts/**/*-unsigned.apk

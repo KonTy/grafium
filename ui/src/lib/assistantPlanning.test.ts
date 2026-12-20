@@ -13,9 +13,11 @@ describe("cancellable edit planning", () => {
     mocks.chat.mockImplementation(async (_request, handlers: ResearchStreamHandlers) => {
       handlers.onChunk('{"actions":'); handlers.onChunk("[]}"); handlers.onDone();
     });
-    expect(await collectAssistantPlan("/graph", "Plan", { kind: "none" }, new AbortController().signal)).toBe('{"actions":[]}');
+    const modelSelection = { connectionId: "lan", modelId: "selected" };
+    expect(await collectAssistantPlan("/graph", "Plan", { kind: "none" }, new AbortController().signal, modelSelection, "chat-one")).toBe('{"actions":[]}');
     expect(mocks.chat).toHaveBeenCalledWith(expect.objectContaining({
       graphPath: "/graph", mode: "answer", context: { kind: "none" }, history: [],
+      modelSelection, conversationId: "chat-one",
     }), expect.any(Object));
   });
   it("cancels the exact native request and refuses its late answer", async () => {

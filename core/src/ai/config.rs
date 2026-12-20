@@ -21,6 +21,9 @@ pub struct AiConfig {
     pub embedding: EmbeddingConfig,
     /// Reference generation settings.
     pub references: ReferenceConfig,
+    /// Optional editorial instructions; the analysis response/evidence contract stays fixed.
+    #[serde(default)]
+    pub writing_analysis_prompt: Option<String>,
 }
 
 impl Default for AiConfig {
@@ -32,6 +35,7 @@ impl Default for AiConfig {
             cloud: None,
             embedding: EmbeddingConfig::default(),
             references: ReferenceConfig::default(),
+            writing_analysis_prompt: None,
         }
     }
 }
@@ -87,7 +91,8 @@ impl AiConfig {
         }
         if self.enabled {
             let (settings, _) = super::runtime_config::configuration(self)?;
-            settings.validate(&model_runtime::settings::SettingsPolicy::default())
+            settings
+                .validate(&model_runtime::settings::SettingsPolicy::default())
                 .map_err(model_runtime::error::RuntimeError::from)?;
         }
         Ok(())
@@ -163,6 +168,19 @@ pub struct LocalConfig {
     /// to get an embedder. See `LocalEmbeddingSettings`.
     #[serde(default)]
     pub local_embedding: LocalEmbeddingSettings,
+    /// Where search embeddings come from when that differs from the chat
+    /// provider above (e.g. network chat with an embedded search model).
+    /// `None` keeps the older behavior of following `provider`.
+    #[serde(default)]
+    pub embedding_endpoint: Option<EmbeddingEndpoint>,
+}
+
+/// An independent provider choice for the search (embedding) model.
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct EmbeddingEndpoint {
+    pub provider: ProviderType,
+    pub base_url: String,
+    pub api_key: Option<String>,
 }
 
 impl Default for LocalConfig {
@@ -176,6 +194,7 @@ impl Default for LocalConfig {
             models_dir: None,
             local_llm: LocalLlmSettings::default(),
             local_embedding: LocalEmbeddingSettings::default(),
+            embedding_endpoint: None,
         }
     }
 }

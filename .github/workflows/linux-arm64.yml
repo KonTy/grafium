@@ -74,6 +74,7 @@ jobs:
             libayatana-appindicator3-dev \
             libfuse2t64 \
             patchelf \
+            rpm \
             file \
             libvulkan-dev \
             glslc \
@@ -86,7 +87,7 @@ jobs:
       - name: Rust cache
         uses: swatinem/rust-cache@v2
         with:
-          workspaces: ui/src-tauri
+          workspaces: ". -> target"
           key: linux-arm64
           cache-on-failure: true
 
@@ -105,11 +106,21 @@ jobs:
         working-directory: ui
         # On a cold build, build.rs can run before llama.cpp's normal dependency
         # finishes. A second Cargo pass refreshes the watched bundled-libs directory.
-        run: npx tauri build --no-bundle --verbose
+        run: |
+          mkdir -p ../target/release/build/deps
+          npx tauri build --no-bundle --verbose
+          cargo build --release -p grafium
+
+      - name: Collect private Linux ABI dependencies
+        run: |
+          python3 scripts/test-linux-private-libs.py
+          python3 scripts/linux-private-libs.py collect \
+            target/release/grafium target/release/bundled-libs \
+            --library-path target/release
 
       - name: Build Debian package
         working-directory: ui
-        run: npx tauri build --bundles deb --verbose
+        run: npx tauri bundle --bundles deb --verbose
 
       - name: Smoke-check Debian package without launching Grafium
         id: deb-smoke
@@ -132,14 +143,25 @@ jobs:
           for LIB in target/release/bundled-libs/*.so*; do
             cmp "$LIB" "$ROOT/usr/lib/Grafium/${LIB##*/}"
           done
-          # Do not let the build's library directory hide missing packaged libraries.
-          env -u LD_LIBRARY_PATH ldd "$ROOT/usr/bin/grafium" | tee target/deb-ldd.log
-          if grep -q 'not found' target/deb-ldd.log; then
-            echo "::error::Debian package has unresolved runtime libraries"
-            exit 1
-          fi
+          env -u LD_LIBRARY_PATH python3 scripts/linux-private-libs.py validate \
+            "$ROOT/usr/bin/grafium" "$ROOT/usr/lib/Grafium" |
+            tee target/deb-ldd.log
+          env -u LD_LIBRARY_PATH ldd "$ROOT/usr/bin/grafium" >> target/deb-ldd.log
           mkdir -p target/linux-arm64-artifacts
           cp "$DEB" target/linux-arm64-artifacts/
+
+      - name: Bundle Fedora RPM
+        working-directory: ui
+        run: npx tauri bundle --bundles rpm --verbose
+
+      - name: Install and smoke-check RPM on Fedora
+        env:
+          VERSION: ${{ steps.version.outputs.semver }}
+        run: |
+          set -euo pipefail
+          RPM="target/release/bundle/rpm/Grafium-${VERSION}-1.aarch64.rpm"
+          bash scripts/smoke-linux-rpm.sh "$RPM" "$VERSION" aarch64 2>&1 | tee target/rpm-smoke.log
+          cp "$RPM" target/linux-arm64-artifacts/
 
       - name: Bundle AppImage
         working-directory: ui
@@ -169,6 +191,9 @@ jobs:
             test -x squashfs-root/AppRun
             test -x squashfs-root/usr/bin/grafium
             test -f squashfs-root/usr/lib/Grafium/libllama.so.0
+            env -u LD_LIBRARY_PATH python3 "$GITHUB_WORKSPACE/scripts/linux-private-libs.py" validate \
+              squashfs-root/usr/bin/grafium squashfs-root/usr/lib/Grafium \
+              --appimage-root squashfs-root
           )
           cp "$APPIMAGE" target/linux-arm64-artifacts/
 
@@ -197,6 +222,10 @@ jobs:
           if compgen -G '*.AppImage' >/dev/null; then
             sha256sum ./*.AppImage >> SHA256SUMS-linux-arm64.txt
           fi
+          if compgen -G '*.rpm' >/dev/null; then
+            sha256sum ./*.rpm > SHA256SUMS-fedora-rpm-arm64.txt
+            sha256sum --check SHA256SUMS-fedora-rpm-arm64.txt
+          fi
           sha256sum --check SHA256SUMS-linux-arm64.txt
 
       - name: Upload Linux ARM64 artifacts
@@ -218,4 +247,6 @@ jobs:
             target/deb-ldd.log
             target/deb-inventory.log
             target/appimage-bundle.log
+            target/rpm-smoke.log
+            target/release/bundle/rpm/*.rpm
           if-no-files-found: ignore

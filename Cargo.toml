@@ -1,9 +1,9 @@
 [workspace]
-members = ["crates/model-runtime", "core", "ui/src-tauri", "tui"]
+members = ["crates/handwriting", "crates/model-runtime", "core", "ui/src-tauri", "tui"]
 resolver = "2"
 
 [workspace.package]
-version = "0.0.202"
+version = "0.0.251"
 edition = "2021"
 license = "AGPL-3.0-only"
 
@@ -26,3 +26,7 @@ debug = "line-tables-only"
 
 [profile.dev.package."*"]
 debug = false
+
+# Google Play Services-free Android location; see the GRAFIUM-PATCH.md inside.
+[patch.crates-io]
+tauri-plugin-geolocation = { path = "ui/src-tauri/vendor/tauri-plugin-geolocation" }

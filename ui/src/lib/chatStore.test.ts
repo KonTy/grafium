@@ -69,6 +69,22 @@ describe("chat queue", () => {
     done();
   });
 
+  it("queues selected embedded chats while the configured server stays parallel", async () => {
+    parallelProvider();
+    const local = { parallel: false, slots: 1, provider: "embedded" };
+    const release = await acquireChatSlot("local-first", () => {}, local);
+    let nextRan = false;
+    const positions: number[] = [];
+    const next = acquireChatSlot("local-next", p => positions.push(p), local).then(done => { nextRan = true; return done; });
+    await acquireChatSlot("server", () => {});
+    await flush();
+    expect(nextRan).toBe(false);
+    expect(positions).toEqual([1]);
+    release();
+    (await next)();
+    expect(chatQueueDepth()).toBe(0);
+  });
+
   it("tells each waiting chat how many are ahead of it", async () => {
     serialProvider();
     const release = await acquireChatSlot("running", () => {});

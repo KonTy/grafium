@@ -1,10 +1,6 @@
-//! Ink module — stylus stroke capture, SVG serialization, and HTR recognition indexing.
-//!
-//! Design philosophy: strokes are stored as SVG files on disk (portable, viewable anywhere).
-//! SQLite only indexes the recognized text and file path for search/graph integration.
+//! Ink index types. Drawings are stored as ordinary PNG assets inserted into
+//! pages; these records index recognized text for search.
 
 pub mod models;
-pub mod svg;
 
 pub use models::*;
-pub use svg::{InkSvgParser, InkSvgSerializer};

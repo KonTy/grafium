@@ -8,6 +8,11 @@
 
     <uses-feature android:name="android.software.leanback" android:required="false" />
 
+    <!-- Lets AssistantReceiver check SilentPulse's signing certificate on Android 11+. -->
+    <queries>
+        <package android:name="com.silentpulse.messenger" />
+    </queries>
+
     <application
         android:icon="@mipmap/ic_launcher"
         android:label="@string/app_name"
@@ -58,7 +63,8 @@
 
         <receiver
             android:name=".AssistantReceiver"
-            android:exported="true">
+            android:exported="true"
+            android:permission="com.silentpulse.messenger.permission.VOICE_COMMAND">
             <intent-filter>
                 <action android:name="com.silentpulse.action.ASSISTANT_CAPABLE" />
                 <action android:name="com.silentpulse.action.EXECUTE_COMMAND" />

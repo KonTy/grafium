@@ -170,8 +170,23 @@ pub async fn library_index_start(app: AppHandle, rebuild: bool) -> Result<String
 
 #[tauri::command(rename_all = "camelCase")]
 pub async fn library_chat_available(
+    app: AppHandle,
     knowledge: State<'_, KnowledgeState>,
+    model_selection: Option<grafium_core::ai::chat_models::ChatModelSelection>,
+    conversation_id: Option<String>,
 ) -> Result<LibraryChatAvailable, String> {
+    if let Some(model) = super::chat_models::resolve_model(
+        &app,
+        model_selection.as_ref(),
+        conversation_id.as_deref(),
+    )? {
+        let reason = (!model.on_device())
+            .then(|| grafium_core::ai::chat_models::LIBRARY_MODEL_REQUIRED.to_string());
+        return Ok(LibraryChatAvailable {
+            available: reason.is_none(),
+            reason,
+        });
+    }
     let guard = knowledge.engine.read().await;
     let reason = guard
         .as_ref()

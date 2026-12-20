@@ -109,17 +109,14 @@ pub fn fetch_audio_with_progress(
 /// function doesn't need to care which one it got.
 fn download_audio(url: &str, workdir: &Path, job_id: &str) -> Result<PathBuf> {
     let output_template = workdir.join(format!("{job_id}.%(ext)s"));
-    let output = Command::new("yt-dlp")
-        .args([
-            "-f",
-            "bestaudio/best",
-            "--no-playlist",
-            "-o",
-            &output_template.to_string_lossy(),
-            url,
-        ])
-        .stdin(Stdio::null())
-        .output()
+    let base_args = vec![
+        "-f".to_string(),
+        "bestaudio/best".to_string(),
+        "--no-playlist".to_string(),
+        "-o".to_string(),
+        output_template.to_string_lossy().to_string(),
+    ];
+    let output = tooling::yt_dlp_with_browser_fallback(&base_args, url, false)
         .map_err(|e| tooling::missing_tool_error("yt-dlp", tooling::YT_DLP_INSTALL_HINT, e))?;
     if !output.status.success() {
         return Err(CoreError::Other(format!(

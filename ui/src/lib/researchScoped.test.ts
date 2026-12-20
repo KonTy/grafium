@@ -28,15 +28,18 @@ describe("scoped research IPC contract", () => {
     const unlisten = vi.fn();
     mocks.listen.mockImplementation(async (name, callback) => { callbacks.set(name, callback); return unlisten; });
     mocks.invoke.mockImplementationOnce(async () => {
-      callbacks.get("ai://chat_stream")!({ payload: { request_id: "other", delta: "Wrong" } });
+      callbacks.get("ai://chat_stream")!({ payload: { request_id: "other", delta: "Wrong", reasoning: "Wrong plan" } });
+      callbacks.get("ai://chat_stream")!({ payload: { request_id: "scoped-1", reasoning: "Model plan", done: false } });
       callbacks.get("ai://chat_stream")!({ payload: { request_id: "scoped-1", phase: "retrieving", delta: "Answer", done: true } });
       callbacks.get("ai://chat_sources")!({ payload: { request_id: "scoped-1", sources: [{ page_id: "page-1" }] } });
     });
-    const handlers = { onChunk: vi.fn(), onDone: vi.fn(), onSources: vi.fn(), onPhase: vi.fn() };
+    const handlers = { onChunk: vi.fn(), onDone: vi.fn(), onSources: vi.fn(), onPhase: vi.fn(), onReasoning: vi.fn() };
     await researchScoped(request, handlers);
     expect(handlers.onChunk).toHaveBeenCalledTimes(1);
     expect(handlers.onChunk).toHaveBeenCalledWith("Answer");
     expect(handlers.onDone).toHaveBeenCalledTimes(1);
+    expect(handlers.onReasoning).toHaveBeenCalledTimes(1);
+    expect(handlers.onReasoning).toHaveBeenCalledWith("Model plan");
     expect(handlers.onSources).toHaveBeenCalledWith([{ page_id: "page-1" }]);
     expect(unlisten).toHaveBeenCalledTimes(2);
   });

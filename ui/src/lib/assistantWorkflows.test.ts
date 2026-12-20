@@ -53,8 +53,11 @@ describe("ASK workflow routing", () => {
       if (command === "assistant_workflow_complete") return new Promise<string>(resolve => { finish = resolve; });
     });
     const pending = prepareAssistantWorkflow("tasks", "/fixture", { kind: "graph" }, null, "Group tasks",
-      { signal: controller.signal, onProgress: vi.fn() });
+      { signal: controller.signal, onProgress: vi.fn(), modelSelection: { connectionId: "lan", modelId: "chosen" }, conversationId: "chat-one" });
     await vi.waitFor(() => expect(finish).toBeDefined());
+    expect(mocks.invoke).toHaveBeenCalledWith("assistant_workflow_complete", expect.objectContaining({
+      modelSelection: { connectionId: "lan", modelId: "chosen" }, conversationId: "chat-one",
+    }));
     controller.abort(); finish("ignored");
     await expect(pending).rejects.toThrow("cancelled");
     expect(mocks.invoke).toHaveBeenCalledWith("assistant_workflow_cancel", { requestId: expect.any(String) });

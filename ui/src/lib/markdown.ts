@@ -148,7 +148,7 @@ export function assetBaseDirFor(filePath: string | null | undefined): string {
  * falls back to the graph-root `assets/` folder when the page-local file does
  * not exist, so an older note that already used the plain form still renders.
  */
-function cleanAssetPath(href: string): string {
+export function cleanAssetPath(href: string): string {
   // Backslashes first: a reference written `..\assets\x.png` means the same
   // thing as `../assets/x.png`, and without normalizing, the historical
   // root-relative form went unrecognised and resolved against the page.
@@ -444,6 +444,36 @@ export function clearMarkdownImageWidth(content: string, imageIndex: number): st
   );
 }
 
+/** Drops the nth image (with its size attributes) from the Markdown. */
+export function removeMarkdownImage(content: string, imageIndex: number): string {
+  if (imageIndex < 0) return content;
+  let currentIndex = 0;
+  return transformMarkdownOutsideCode(content, (segment) =>
+    segment.replace(MARKDOWN_IMAGE_RE, (match) => (currentIndex++ === imageIndex ? "" : match))
+  );
+}
+
+/** Points the nth image at a new file, keeping its alt text and size attributes. */
+export function replaceMarkdownImageSource(content: string, imageIndex: number, source: string): string {
+  if (imageIndex < 0) return content;
+  let currentIndex = 0;
+  return transformMarkdownOutsideCode(content, (segment) =>
+    segment.replace(MARKDOWN_IMAGE_RE, (match, open: string, _src: string, close: string, attrs?: string) =>
+      currentIndex++ === imageIndex ? `${open}${source}${close}${attrs ?? ""}` : match
+    )
+  );
+}
+
+/** Puts `text` in its own paragraph right after the nth image, keeping the image. */
+export function insertTextAfterMarkdownImage(content: string, imageIndex: number, text: string): string {
+  const body = text.trim();
+  if (imageIndex < 0 || !body) return content;
+  let currentIndex = 0;
+  return transformMarkdownOutsideCode(content, (segment) =>
+    segment.replace(MARKDOWN_IMAGE_RE, (match) => (currentIndex++ === imageIndex ? `${match}\n\n${body}\n` : match))
+  );
+}
+
 // Media-aware image renderer: `![alt](path.ext)` becomes an <audio>/<video>/<img>
 // element depending on the file extension. This powers audio and video
 // flashcards (e.g. imported Anki pronunciation clips) as well as image cards.
@@ -476,7 +506,17 @@ renderer.image = function ({ href, title, text }: { href: string; title?: string
     ? ` style="width: ${size.width}px; height: auto;" data-image-width="${size.width}"${size.height ? ` data-image-height="${size.height}"` : ""}`
     : "";
   const markdownSrcAttr = ` data-markdown-src="${escapeHtml(href)}"`;
-  return `<img class="fc-img" loading="lazy" decoding="async" fetchpriority="low" data-image-index="${index}"${markdownSrcAttr}${srcAttr} alt="${alt}"${titleAttr}${sizeAttrs}>`;
+  const imgHtml = `<img class="fc-img" loading="lazy" decoding="async" fetchpriority="low" data-image-index="${index}"${markdownSrcAttr}${srcAttr} alt="${alt}"${titleAttr}${sizeAttrs}>`;
+  if (isGraphAsset && text === "handwriting") {
+    // Visible edit handles at the bottom corner: touch has no discoverable right-click.
+    const bar = (corner: string) =>
+      `<span class="fc-ink-bar ${corner}">` +
+      `<span class="fc-ink-edit" data-ink-action="edit" role="button" tabindex="0" aria-label="Edit drawing" title="Edit drawing">\u270E</span>` +
+      `<span class="fc-ink-edit" data-ink-action="convert" role="button" tabindex="0" aria-label="Convert handwriting to text" title="Convert handwriting to text">Aa</span>` +
+      `</span>`;
+    return `<span class="fc-ink">${imgHtml}${bar("bottom")}</span>`;
+  }
+  return imgHtml;
 };
 
 // Render links so external `http(s)` destinations are distinct from internal
@@ -1143,7 +1183,7 @@ function sanitizeAssistantHtml(html: string): string {
       // KaTeX/MathML presentation attributes.
       "xmlns", "display", "encoding", "mathvariant", "stretchy", "viewBox",
       "width", "height", "d", "x1", "x2", "y1", "y2", "fill", "stroke",
-      "aria-hidden",
+      "aria-hidden", "role", "tabindex", "aria-label", "data-ink-action",
     ],
     // Only these URL schemes may appear in href/src. `data:` is excluded even
     // for images: a data URL is a script-delivery vector in enough contexts

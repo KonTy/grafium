@@ -189,6 +189,10 @@ pub struct MediaSource {
 }
 
 impl MediaSource {
+    pub fn path(&self) -> &str {
+        &self.path
+    }
+
     pub fn open(&self) -> ReaderResult<File> {
         let (dir, identity) = source::probe(&self.location.path, source::PROBE_TIMEOUT)
             .map_err(|reason| unreachable_location(&self.location.path, &reason))?;

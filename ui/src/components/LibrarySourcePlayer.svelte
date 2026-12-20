@@ -4,13 +4,14 @@
   import { open as openExternal } from "@tauri-apps/plugin-shell";
   import type { StudyItem, StudyProgress } from "../lib/studies";
   import { finiteStudyProgress, normalizeStudySource, studyPercent, studyTime, webStudyUrl, youtubeVideoId } from "../lib/studySources";
+  import { TARGET_LUFS, analyzeLoudness, applyGain, applyLoudnessToFile, loudnessStatus, normalizeVolume, setNormalizeVolume, type LoudnessInfo, type LoudnessTarget } from "../lib/mediaLoudness";
   import { PLAYBACK_RATES, mediaPlaybackRate, setMediaPlaybackRate, applyReaderPlaybackRate } from "../lib/readerPlaybackPreferences";
 
-  let { graphPath = "", item, onProgress, onPlayback, onActivity, autoplay = true, resolveMedia, helpContext = "studies" }: {
+  let { graphPath = "", item, onProgress, onPlayback, onActivity, autoplay = true, resolveMedia, helpContext = "studies", loudnessTarget }: {
     graphPath?: string; item: Pick<StudyItem, "id" | "kind" | "source" | "title" | "progress">;
     onProgress: (progress: StudyProgress, active: boolean) => void;
     onPlayback: (playing: boolean) => void; onActivity?: () => void;
-    autoplay?: boolean; resolveMedia?: () => Promise<string>; helpContext?: string;
+    autoplay?: boolean; resolveMedia?: () => Promise<string>; helpContext?: string; loudnessTarget?: LoudnessTarget;
   } = $props();
   const frameId = $props.id();
   let media = $state<HTMLMediaElement>();
@@ -38,6 +39,13 @@
   let playing = $state(false);
   let stopped = $state(false);
   let seekable = $state(false);
+  let loudness = $state<LoudnessInfo | null>(null);
+  let loudnessBusy = $state(false);
+  let loudnessError = $state("");
+  const effectiveLoudnessTarget = $derived<LoudnessTarget | null>(
+    loudnessTarget ?? (!resolveMedia && graphPath && (item.kind === "audio" || item.kind === "video") && !/^https?:/i.test(item.source)
+      ? { kind: "asset", path: normalizeStudySource(item.kind, item.source), graphPath } : null));
+  const loudnessKey = $derived(effectiveLoudnessTarget ? JSON.stringify(effectiveLoudnessTarget) : "");
   const sourceIdentity = $derived(`${graphPath}\0${item.id}\0${item.kind}\0${item.source}`);
 
   $effect(() => {
@@ -129,6 +137,31 @@
     if (target) untrack(() => applySpeed(target, rate));
   });
 
+  $effect(() => {
+    const key = loudnessKey;
+    const target = untrack(() => effectiveLoudnessTarget);
+    const ready = mediaSource !== "";
+    let current = true;
+    loudness = null; loudnessError = "";
+    if (key && target && ready) void loudnessStatus(target).then(found => { if (current && found && typeof found === "object") loudness = found; }).catch(() => {});
+    return () => { current = false; };
+  });
+  $effect(() => {
+    const target = media, info = loudness, on = $normalizeVolume;
+    if (target && info) untrack(() => {
+      if (!applyGain(target, on ? info.gainDb : 0)) loudnessError = "Volume normalization is not available for this source.";
+    });
+  });
+  async function runLoudness(action: "analyze" | "apply") {
+    const target = effectiveLoudnessTarget;
+    if (!target || loudnessBusy) return;
+    if (action === "apply" && !confirm(`Rewrite this file so it plays at ${TARGET_LUFS} LUFS?\n\nThe original is replaced by a re-encoded copy (lossy) and cannot be restored.`)) return;
+    loudnessBusy = true; loudnessError = "";
+    try {
+      loudness = action === "apply" && target.kind === "asset" ? await applyLoudnessToFile(target) : await analyzeLoudness(target);
+    } catch (cause) { loudnessError = String(cause); }
+    finally { loudnessBusy = false; }
+  }
   function applySpeed(target: HTMLMediaElement, rate: number): boolean {
     try {
       applyReaderPlaybackRate(target, rate);
@@ -362,11 +395,11 @@
     <div class:audio-player={item.kind === "audio"}>
       {#if item.kind === "audio"}
         <div class="audio-heading"><span aria-hidden="true">♫</span><h2>{item.title}</h2></div>
-        <audio bind:this={media} src={mediaSource} controls preload="metadata" onloadedmetadata={metadataReady} ondurationchange={metadataReady} onratechange={mediaRateChanged} onprogress={updateSeekable} ontimeupdate={mediaProgress} onseeked={mediaProgress} onplaying={mediaPlaying} onpause={mediaStopped} onended={mediaStopped} onwaiting={() => onPlayback(false)} onstalled={() => onPlayback(false)} onerror={mediaError}></audio>
+        <audio bind:this={media} src={mediaSource} crossorigin={/^https?:/i.test(mediaSource) ? "anonymous" : undefined} controls preload="metadata" onloadedmetadata={metadataReady} ondurationchange={metadataReady} onratechange={mediaRateChanged} onprogress={updateSeekable} ontimeupdate={mediaProgress} onseeked={mediaProgress} onplaying={mediaPlaying} onpause={mediaStopped} onended={mediaStopped} onwaiting={() => onPlayback(false)} onstalled={() => onPlayback(false)} onerror={mediaError}></audio>
       {:else}
         <!-- This is a user-selected source, not an authored video with supplied captions. -->
         <!-- svelte-ignore a11y_media_has_caption -->
-        <video bind:this={media} src={mediaSource} controls playsinline preload="metadata" onloadedmetadata={metadataReady} ondurationchange={metadataReady} onratechange={mediaRateChanged} onprogress={updateSeekable} ontimeupdate={mediaProgress} onseeked={mediaProgress} onplaying={mediaPlaying} onpause={mediaStopped} onended={mediaStopped} onwaiting={() => onPlayback(false)} onstalled={() => onPlayback(false)} onerror={mediaError}></video>
+        <video bind:this={media} src={mediaSource} crossorigin={/^https?:/i.test(mediaSource) ? "anonymous" : undefined} controls playsinline preload="metadata" onloadedmetadata={metadataReady} ondurationchange={metadataReady} onratechange={mediaRateChanged} onprogress={updateSeekable} ontimeupdate={mediaProgress} onseeked={mediaProgress} onplaying={mediaPlaying} onpause={mediaStopped} onended={mediaStopped} onwaiting={() => onPlayback(false)} onstalled={() => onPlayback(false)} onerror={mediaError}></video>
       {/if}
     </div>
     <p class="muted">Press Play to begin. Your saved place is restored once the media is ready.</p>
@@ -394,6 +427,17 @@
         </label>
         <span role="status">{stopped ? "Stopped" : playing ? "Playing" : ready ? "Paused" : "Loading"} · {studyTime(progress.position)}{progress.total > 0 ? ` / ${studyTime(progress.total)}` : ""}</span>
       </div>
+      {#if effectiveLoudnessTarget && item.kind !== "youtube"}
+        <div class="loudness-row">
+          <label><input type="checkbox" checked={$normalizeVolume} onchange={e => setNormalizeVolume(e.currentTarget.checked)} /> Normalize to {TARGET_LUFS} LUFS</label>
+          <span role="status">{loudnessBusy ? "Analyzing…" : loudness ? `${loudness.integratedLufs.toFixed(1)} LUFS · ${loudness.gainDb >= 0 ? "+" : ""}${loudness.gainDb.toFixed(1)} dB` : "Not analyzed"}</span>
+          <button disabled={loudnessBusy} onclick={() => runLoudness("analyze")}>{loudness ? "Re-analyze" : "Analyze loudness"}</button>
+          {#if effectiveLoudnessTarget.kind === "asset"}
+            <button disabled={loudnessBusy} onclick={() => runLoudness("apply")}>Apply to file…</button>
+          {/if}
+        </div>
+        {#if loudnessError}<p class="error" role="alert">{loudnessError}</p>{/if}
+      {/if}
       {#if item.kind === "youtube"}<p class="muted" id={`${frameId}-speed-provider`}>Use YouTube's own speed controls; available speeds are set by YouTube.</p>{/if}
       {#if rateError}<p class="error" role="alert" id={`${frameId}-speed-error`}>{rateError}</p>{/if}
       <label>Seek {item.kind === "audio" ? "audio" : "video"}
@@ -425,6 +469,7 @@
   button { cursor: pointer; } button:hover { background: var(--bg-hover, var(--bg-secondary)); } button:disabled { opacity: .55; cursor: default; }
   button:focus-visible, input:focus-visible, select:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; } .primary { color: var(--accent); border-color: var(--accent); }
   .external { font-size: 12px; margin: 8px 0; } .browser-note { display: block; }
+  .loudness-row { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; margin-top: 10px; font-size: 13px; } .loudness-row input { padding: 0; }
   .resume-actions { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 12px; }
   .transport { margin: 16px 0; padding: 12px; border: 1px solid var(--border); border-radius: 8px; background: var(--bg-secondary); }
   .transport-actions { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; margin-bottom: 12px; }

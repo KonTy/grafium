@@ -1,6 +1,7 @@
 <script lang="ts">
   import { tick, untrack } from "svelte";
   import { open as openExternal } from "@tauri-apps/plugin-shell";
+  import { open as chooseFile } from "@tauri-apps/plugin-dialog";
   import ChatMessageBubble from "./ChatMessageBubble.svelte";
   import AssistantDiagnostics from "./AssistantDiagnostics.svelte";
   import PageAssistantTools from "./PageAssistantTools.svelte";
@@ -31,6 +32,7 @@
     assistantConversationChanges, updateAssistantConversation, assistantConversationRunning,
     sendAssistantQuestion, stopAssistantConversation, newAssistantConversation, GRAPH_CONTEXT_LABEL,
     type AssistantThread,
+    initializeAssistantModel,
   } from "../lib/assistantConversations";
   import { readingSelection } from "../lib/readingSelection";
   import { getLatestCurrentBlockAnchor, type CurrentBlockAnchor } from "../lib/currentBlockAnchor";
@@ -38,6 +40,11 @@
   import { initialState, statusDisplay, statusTrail, finishedTrail } from "../lib/chatStatus";
   import type { ChatThinkingTone } from "../lib/chatMessage";
   import type { PageNavigationTarget } from "../lib/navigation";
+  import {
+    chatModelSettings, chatLocalModels, isEmbeddedSelection, releaseChatModel, modelSelectionValue, parseModelSelection, selectedEndpointModel,
+    type ChatModelSettings, type LocalChatModel,
+  } from "../lib/chatModels";
+  import { persistConversation } from "../lib/assistantConversations";
 
   let { thread, active = true, compact = false, blockId = null, openTools = false,
     onNavigate = () => {}, onOpenSettings = () => {}, onExpand, onFindLinks,
@@ -52,8 +59,16 @@
   let sourceError = $state("");
   let readOnlySource = $state(true);
   let sourceVerified = $state(false);
-  let connected = $state(false);
-  let checking = $state(true);
+  let defaultConnected = $state(false);
+  let modelSettings = $state<ChatModelSettings>({ connections: [], defaultModel: null });
+  let modelsLoaded = $state(false);
+  let modelsError = $state("");
+  let localModels = $state<LocalChatModel[]>([]);
+  let defaultResolving = $state(false);
+  let defaultRequestKey = "";
+  let releasing = $state(false);
+  let releaseMessage = $state("");
+  let defaultChecking = $state(true);
   let connectionError = $state("");
   let config = $state<AiConfig | null>(null);
   let anchor = $state<CurrentBlockAnchor | null>(null);
@@ -94,7 +109,15 @@
   const requestedWorkflow = $derived(workflowChoice === "auto" ? detectAssistantWorkflow(view.draft) : workflowChoice);
   const status = $derived(statusDisplay(view.state ?? initialState(), now, reducedMotion));
   const trail = $derived(statusTrail(view.state ?? initialState(), now, reducedMotion));
-  const provider = $derived(assistantProvider(config));
+  const selectedModel = $derived(selectedEndpointModel(modelSettings, view.modelSelection));
+  const embeddedSelection = $derived(isEmbeddedSelection(view.modelSelection) ? view.modelSelection : null);
+  const modelSelectionKey = $derived(modelSelectionValue(view.modelSelection));
+  const connected = $derived(!view.modelSelectionError && (embeddedSelection ? true : view.modelSelection ? !!selectedModel : defaultConnected));
+  const checking = $derived(defaultResolving || (view.modelSelection ? !modelsLoaded : defaultChecking || !modelsLoaded));
+  const provider = $derived(selectedModel
+    ? { label: selectedModel.connection.name, detail: selectedModel.model.name || selectedModel.model.id }
+    : embeddedSelection ? { label: "On this computer", detail: embeddedSelection.localModelPath.split(/[\\/]/).at(-1) || "Embedded model" }
+    : assistantProvider(config));
   const contextPageId = $derived(thread.sourcePageId ?? ("pageId" in view.context ? view.context.pageId : null));
   const focusedBlockId = $derived(blockId ?? (anchor?.pageId === contextPageId ? anchor?.blockId : null));
   const workflowIdentity = $derived(JSON.stringify([thread.id, thread.graphPath, contextPageId, view.context]));
@@ -123,12 +146,14 @@
     : status.phase === "thinking" ? "thinking" : "working");
 
 
-  async function refreshLibraryChatAvailability(): Promise<void> {
+  async function refreshLibraryChatAvailability(selectionKey: string, conversationId: string): Promise<void> {
     try {
-      const result = await libraryChatAvailable();
+      const result = await libraryChatAvailable(parseModelSelection(selectionKey), conversationId);
+      if (selectionKey !== modelSelectionKey || conversationId !== thread.id) return;
       libraryChatAllowed = result.available;
       libraryChatNote = result.available ? "" : (result.reason || "Library questions need a chat model on this computer.");
     } catch (cause) {
+      if (selectionKey !== modelSelectionKey || conversationId !== thread.id) return;
       libraryChatAllowed = false;
       libraryChatNote = `Library context unavailable: ${String(cause)}`;
     }
@@ -149,10 +174,92 @@
   $effect(() => {
     if (!active) return;
     let disposed = false;
+    const refresh = async () => {
+      try {
+        const settings = await chatModelSettings();
+        if (!disposed) { modelSettings = settings; modelsLoaded = true; modelsError = ""; }
+      } catch (cause) {
+        if (!disposed) modelsError = `Could not load Chat models: ${String(cause)}`;
+      }
+    };
+    void refresh();
+    window.addEventListener("chat-models-changed", refresh);
+    return () => { disposed = true; window.removeEventListener("chat-models-changed", refresh); };
+  });
+
+  $effect(() => {
+    if (!active || !modelsLoaded || view.modelSelection !== undefined) return;
+    const destination = thread;
+    const generation = destination.generation;
+    const key = `${destination.id}:${generation}`;
+    if (defaultRequestKey === key) return;
+    defaultRequestKey = key;
+    defaultResolving = true;
+    void initializeAssistantModel(destination, modelSettings).catch(cause => {
+      if (destination.modelSelection === undefined && destination.generation === generation) {
+        destination.modelSelectionError = `Could not choose the default model: ${String(cause)}`;
+      }
+    }).finally(() => { if (defaultRequestKey === key) defaultResolving = false; updateAssistantConversation(); });
+  });
+
+  let configuredLabel = $state("Configured AI model");
+  async function refreshConfiguredLabel() {
+    try {
+      const config = await aiGetConfig();
+      if (!config?.enabled) { configuredLabel = "Configured AI model"; return; }
+      if (config.mode === "cloud") {
+        configuredLabel = `Cloud · ${config.cloud?.llm_model || "configured model"}`;
+      } else if (config.local?.provider === "huggingface") {
+        const file = (config.local.local_llm?.model || "").split(/[\\/]/).at(-1);
+        configuredLabel = `Local · ${file || "auto-detected model"}`;
+      } else {
+        configuredLabel = `Network · ${config.local?.llm_model || "configured model"}`;
+      }
+    } catch { configuredLabel = "Configured AI model"; }
+  }
+  async function refreshLocalModels() {
+    void refreshConfiguredLabel();
+    try { localModels = await chatLocalModels(); }
+    catch (cause) { modelsError = `Could not list local models: ${String(cause)}`; }
+  }
+  $effect(() => {
+    if (!active) return;
+    void refreshLocalModels();
+    window.addEventListener("ai-configuration-changed", refreshLocalModels);
+    return () => window.removeEventListener("ai-configuration-changed", refreshLocalModels);
+  });
+  async function browseChatModel() {
+    try {
+      const path = await chooseFile({ multiple: false, title: "Choose a local Chat GGUF", filters: [{ name: "GGUF model", extensions: ["gguf"] }] });
+      if (typeof path !== "string") return;
+      thread.modelSelection = { localModelPath: path };
+      thread.modelSelectionError = null;
+      releaseMessage = "";
+      updateAssistantConversation();
+      void persistConversation(thread);
+    } catch (cause) { modelsError = `Could not choose a local model: ${String(cause)}`; }
+  }
+
+  async function releaseReservation() {
+    if (!thread.modelSelection || busy || releasing) return;
+    releasing = true; releaseMessage = ""; modelsError = "";
+    try {
+      await releaseChatModel(thread.modelSelection, thread.id);
+      releaseMessage = "This conversation's reservation was released.";
+    } catch (cause) { modelsError = `Could not release reservation: ${String(cause)}`; }
+    finally { releasing = false; }
+  }
+
+  $effect(() => {
+    if (!active) return;
+    const selectionKey = modelSelectionKey;
+    const conversationId = thread.id;
+    let disposed = false;
     let unlisten: (() => void) | undefined;
-    const refreshChat = () => { if (!disposed) void refreshLibraryChatAvailability(); };
+    const refreshChat = () => { if (!disposed) void refreshLibraryChatAvailability(selectionKey, conversationId); };
     refreshChat();
     window.addEventListener("ai-configuration-changed", refreshChat);
+    window.addEventListener("chat-models-changed", refreshChat);
     void libraryIndexStatus().then(status => {
       if (!disposed) { libraryIndexEnabled = status.enabled; libraryIndexNote = status.enabled ? "" : "Library index is off in Settings → Library."; }
     }).catch(cause => { if (!disposed) { libraryIndexEnabled = false; libraryIndexNote = `Library context unavailable: ${String(cause)}`; } });
@@ -161,20 +268,24 @@
     }, message => { if (!disposed) { libraryIndexEnabled = false; libraryIndexNote = `Library context unavailable: ${message}`; } }).then(stop => { unlisten = stop; }).catch(cause => {
       if (!disposed) { libraryIndexEnabled = false; libraryIndexNote = `Library context unavailable: ${String(cause)}`; }
     });
-    return () => { disposed = true; unlisten?.(); window.removeEventListener("ai-configuration-changed", refreshChat); };
+    return () => {
+      disposed = true; unlisten?.();
+      window.removeEventListener("ai-configuration-changed", refreshChat);
+      window.removeEventListener("chat-models-changed", refreshChat);
+    };
   });
 
   $effect(() => {
     if (!active) return;
     let disposed = false;
     async function refresh() {
-      checking = true;
+      defaultChecking = true;
       const [healthResult, configResult] = await Promise.allSettled([aiHealthCheck(), aiGetConfig()]);
       if (disposed) return;
-      connected = healthResult.status === "fulfilled" && healthResult.value.enabled && healthResult.value.llm_available;
+      defaultConnected = healthResult.status === "fulfilled" && healthResult.value.enabled && healthResult.value.llm_available;
       connectionError = healthResult.status === "rejected" ? `Could not check the model: ${String(healthResult.reason)}` : "";
       config = configResult.status === "fulfilled" ? configResult.value : null;
-      checking = false;
+      defaultChecking = false;
     }
     void refresh();
     window.addEventListener("ai-configuration-changed", refresh);
@@ -383,7 +494,7 @@
   });
 
   async function send() {
-    if (busy || checking || !connected || !thread.draft.trim()) return;
+    if (busy || checking || !modelsLoaded || !connected || !thread.draft.trim()) return;
     const request = thread.draft.trim();
     followAnswer = true;
     inputEl?.focus();
@@ -407,6 +518,7 @@
   async function proposeWorkflow(kind: AssistantWorkflowKind, request: string) {
     const operation = { controller: new AbortController() };
     const destination = thread;
+    const modelSelection = destination.modelSelection ? { ...destination.modelSelection } : null;
     workflowRun = operation;
     pendingWorkflow = null; pendingPlan = null; planError = ""; planResult = ""; planLinks = [];
     const current = () => workflowRun?.controller === operation.controller && !operation.controller.signal.aborted;
@@ -414,7 +526,7 @@
       await flushAllPageEditors();
       if (!current()) return;
       const proposal = await prepareAssistantWorkflow(kind, destination.graphPath, destination.context,
-        contextPageId, request, { signal: operation.controller.signal,
+        contextPageId, request, { signal: operation.controller.signal, modelSelection, conversationId: destination.id,
           onProgress: message => { if (current()) workflowProgress = message; } });
       if (!current()) return;
       pendingWorkflow = proposal;
@@ -506,7 +618,8 @@
     try {
       const answer = lastAnswer();
       const prompt = buildPlannerPrompt(request, answer, !!focusedBlockId);
-      const response = await collectAssistantPlan(thread.graphPath, prompt, thread.context, controller.signal);
+      const response = await collectAssistantPlan(thread.graphPath, prompt, thread.context, controller.signal,
+        thread.modelSelection ? { ...thread.modelSelection } : null, thread.id);
       const plan = hydratePlan(parseEditPlan(response), answer);
       if (!plan.actions.length) return false;
       pendingPlan = { request, actions: plan.actions };
@@ -682,7 +795,10 @@
     {/if}
     {#if view.state.kind === "cancelled"}<p class="status-message" role="status">Stopped. Any partial answer is kept above.</p>{/if}
     {#if sourceError}<p class="error-message" role="alert">{sourceError}</p>{/if}
-    {#if connectionError}<p class="error-message" role="alert">{connectionError}</p>{/if}
+    {#if connectionError && !view.modelSelection}<p class="error-message" role="alert">{connectionError}</p>{/if}
+    {#if modelsError || view.modelSelectionError}<p class="error-message" role="alert">{modelsError || view.modelSelectionError}</p>{/if}
+    {#if releaseMessage}<p class="status-message" role="status">{releaseMessage}</p>{/if}
+    {#if view.modelSelection && !embeddedSelection && !selectedModel && modelsLoaded}<p class="error-message" role="alert">This chat's model is unavailable. Choose a model below or enable it in Settings.</p>{/if}
     {#if !checking && !connected}
       <p class="connection-notice">Connect a model to send questions. <button class="text-button" onclick={onOpenSettings}>Configure in Settings</button>. Drafts and manual Notes remain available.</p>
     {/if}
@@ -723,6 +839,49 @@
           }
         }}></textarea>
       <div class="composer-options" bind:this={footerEl}>
+        <label class="model-choice"><span class="control-label">Chat model</span>
+          <select aria-label="Chat model" value={modelSelectionValue(view.modelSelection)}
+            disabled={busy || !modelsLoaded || releasing} onchange={event => {
+              if (event.currentTarget.value === "local-refresh" || event.currentTarget.value === "local-browse") {
+                const value = event.currentTarget.value;
+                event.currentTarget.value = modelSelectionValue(thread.modelSelection);
+                if (value === "local-refresh") void refreshLocalModels(); else void browseChatModel();
+                return;
+              }
+              thread.modelSelection = parseModelSelection(event.currentTarget.value);
+              thread.modelSelectionError = null;
+              releaseMessage = "";
+              updateAssistantConversation();
+              void persistConversation(thread);
+            }}>
+            <option value="">{configuredLabel}</option>
+            {#if view.modelSelection && !embeddedSelection && !selectedModel && "modelId" in view.modelSelection}
+              <option value={modelSelectionValue(view.modelSelection)}>Unavailable: {view.modelSelection.modelId}</option>
+            {/if}
+            <optgroup label="Local — on this computer">
+              {#if embeddedSelection && !localModels.some(model => model.localModelPath === embeddedSelection?.localModelPath)}
+                <option value={modelSelectionValue(embeddedSelection)}>{provider.detail}</option>
+              {/if}
+              {#each localModels as model (model.localModelPath)}
+                <option value={modelSelectionValue({ localModelPath: model.localModelPath })}>{model.name}</option>
+              {/each}
+              <option value="local-browse">Choose GGUF file…</option>
+              <option value="local-refresh">Refresh local models</option>
+            </optgroup>
+            {#each modelSettings.connections as connection (connection.id)}
+              <optgroup label={`Network — ${connection.name}`}>
+                {#each connection.models as model (model.id)}
+                  <option value={modelSelectionValue({ connectionId: connection.id, modelId: model.id })}>{model.name || model.id}</option>
+                {/each}
+              </optgroup>
+            {/each}
+          </select>
+        </label>
+        {#if selectedModel?.model.owned_by === "spark-model-gateway"}
+          <button type="button" class="text-button" disabled={busy || releasing}
+            title="Release only this conversation's Spark reservation; other conversations remain protected"
+            onclick={releaseReservation}>{releasing ? "Releasing…" : "Release reservation"}</button>
+        {/if}
         <label class="context-choice"><span class="control-label">Notes context</span>
           <select aria-label="Context" title={cycleTitle(`Notes to include: ${view.contextLabel}`, cycleKeys.context)}
             aria-keyshortcuts={cycleAria(cycleKeys.context)}
@@ -756,11 +915,16 @@
           </select>
         </label>
         <div class="send-actions">
-          {#key thread.graphPath}
+          {#if selectedModel || embeddedSelection}
+            <button type="button" class="quiet-button" title={embeddedSelection
+              ? `${provider.detail}. Uses the shared local worker and existing acceleration settings. Loads when you send.`
+              : `${provider.detail}. Requests go only to this endpoint. A cold model may take several minutes to load.`}
+              onclick={onOpenSettings}>{embeddedSelection ? "Embedded model" : "Server model"}</button>
+          {:else}{#key thread.graphPath}
             <AssistantDiagnostics bind:this={diagnostics} {active} running={busy} {provider} {connected} {checking}
               noNotesExcludesHistory={view.context.kind === "none" && view.messages.length > 0}
               onNotice={updateModelNotice} {onOpenSettings} />
-          {/key}
+          {/key}{/if}
           {#if workflowRun || running || planning}
             <button type="button" class="send-button stop-button"
               aria-label={workflowRun ? "Stop analysis" : "Stop"} title={workflowRun ? "Stop analysis" : planning ? "Stop planning" : "Stop generating"}
@@ -772,7 +936,7 @@
             <button class="send-button" type="submit"
               aria-label={applyingPlan ? "Saving changes" : "Send"}
               title={applyingPlan ? "Saving reviewed changes" : "Send message (Enter)"}
-              disabled={!view.draft.trim() || !connected || checking || (scopeUnavailable && !requestedWorkflow) || busy}>
+              disabled={!view.draft.trim() || !connected || checking || !modelsLoaded || (scopeUnavailable && !requestedWorkflow) || busy}>
               {#if applyingPlan}
                 <svg width="18" height="18" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="8" stroke-dasharray="12 6" /></svg>
               {:else}
@@ -784,7 +948,7 @@
       </div>
     </form>
     {#if requestedWorkflow || workflowRun}
-      <p class="mode-hint">Analysis uses your configured model without web searches. Large scopes require multiple model requests.</p>
+      <p class="mode-hint">Analysis uses the selected Chat model without web searches. Large scopes require multiple model requests.</p>
     {:else if view.mode !== "answer"}
       <p class="mode-hint">{assistantModes[view.mode].description}</p>
     {/if}
