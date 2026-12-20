@@ -343,7 +343,7 @@
             type="button"
             class="swatch"
             class:active={color === c && tool === "pen"}
-            style="background:{c}"
+            style="background:{dark ? (DARK_INK[c] ?? c) : c}"
             aria-label="Ink color {c}"
             onclick={() => { color = c; tool = "pen"; }}
           ></button>
