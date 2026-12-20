@@ -354,11 +354,39 @@ jobs:
           (Get-Content ui/src-tauri/tauri.conf.json) -replace '"version": "\d+\.\d+\.\d+"', $jsonVersionLine | Set-Content ui/src-tauri/tauri.conf.json
           (Get-Content ui/package.json) -replace '"version": "\d+\.\d+\.\d+"', $jsonVersionLine | Set-Content ui/package.json
 
-      - name: Install Vulkan SDK
-        uses: humbletim/install-vulkan-sdk@v1.2
+      - name: Cache Windows Vulkan SDK installer
+        uses: actions/cache@v4
         with:
-          version: 1.4.341.0
-          cache: true
+          path: vulkan_sdk.exe
+          key: Windows-vulkan-sdk-1.4.341.0
+
+      - name: Install Vulkan SDK
+        shell: pwsh
+        run: |
+          $sdkVersion = "1.4.341.0"
+          $sdkDir = (Join-Path $env:GITHUB_WORKSPACE "VULKAN_SDK") -replace '\\', '/'
+          if (-not (Test-Path "vulkan_sdk.exe")) {
+            $url = "https://sdk.lunarg.com/sdk/download/$sdkVersion/windows/vulkan_sdk.exe?Human=true"
+            curl.exe -fSL --retry 3 --retry-delay 5 -o vulkan_sdk.exe $url
+            if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          }
+          New-Item -ItemType Directory -Force -Path $sdkDir | Out-Null
+          $proc = Start-Process -FilePath (Resolve-Path "vulkan_sdk.exe") `
+            -ArgumentList @("--root", $sdkDir, "--accept-licenses", "--default-answer", "--confirm-command", "install") `
+            -Wait -PassThru -NoNewWindow
+          if ($proc.ExitCode -ne 0) { exit $proc.ExitCode }
+          foreach ($rel in @("Bin/glslc.exe", "Include/vulkan/vulkan.h", "Lib/vulkan-1.lib")) {
+            $full = Join-Path $sdkDir $rel
+            if (-not (Test-Path $full)) {
+              Write-Error "Missing expected Vulkan SDK file after install: $full"
+              Get-ChildItem -Path $sdkDir | Format-Table Name, Mode
+              exit 1
+            }
+          }
+          & (Join-Path $sdkDir "Bin/glslc.exe") --version
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          "VULKAN_SDK=$sdkDir" | Out-File -FilePath $env:GITHUB_ENV -Encoding utf8 -Append
+          "$sdkDir/Bin" | Out-File -FilePath $env:GITHUB_PATH -Encoding utf8 -Append
 
       # Ninja has none of the Visual Studio generator's built-in toolchain
       # discovery, so put cl.exe and the Windows SDK on PATH first. This has to
