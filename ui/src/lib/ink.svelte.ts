@@ -60,10 +60,10 @@ export type InkPoint = { x: number; y: number; pressure: number };
 export type InkTool = "pen" | "eraser";
 export type InkStroke = { tool: InkTool; color: string; width: number; points: InkPoint[] };
 
-/** Pen pressure maps to 55%..130% of the base width; mice and fingers report 0 or 0.5. */
+/** Pen pressure maps to 30%..170% of the base width; mice and fingers report 0 or 0.5. */
 export function strokeWidthAt(base: number, pressure: number): number {
   const p = pressure > 0 && pressure !== 0.5 ? pressure : 0.5;
-  return base * (0.55 + Math.min(1, p) * 0.75);
+  return base * (0.3 + Math.min(1, p) * 1.4);
 }
 
 /** The lowest y a drawing reaches, plus padding, so exported images drop the empty page below. */

@@ -151,6 +151,7 @@ Press the pen icon (**Write**) at the top of a page, or type `/draw` in a block,
 
 - Pick **Pen**, **Eraser** or **Scroll**, a color and a thickness. **Undo** and **Redo** (Ctrl/Cmd+Z) step through strokes. **More space** adds room below.
 - Once a pen touches the screen, **Pen only** turns on so a resting palm does not mark the page. Switch to **Scroll** to move around with a finger.
+- **Pressure** (on by default) makes strokes thicker the harder the pen presses, so you can sketch with varied line weight. Turn it off for a constant line width.
 - The **guide** drop-down overlays lines, wide lines, a math grid or dots to write on. Guides are only a visual aid and are not saved with the drawing.
 - **Insert** saves the drawing as an ordinary PNG image in the graph's assets and places it at the caret (or at the end of the page), with the caret on the line below. Empty space below your last mark is cropped.
 - The canvas follows your theme: on a dark theme the page is dark and ink is light so you can see it. Saved drawings are stored with a white page and dark ink.

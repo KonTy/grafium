@@ -49,6 +49,7 @@
   let color = $state(COLORS[0]);
   let width = $state(WIDTHS[1]);
   let penOnly = $state(false);
+  let pressure = $state(true);
   let cssWidth = $state(900);
   let cssHeight = $state(PAGE_STEP);
   let saving = $state(false);
@@ -156,7 +157,7 @@
 
   function pointFrom(event: PointerEvent) {
     const rect = liveRect ?? canvas!.getBoundingClientRect();
-    return { x: event.clientX - rect.left, y: event.clientY - rect.top, pressure: event.pressure };
+    return { x: event.clientX - rect.left, y: event.clientY - rect.top, pressure: pressure ? event.pressure : 0 };
   }
 
   function onPointerDown(event: PointerEvent) {
@@ -382,6 +383,9 @@
         <button type="button" onclick={clearAll} disabled={strokes.length === 0}>Clear</button>
         <button type="button" onclick={addSpace}>More space</button>
       </div>
+      <label class="ink-check" title="Stroke width follows how hard the pen presses">
+        <input type="checkbox" bind:checked={pressure} /> Pressure
+      </label>
       <label class="ink-check" title="Ignore touches from your palm once a pen is detected">
         <input type="checkbox" bind:checked={penOnly} /> Pen only
       </label>
