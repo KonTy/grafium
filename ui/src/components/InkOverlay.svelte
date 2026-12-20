@@ -174,9 +174,32 @@
     if (c) paint(c, live, dpr);
   }
 
+  // Opt-in latency probe: delivery = time from the hardware timestamp to our handler,
+  // work = time spent painting, gap = time between move events, batch = coalesced events.
+  let lagStats = $state(false);
+  let lagText = $state("");
+  const lag = { delivery: [] as number[], work: [] as number[], gap: [] as number[], batch: [] as number[], last: 0, shown: 0 };
+
+  function lagSample(event: PointerEvent, handlerStart: number, batch: number) {
+    const now = performance.now();
+    lag.delivery.push(handlerStart - event.timeStamp);
+    lag.work.push(now - handlerStart);
+    if (lag.last) lag.gap.push(handlerStart - lag.last);
+    lag.batch.push(batch);
+    lag.last = handlerStart;
+    if (now - lag.shown < 1000 || lag.gap.length < 5) return;
+    lag.shown = now;
+    const avg = (a: number[]) => a.reduce((x, y) => x + y, 0) / a.length;
+    const max = (a: number[]) => Math.max(...a);
+    lagText = `deliver ${avg(lag.delivery).toFixed(1)}/${max(lag.delivery).toFixed(0)}ms  paint ${avg(lag.work).toFixed(1)}/${max(lag.work).toFixed(0)}ms  gap ${avg(lag.gap).toFixed(1)}/${max(lag.gap).toFixed(0)}ms  batch ${avg(lag.batch).toFixed(1)}  ${event.pointerType} dpr ${dpr}`;
+    console.info("[ink-lag]", lagText);
+    lag.delivery = []; lag.work = []; lag.gap = []; lag.batch = [];
+  }
+
   function onPointerMove(event: PointerEvent) {
     if (!live || event.pointerId !== livePointer) return;
     event.preventDefault();
+    const handlerStart = lagStats ? performance.now() : 0;
     const events = event.getCoalescedEvents?.() ?? [event];
     const c = ctx();
     if (!c) return;
@@ -196,6 +219,7 @@
       c.stroke();
       prev = next;
     }
+    if (lagStats) lagSample(event, handlerStart, events.length);
   }
 
   function onPointerEnd(event: PointerEvent) {
@@ -389,6 +413,9 @@
       <label class="ink-check" title="Ignore touches from your palm once a pen is detected">
         <input type="checkbox" bind:checked={penOnly} /> Pen only
       </label>
+      <label class="ink-check" title="Show pen latency numbers while drawing">
+        <input type="checkbox" bind:checked={lagStats} /> Lag stats
+      </label>
       <div class="ink-spacer"></div>
       <button type="button" onclick={cancel}>Cancel</button>
       <button type="button" onclick={() => insert(true)} disabled={!canSave || saving} title="Save the drawing and turn the handwriting into text">
@@ -398,6 +425,7 @@
         {saving ? "Saving…" : request.edit ? "Save" : "Insert"}
       </button>
     </div>
+    {#if lagStats}<div class="ink-lag">{lagText || "Draw to measure (avg/max)"}</div>{/if}
     <div class="ink-scroller" bind:this={scroller}>
       <div class="ink-stage" style="width:{cssWidth}px;height:{cssHeight}px">
       <canvas
@@ -416,6 +444,18 @@
 {/if}
 
 <style>
+  .ink-lag {
+    position: absolute;
+    left: 8px;
+    bottom: 8px;
+    z-index: 5;
+    padding: 4px 8px;
+    font: 12px monospace;
+    background: rgba(0, 0, 0, 0.75);
+    color: #fff;
+    border-radius: 4px;
+    pointer-events: none;
+  }
   .ink-stage {
     position: relative;
   }
