@@ -47,13 +47,13 @@
   }
   :global(.fc-ink-bar) {
     position: absolute;
-    right: 8px;
+    right: 6px;
     display: flex;
-    gap: 8px;
+    gap: 6px;
   }
   :global(.fc-ink-edit) {
-    width: 40px;
-    height: 40px;
+    width: 36px;
+    height: 36px;
     font-weight: 600;
     display: flex;
     align-items: center;
@@ -69,11 +69,8 @@
     box-shadow: 0 1px 4px rgba(0, 0, 0, 0.4);
     user-select: none;
   }
-  :global(.fc-ink-bar.top) {
-    top: 12px;
-  }
   :global(.fc-ink-bar.bottom) {
-    bottom: 12px;
+    bottom: 6px;
   }
   :global(.fc-ink-edit:hover),
   :global(.fc-ink-edit:focus-visible) {

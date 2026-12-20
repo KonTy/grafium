@@ -508,13 +508,13 @@ renderer.image = function ({ href, title, text }: { href: string; title?: string
   const markdownSrcAttr = ` data-markdown-src="${escapeHtml(href)}"`;
   const imgHtml = `<img class="fc-img" loading="lazy" decoding="async" fetchpriority="low" data-image-index="${index}"${markdownSrcAttr}${srcAttr} alt="${alt}"${titleAttr}${sizeAttrs}>`;
   if (isGraphAsset && text === "handwriting") {
-    // Visible edit handles at two corners: touch has no discoverable right-click.
+    // Visible edit handles at the bottom corner: touch has no discoverable right-click.
     const bar = (corner: string) =>
       `<span class="fc-ink-bar ${corner}">` +
       `<span class="fc-ink-edit" data-ink-action="edit" role="button" tabindex="0" aria-label="Edit drawing" title="Edit drawing">\u270E</span>` +
       `<span class="fc-ink-edit" data-ink-action="convert" role="button" tabindex="0" aria-label="Convert handwriting to text" title="Convert handwriting to text">Aa</span>` +
       `</span>`;
-    return `<span class="fc-ink">${imgHtml}${bar("top")}${bar("bottom")}</span>`;
+    return `<span class="fc-ink">${imgHtml}${bar("bottom")}</span>`;
   }
   return imgHtml;
 };

@@ -37,6 +37,8 @@ fn model_dir(app: &tauri::AppHandle) -> Option<PathBuf> {
     let mut candidates = Vec::new();
     if let Ok(dir) = app.path().app_data_dir() {
         candidates.push(dir.join(MODEL_DIR));
+        // Android reports the app's data root; the unpacked model is in its `files` folder.
+        candidates.push(dir.join("files").join(MODEL_DIR));
     }
     // Local deploys keep the model beside the executable.
     if let Some(dir) = std::env::current_exe().ok().and_then(|p| p.parent().map(|d| d.to_path_buf())) {
