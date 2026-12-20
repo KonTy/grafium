@@ -24,6 +24,23 @@
     "#15803d": "#4ade80",
   };
   const WIDTHS = [2, 4, 8];
+  const GUIDES = [
+    { id: "none", label: "No guide" },
+    { id: "lines", label: "Lined" },
+    { id: "wide", label: "Wide lines" },
+    { id: "grid", label: "Grid (math)" },
+    { id: "dots", label: "Dots" },
+  ];
+  let guide = $state("none");
+  const guideStyle = $derived.by(() => {
+    const c = dark ? "rgba(255,255,255,0.16)" : "rgba(0,0,80,0.14)";
+    const line = (n: number) => `linear-gradient(to bottom, transparent ${n - 1}px, ${c} ${n - 1}px) 0 0/100% ${n}px`;
+    if (guide === "lines") return `background:${line(32)}`;
+    if (guide === "wide") return `background:${line(48)}`;
+    if (guide === "grid") return `background:${line(28)},${line(28).replace("to bottom", "to right").replace("100% 28px", "28px 100%")}`;
+    if (guide === "dots") return `background:radial-gradient(circle, ${c} 1.5px, transparent 2px) 0 0/28px 28px`;
+    return "";
+  });
   const PAGE_STEP = 900;
 
   let scroller: HTMLDivElement | undefined = $state();
@@ -356,6 +373,9 @@
           </button>
         {/each}
       </div>
+      <select class="ink-guide" bind:value={guide} aria-label="Writing guide" title="Writing guide (not saved with the drawing)">
+        {#each GUIDES as g (g.id)}<option value={g.id}>{g.label}</option>{/each}
+      </select>
       <div class="ink-group">
         <button type="button" onclick={undo} disabled={strokes.length === 0}>Undo</button>
         <button type="button" onclick={redoStroke} disabled={redo.length === 0}>Redo</button>
@@ -375,6 +395,7 @@
       </button>
     </div>
     <div class="ink-scroller" bind:this={scroller}>
+      <div class="ink-stage" style="width:{cssWidth}px;height:{cssHeight}px">
       <canvas
         bind:this={canvas}
         class:hand={tool === "hand"}
@@ -384,11 +405,29 @@
         onpointerup={onPointerEnd}
         onpointercancel={onPointerEnd}
       ></canvas>
+      {#if guide !== "none"}<div class="ink-guide-layer" style={guideStyle}></div>{/if}
+      </div>
     </div>
   </div>
 {/if}
 
 <style>
+  .ink-stage {
+    position: relative;
+  }
+  .ink-guide-layer {
+    position: absolute;
+    inset: 0;
+    pointer-events: none;
+  }
+  .ink-guide {
+    min-height: 40px;
+    padding: 0 8px;
+    border: 1px solid var(--border);
+    border-radius: 6px;
+    background: var(--bg-primary);
+    color: var(--text-primary);
+  }
   .ink-overlay {
     position: fixed;
     inset: 0;
