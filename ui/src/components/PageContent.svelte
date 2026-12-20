@@ -12,7 +12,6 @@
   import UnifiedPageEditor from "./UnifiedPageEditor.svelte";
   import CollectionMembers from "./CollectionMembers.svelte";
   import PageMenu from "./PageMenu.svelte";
-  import { openInk } from "../lib/ink.svelte";
   import {
     listBlocks,
     createBlock,
@@ -3222,15 +3221,6 @@
       {/if}
     </div>
     <div class="page-heading-actions">
-      <button
-        class="prototype-toggle icon-action"
-        type="button"
-        onclick={() => openInk({ pageId: page.id, pageTitle: page.title })}
-        title="Write or draw by hand with a stylus"
-        aria-label="Write or draw by hand"
-      >
-        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 20h9" /><path d="M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4Z" /></svg>
-      </button>
       {#if !compact}
         <PageMenu
           {collectionStatus}

@@ -147,7 +147,7 @@ to be, and a right-click on something with nothing to offer shows no menu.
 
 ## Write or draw by hand
 
-Press the pen icon (**Write**) at the top of a page, or type `/draw` in a block, to open a full-screen canvas for your stylus.
+Press the pen icon (**Write**) in the top toolbar while a page is open, or type `/draw` in a block, to open a full-screen canvas for your stylus.
 
 - Pick **Pen**, **Eraser** or **Scroll**, a color and a thickness. **Undo** and **Redo** (Ctrl/Cmd+Z) step through strokes. **More space** adds room below.
 - Once a pen touches the screen, **Pen only** turns on so a resting palm does not mark the page. Switch to **Scroll** to move around with a finger.

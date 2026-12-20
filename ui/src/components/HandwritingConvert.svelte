@@ -37,6 +37,11 @@
       try {
         const result = await recognizeHandwriting(current.path, await modelsDir());
         if (id !== run) return;
+        if (/^[\d\W_]{0,2}$/.test(result.text.trim())) {
+          message = "Could not read this handwriting. Try writing larger, with more space between lines, then convert again.";
+          phase = "failed";
+          return;
+        }
         text = result.text;
         phase = "review";
         queueMicrotask(() => area?.focus());

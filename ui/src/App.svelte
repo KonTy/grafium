@@ -22,6 +22,7 @@
   import { loadReaderPlaybackPreferences } from "./lib/readerPlaybackPreferences";
   import { readerShortcut } from "./lib/readerHotkeys";
   import TitleBar from "./components/TitleBar.svelte";
+  import { openInk } from "./lib/ink.svelte";
   import Toaster from "./components/Toaster.svelte";
   import ContextMenuHost from "./components/ContextMenuHost.svelte";
   import InkOverlay from "./components/InkOverlay.svelte";
@@ -2510,6 +2511,7 @@
       onZoomIn={() => adjustUiZoom(1)}
       onZoomOut={() => adjustUiZoom(-1)}
       onZoomReset={resetUiZoom}
+      onStartInk={currentView === "page" && currentPage ? () => openInk({ pageId: currentPage!.id, pageTitle: currentPage!.title }) : null}
     />
   {/if}
   <PrivateReaderToolbar onOpen={bookId => { void openPrivateBook(bookId); }} />
