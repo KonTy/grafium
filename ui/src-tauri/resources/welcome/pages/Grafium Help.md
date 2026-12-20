@@ -12,6 +12,7 @@ separate graph.
 - [[Help - Journal]]
 - [[Help - Graph]]
 - [[Help - Flashcards]]
+- [[Help - Games]] - arithmetic, blocks, Dual N-back, memory trails, and patterns
 - [[Help - Tasks]]
 - [[Help - Library]] - private media, recent pile, favorites, resume, and bookmarks
 - [[Help - Studies]] - learning plans linking Library, graph notes, and flashcards

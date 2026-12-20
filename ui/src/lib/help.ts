@@ -5,6 +5,7 @@ export type HelpContext =
   | "graph"
   | "flashcards"
   | "iq"
+  | "games"
   | "tasks"
   | "studies"
   | "chat"
@@ -24,6 +25,7 @@ const HELP_PAGES: Record<HelpContext, string> = {
   graph: "Help - Graph",
   flashcards: "Help - Flashcards",
   iq: "Help - IQ Assessments",
+  games: "Help - Games",
   tasks: "Help - Tasks",
   studies: "Help - Studies",
   chat: "Help - Chat",

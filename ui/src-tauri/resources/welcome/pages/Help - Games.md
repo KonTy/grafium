@@ -1,0 +1,154 @@
+# Games
+
+Open **Games** in the sidebar, or **More > Games** on a phone. Choose a game
+and use **All games** to return. Press **F1** here for these rules.
+All games run offline. There are no accounts, ads, social scores, downloads,
+external speech services, or copied commercial test questions.
+
+## Number Rush
+
+A run lasts 90 seconds of active play, with three lives. Enter an answer and
+press **Enter / Check**, or use the on-screen keypad. **Next** continues after
+a mistake; the correct answer is shown first. Five correct answers unlock each
+level: addition, subtraction, multiplication, division, then mixed operations
+with larger ranges. Subtraction is nonnegative; division always has a nonzero
+divisor and an integer answer.
+
+Each correct answer earns 10 points per current level, plus twice the current
+streak (capped at a 20-point bonus). Mistakes reset the streak and cost a life.
+The clock pauses when Grafium loses focus or becomes hidden; press **Resume**
+to continue. **Pause** or **F1** also stops the clock. The timer still runs while a
+wrong answer is being explained.
+
+## Block Bloom
+
+An original 8 by 8 block-placement puzzle. Pieces do not fall or rotate.
+Select one of three pieces, then tap a board cell for the top-left corner of
+its bounding box. Dragging from the tray also works. A preview shows whether
+the placement fits. The entire piece must be inside the board without overlap.
+
+Keyboard: **1-3** selects a tray slot; focus the board and use **arrow keys**
+to move, **Enter / Space** to place, and **Escape** to deselect.
+Fill a complete row or column to clear it. Both axes clear simultaneously.
+Use all three pieces to receive a fresh tray. The run ends when none of the
+remaining pieces fits anywhere. **New board** asks before discarding a run.
+
+A move earns one point per placed square, plus 10 times the square of the
+number of lines cleared. Consecutive clearing moves add a 5-point bonus per
+extra move in the clear streak; a move without a clear resets it.
+
+## Dual N-back
+
+Choose **1-back** through **4-back**. A square and an independently chosen
+tone appear every three seconds. Compare each to the cue **N steps ago**,
+not necessarily the previous cue:
+
+- **Position / A**: press if the position matches.
+- **Tone / L**: press if the tone matches.
+- Press both if both match; press neither if neither matches.
+
+For example, at 2-back, compare cue 3 with cue 1, cue 4 with cue 2, and so on.
+The first N cues are warm-up and cannot be answered. There are then 20 scored
+cues, including six matches per channel. Buttons latch for the current cue;
+holding a key does not submit repeated responses. The square is visible for
+500 ms, but responses stay open until the next cue.
+
+Use headphones or speakers at a comfortable volume. This is a **position +
+synthesized tone variant**, not the spoken-letter task used in some studies.
+Eight local sine tones need no audio assets or speech download. If audio
+cannot start, an error is shown instead of silently running a visual-only task.
+Grafium cannot detect whether your speakers are muted.
+
+The result shows hits, misses, and false alarms for each channel. The score is
+the mean of each channel's hit rate and correct-rejection rate, expressed as
+**balanced accuracy**. Always pressing, or never pressing, scores 50%, not a
+high score just because non-matches are common. Records are separate for each N.
+Changing N after a run does not rescore that completed run.
+Leaving focus or opening **F1** help interrupts the block; restarting uses fresh cues and the
+incomplete block has no score.
+
+## Memory Trail
+
+Three modes have separate records:
+
+- **Forward path**: replay the highlighted positions in order.
+- **Reverse path**: replay them in reverse order.
+- **Digits**: remember the digits, then enter them in order.
+
+Use the large grid buttons or keys **1-9**. The spatial grid is numbered
+left-to-right, top-to-bottom. During recall, **Undo last / Backspace** removes
+the last entry before completing the sequence. A completed answer is submitted
+automatically. Correct recall lengthens the next sequence; mistakes shorten
+it, to a minimum of two, and cost a life. A run ends after eight rounds or
+three mistakes. The record is the longest sequence recalled correctly.
+There is no recall timer. If focus is lost or **F1** is opened during presentation, restart that
+round with a new sequence without losing a life.
+
+These are original span-practice games inspired by spatial and digit span
+tasks. The regular grid, generated sequences and progression are not a
+standardized Corsi or clinical digit-span administration.
+
+## Pattern Lab
+
+Ten untimed, original generated puzzles alternate number series with dot
+matrices. Choose one answer; the intended rule is then explained. Later
+number series use alternating steps, growing gaps, or doubling plus a constant.
+For matrices, read each row left-to-right: the third tile combines the first
+two. Early puzzles overlay all dots; later puzzles remove shared dots.
+Each correct answer earns 10 points plus twice the zero-based puzzle number.
+The maximum is 190 points. No hint or answer is shown before committing.
+Finite patterns can admit other rules; explanations describe the generator's
+intended rule, not a uniquely proven continuation.
+
+## Records, privacy and leaving a game
+
+Only personal high scores are saved, automatically when they improve. They
+are per installation, independent of graphs, in **games.json** in Grafium's
+configuration directory. Include this file in a settings backup. No games or
+records are added to your notes, synced to a leaderboard, or used for IQ
+estimation. Separate difficulty/mode records must not be compared as if they
+were the same task.
+
+Active boards and unfinished rounds are temporary: leaving Games or selecting
+**All games** discards them, not saved records. Save/load errors stay visible
+with **Retry**. If saving fails, keep Games open and retry before leaving.
+Reduced-motion system preferences disable decorative animations.
+
+## Research and scope
+
+These games let you practice working-memory updating, serial/spatial recall,
+mental arithmetic and pattern recognition. Improvements on a practiced task
+are useful feedback, but these scores are **not IQ or diagnostic measures**.
+Broader transfer to everyday memory or intelligence is not established by
+playing these particular games.
+
+- [Jaeggi et al. (2008)](https://pmc.ncbi.nlm.nih.gov/articles/PMC2383929/)
+  studied adaptive dual n-back with spatial locations and auditory letters.
+  Their positive early transfer findings motivate the task family, not a
+  guarantee for this tone-based implementation.
+- [Soveri et al. (2017)](https://doi.org/10.3758/s13423-016-1217-0)
+  reviewed n-back training: transfer was strongest to other n-back tasks,
+  with much smaller effects outside that task.
+- [Melby-Lervag, Redick and Hulme (2016)](https://pmc.ncbi.nlm.nih.gov/articles/PMC4968033/)
+  reviewed 87 publications / 145 comparisons, finding task-specific and
+  short-term effects but no convincing broad transfer against active controls.
+- [Kessels et al. (2000)](https://europepmc.org/abstract/MED/11296689)
+  describes standardized Corsi block-tapping as a visuospatial span measure;
+  Memory Trail deliberately uses its own layout and scoring, not those norms.
+
+Game code, generated puzzles and effects are original. Block Bloom uses
+familiar placement mechanics, not Aura-Square code or assets; that repository
+requires written permission for reuse.
+
+## Adding or removing games (contributors)
+
+Each game is an independent lazy-loaded Svelte component with a pure engine.
+Add or remove its entry in **ui/src/lib/gameRegistry.ts**; the catalog and
+loader follow that registry without changing navigation or the native backend.
+The shared props supply records and an **onScore** callback. Declare stable
+record IDs for every comparable mode, report nonnegative integer scores, and
+update this F1 page with the rules. Do not reuse a retired record ID for
+different scoring. Removed games' records are preserved; removing a module
+never deletes user scores. Keep generated visuals and audio small, stop
+timers/audio on unmount, and test the game through the catalog as well as its
+engine.

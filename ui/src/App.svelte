@@ -77,6 +77,7 @@
   const loadGraphView3D = lazyComponent(() => import("./components/GraphView3D.svelte"));
   const loadStatistics = lazyComponent(() => import("./components/Statistics.svelte"));
   const loadFlashcardReview = lazyComponent(() => import("./components/FlashcardReview.svelte"));
+  const loadGames = lazyComponent(() => import("./components/Games.svelte"));
   const loadChatView = lazyComponent(() => import("./components/ChatView.svelte"));
   const loadSettings = lazyComponent(() => import("./components/Settings.svelte"));
   const loadJobsView = lazyComponent(() => import("./components/JobsView.svelte"));
@@ -236,7 +237,7 @@
     return undefined;
   }
 
-  type View = "page" | "journal" | "all-pages" | "flashcards" | "statistics" | "studies" | "library" | "chat" | "settings" | "graph" | "jobs";
+  type View = "page" | "journal" | "all-pages" | "flashcards" | "games" | "statistics" | "studies" | "library" | "chat" | "settings" | "graph" | "jobs";
 
   let currentView: View = $state("page");
   let studyGraphPath = $state("");
@@ -805,6 +806,9 @@
     if (currentView === "flashcards") {
       return { kind: "flashcards", scrollTop: currentScrollTop() };
     }
+    if (currentView === "games") {
+      return { kind: "games", scrollTop: currentScrollTop() };
+    }
     if (currentView === "statistics") {
       return { kind: "statistics", scrollTop: currentScrollTop() };
     }
@@ -938,6 +942,10 @@
   async function navigateToHistoryEntry(entry: HistoryEntry) {
     ++studyNavigation;
     await finishStudy();
+    if (entry.kind === "games") {
+      await navigateToPage("__games__", false, true, entry);
+      return;
+    }
     if (entry.kind === "studies") {
       await navigateToPage("__studies__", false, true, entry);
       return;
@@ -1362,6 +1370,7 @@
           "all-pages": "search",
           graph: "graph",
           flashcards: "flashcards",
+          games: "games",
           statistics: "tasks",
           studies: "studies",
           library: "library",
@@ -1700,7 +1709,7 @@
   type SavedLocation =
     | { kind: "page"; title: string }
     | { kind: "journal" }
-    | { kind: "all-pages" | "flashcards" | "statistics" | "studies" | "library" | "chat" | "settings" | "graph" | "jobs" | "notifications" };
+    | { kind: "all-pages" | "flashcards" | "games" | "statistics" | "studies" | "library" | "chat" | "settings" | "graph" | "jobs" | "notifications" };
 
   function saveLastLocation() {
     try {
@@ -1712,6 +1721,7 @@
       } else if (
         currentView === "all-pages" ||
         currentView === "flashcards" ||
+        currentView === "games" ||
         currentView === "statistics" ||
         currentView === "studies" ||
         currentView === "library" ||
@@ -1777,6 +1787,10 @@
         }
         if (saved.kind === "flashcards") {
           await navigateToPage("__flashcards__");
+          return;
+        }
+        if (saved.kind === "games") {
+          await navigateToPage("__games__");
           return;
         }
         if (saved.kind === "statistics") {
@@ -1937,6 +1951,16 @@
         pushHistoryEntry({ kind: "graph", scrollTop: 0 });
       }
       await tick();
+      return;
+    }
+    if (target === "__games__") {
+      currentView = "games";
+      currentPage = null;
+      error = null;
+      loading = false;
+      if (!skipHistory) pushHistoryEntry({ kind: "games", scrollTop: 0 });
+      await tick();
+      if (restoreEntry) restoreHistoryState(restoreEntry);
       return;
     }
     if (target === "__flashcards__") {
@@ -2637,6 +2661,12 @@
       <LazyView load={loadFlashcardReview} name="flashcards">
         {#snippet children(FlashcardReview)}
           <FlashcardReview onNavigate={handleNavigate} />
+        {/snippet}
+      </LazyView>
+    {:else if currentView === "games"}
+      <LazyView load={loadGames} name="games">
+        {#snippet children(Games)}
+          <Games />
         {/snippet}
       </LazyView>
     {:else if currentView === "settings"}

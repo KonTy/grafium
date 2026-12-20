@@ -6,7 +6,7 @@ use std::fs::{self, Metadata, OpenOptions};
 use std::io::{self, Write};
 use std::path::{Component, Path};
 
-const SEED_VERSION: u8 = 94;
+const SEED_VERSION: u8 = 95;
 
 struct Resource {
     path: &'static str,
@@ -61,6 +61,7 @@ const RESOURCES: &[Resource] = &[
     resource!("pages/Help - Journal.md"),
     resource!("pages/Help - Graph.md"),
     resource!("pages/Help - Flashcards.md"),
+    resource!("pages/Help - Games.md"),
     resource!("pages/Help - Tasks.md"),
     resource!("pages/Help - Studies.md"),
     resource!("pages/Help - Library.md"),

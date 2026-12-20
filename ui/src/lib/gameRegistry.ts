@@ -1,0 +1,40 @@
+import type { Component } from "svelte";
+import { lazyComponent } from "./lazy";
+import type { GameRecords } from "./games";
+
+export interface GameProps {
+  previousBest: number;
+  records: Readonly<GameRecords>;
+  onScore: (score: number, recordId?: string) => void;
+}
+export interface GameDefinition {
+  id: string;
+  title: string;
+  tag: string;
+  description: string;
+  symbol: string;
+  accent: string;
+  recordIds: readonly string[];
+  recordLabel: string;
+  load: () => Promise<{ default: Component<GameProps> }>;
+}
+
+// Each game owns its engine and UI; this registry is the only shell wiring.
+// Retired IDs stay in games.json and must never be reused for a different score.
+export const GAME_REGISTRY: readonly GameDefinition[] = [
+  { id: "arithmetic", title: "Number Rush", tag: "SPEED + PRECISION", description: "90 seconds. Three lives. Climb from sums to mixed arithmetic.",
+    symbol: "×", accent: "#818cf8", recordIds: ["arithmetic"], recordLabel: "Best score",
+    load: lazyComponent(() => import("../components/games/ArithmeticGame.svelte")) },
+  { id: "blocks", title: "Block Bloom", tag: "MAKE ROOM FOR MORE", description: "Place pieces, clear rows and columns, and build a streak.",
+    symbol: "▦", accent: "#34d399", recordIds: ["blocks"], recordLabel: "Best score",
+    load: lazyComponent(() => import("../components/games/BlockGame.svelte")) },
+  { id: "nback", title: "Dual N-back", tag: "LISTEN + LOCATE", description: "Track positions and synthesized tones, one to four steps back.",
+    symbol: "◉", accent: "#38bdf8", recordIds: ["nback-1", "nback-2", "nback-3", "nback-4"], recordLabel: "Best % · N1 / N2 / N3 / N4",
+    load: lazyComponent(() => import("../components/games/NBackGame.svelte")) },
+  { id: "span", title: "Memory Trail", tag: "WATCH. REMEMBER. REPLAY.", description: "Recall spatial paths, reverse paths, and digit sequences.",
+    symbol: "⌘", accent: "#fb7185", recordIds: ["span-spatial", "span-reverse", "span-digits"], recordLabel: "Best span · forward / reverse / digits",
+    load: lazyComponent(() => import("../components/games/SpanGame.svelte")) },
+  { id: "patterns", title: "Pattern Lab", tag: "FIND THE HIDDEN RULE", description: "Original number sequences and visual dot-matrix puzzles.",
+    symbol: "∴", accent: "#fbbf24", recordIds: ["patterns"], recordLabel: "Best score",
+    load: lazyComponent(() => import("../components/games/PatternGame.svelte")) },
+];

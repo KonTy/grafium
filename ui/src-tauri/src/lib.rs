@@ -1424,6 +1424,8 @@ pub fn run() {
             commands::tasks::backfill_task_completions,
             commands::assistant::handle_assistant_command,
             commands::flashcards::list_flashcards_due,
+            commands::games::games_get_records,
+            commands::games::games_save_record,
             commands::flashcards::list_flashcard_topics,
             commands::flashcards::list_all_flashcards,
             commands::flashcards::update_flashcard_review,

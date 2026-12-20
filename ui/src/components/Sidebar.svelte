@@ -274,6 +274,10 @@
       </svg>
       <span>Flashcards</span>
     </button>
+    <button class="nav-item" class:active={currentView === "games"} onclick={() => onNavigate("__games__")} title="Games" aria-label="Games">
+      <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><rect x="2" y="6" width="20" height="14" rx="5"></rect><path d="M7 10v6m-3-3h6m6-2h.01M19 15h.01M9 6V3h6"></path></svg>
+      <span>Games</span>
+    </button>
     <button class="nav-item" class:active={currentView === "chat"} onclick={() => onNavigate("__chat__")} title={shortcutTitle("Chat", "go-chat")} aria-keyshortcuts={shortcutAria("go-chat")} aria-label="Chat">
       <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
         <path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"></path>

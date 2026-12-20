@@ -8,7 +8,7 @@
  */
 
 export type NavIconName =
-  | "journal" | "tasks" | "library" | "studies" | "pages" | "graph" | "flashcards" | "chat" | "jobs" | "settings"
+  | "journal" | "tasks" | "library" | "studies" | "pages" | "graph" | "flashcards" | "games" | "chat" | "jobs" | "settings"
   | "new" | "panel" | "media" | "books" | "folder" | "reindex" | "more";
 
 export interface MobileNavDestination {
@@ -31,6 +31,7 @@ export const MOBILE_NAV_DESTINATIONS: readonly MobileNavDestination[] = [
   { view: "all-pages", label: "All Pages", barLabel: "Pages", target: "__all_pages__", icon: "pages" },
   { view: "graph", label: "Graph View", target: "__graph__", icon: "graph" },
   { view: "flashcards", label: "Flashcards", target: "__flashcards__", icon: "flashcards" },
+  { view: "games", label: "Games", target: "__games__", icon: "games" },
   { view: "chat", label: "Chat", target: "__chat__", icon: "chat" },
   { view: "jobs", label: "Jobs", target: "__jobs__", icon: "jobs" },
   { view: "settings", label: "Settings", target: "__settings__", icon: "settings" },

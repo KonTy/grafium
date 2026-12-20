@@ -1,0 +1,101 @@
+import { invoke } from "@tauri-apps/api/core";
+
+export type GameRecords = Record<string, number>;
+export const loadGameRecords = () => invoke<GameRecords>("games_get_records");
+export const saveGameRecord = (game: string, score: number) =>
+  invoke<GameRecords>("games_save_record", { game, score });
+
+export interface ArithmeticQuestion { left: number; right: number; operation: "+" | "−" | "×" | "÷"; answer: number }
+export const mathLevel = (correct: number) => 1 + Math.floor(correct / 5);
+export const levelLabel = (level: number) =>
+  level === 1 ? "Addition" : level === 2 ? "Subtraction" : level === 3 ? "Multiplication"
+    : level === 4 ? "Division" : "Mixed arithmetic";
+
+export function arithmeticQuestion(level: number, random = Math.random): ArithmeticQuestion {
+  const integer = (min: number, max: number) => min + Math.floor(random() * (max - min + 1));
+  const operation = level === 1 ? "+" : level === 2 ? "−" : level === 3 ? "×" : level === 4 ? "÷"
+    : (["+", "−", "×", "÷"] as const)[integer(0, 3)];
+  const range = Math.min(100, 10 + Math.max(0, level - 4) * 10);
+  let left = integer(1, level === 1 ? 10 : range);
+  let right = integer(1, level === 1 ? 10 : range);
+  if (operation === "−") [left, right] = [Math.max(left, right), Math.min(left, right)];
+  if (operation === "×" || operation === "÷") {
+    left = integer(2, Math.min(25, 12 + Math.max(0, level - 5)));
+    right = integer(2, Math.min(25, 12 + Math.max(0, level - 5)));
+    if (operation === "÷") left *= right;
+  }
+  return { left, right, operation, answer: operation === "+" ? left + right
+    : operation === "−" ? left - right : operation === "×" ? left * right : left / right };
+}
+
+export const BOARD_SIZE = 8;
+export type Cell = readonly [number, number];
+export interface BlockShape { name: string; cells: readonly Cell[] }
+export interface BlockPiece { shape: number; color: number }
+export interface BlockState { board: number[]; tray: (BlockPiece | null)[]; score: number; combo: number }
+
+// Original fixed-orientation pieces. Coordinates are row, column.
+export const BLOCK_SHAPES: readonly BlockShape[] = [
+  { name: "Single", cells: [[0, 0]] },
+  { name: "Horizontal pair", cells: [[0, 0], [0, 1]] },
+  { name: "Vertical pair", cells: [[0, 0], [1, 0]] },
+  { name: "Horizontal three", cells: [[0, 0], [0, 1], [0, 2]] },
+  { name: "Vertical three", cells: [[0, 0], [1, 0], [2, 0]] },
+  { name: "Horizontal four", cells: [[0, 0], [0, 1], [0, 2], [0, 3]] },
+  { name: "Vertical four", cells: [[0, 0], [1, 0], [2, 0], [3, 0]] },
+  { name: "Horizontal five", cells: [[0, 0], [0, 1], [0, 2], [0, 3], [0, 4]] },
+  { name: "Vertical five", cells: [[0, 0], [1, 0], [2, 0], [3, 0], [4, 0]] },
+  { name: "Square", cells: [[0, 0], [0, 1], [1, 0], [1, 1]] },
+  { name: "Large square", cells: [[0, 0], [0, 1], [0, 2], [1, 0], [1, 1], [1, 2], [2, 0], [2, 1], [2, 2]] },
+  { name: "Corner down", cells: [[0, 0], [1, 0], [1, 1]] },
+  { name: "Corner up", cells: [[0, 0], [0, 1], [1, 1]] },
+  { name: "Long corner", cells: [[0, 0], [1, 0], [2, 0], [2, 1]] },
+  { name: "Reverse corner", cells: [[0, 1], [1, 1], [2, 0], [2, 1]] },
+  { name: "Tee", cells: [[0, 0], [0, 1], [0, 2], [1, 1]] },
+  { name: "Zigzag", cells: [[0, 1], [0, 2], [1, 0], [1, 1]] },
+];
+
+export function placementCells(piece: BlockPiece, anchor: number): number[] {
+  if (!Number.isInteger(anchor) || anchor < 0 || anchor >= 64) return [];
+  const row = Math.floor(anchor / BOARD_SIZE), col = anchor % BOARD_SIZE;
+  const shape = BLOCK_SHAPES[piece.shape];
+  if (!shape || shape.cells.some(([r, c]) => row + r >= BOARD_SIZE || col + c >= BOARD_SIZE)) return [];
+  return shape.cells.map(([r, c]) => (row + r) * BOARD_SIZE + col + c);
+}
+export function canPlace(board: readonly number[], piece: BlockPiece, anchor: number): boolean {
+  const cells = placementCells(piece, anchor);
+  return cells.length > 0 && cells.every(index => board[index] === 0);
+}
+export const pieceFits = (board: readonly number[], piece: BlockPiece) => board.some((_, i) => canPlace(board, piece, i));
+export const blocksOver = (state: BlockState) => !state.tray.some(p => p && pieceFits(state.board, p));
+
+export function dealBlocks(board: readonly number[], random = Math.random): BlockPiece[] {
+  const eligible = BLOCK_SHAPES.flatMap((_, shape) => pieceFits(board, { shape, color: 1 }) ? [shape] : []);
+  return Array.from({ length: 3 }, (_, i) => ({
+    shape: i === 0 && eligible.length ? eligible[Math.floor(random() * eligible.length)] : Math.floor(random() * BLOCK_SHAPES.length),
+    color: 1 + Math.floor(random() * 6),
+  }));
+}
+export function newBlocks(random = Math.random): BlockState {
+  const board = Array<number>(64).fill(0);
+  return { board, tray: dealBlocks(board, random), score: 0, combo: 0 };
+}
+export interface BlockMove { state: BlockState; cleared: number[]; lines: number; points: number }
+export function placeBlock(state: BlockState, slot: number, anchor: number, random = Math.random): BlockMove | null {
+  const piece = state.tray[slot];
+  if (!piece || !canPlace(state.board, piece, anchor)) return null;
+  const board = [...state.board];
+  const cells = placementCells(piece, anchor);
+  for (const index of cells) board[index] = piece.color;
+  const rows = Array.from({ length: 8 }, (_, r) => r).filter(r => board.slice(r * 8, r * 8 + 8).every(Boolean));
+  const cols = Array.from({ length: 8 }, (_, c) => c).filter(c => Array.from({ length: 8 }, (_, r) => board[r * 8 + c]).every(Boolean));
+  // Detect both axes before clearing, so intersections clear simultaneously.
+  const cleared = board.flatMap((_, i) => rows.includes(Math.floor(i / 8)) || cols.includes(i % 8) ? [i] : []);
+  for (const index of cleared) board[index] = 0;
+  const lines = rows.length + cols.length;
+  const combo = lines ? state.combo + 1 : 0;
+  const points = cells.length + lines * lines * 10 + (lines ? (combo - 1) * 5 : 0);
+  let tray = state.tray.map((p, i) => i === slot ? null : p);
+  if (tray.every(p => p === null)) tray = dealBlocks(board, random);
+  return { state: { board, tray, score: state.score + points, combo }, cleared, lines, points };
+}

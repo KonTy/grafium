@@ -24,6 +24,10 @@ const HELP_PAGES: &[(&str, &str)] = &[
         include_str!("../../resources/welcome/pages/Help - IQ Assessments.md"),
     ),
     (
+        "games",
+        include_str!("../../resources/welcome/pages/Help - Games.md"),
+    ),
+    (
         "tasks",
         include_str!("../../resources/welcome/pages/Help - Tasks.md"),
     ),
@@ -80,6 +84,15 @@ pub fn help_get_page(context: String) -> Result<String, String> {
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn games_help_covers_each_game_records_and_research() {
+        let page = super::help_get_page("games".into()).unwrap();
+        for phrase in ["Number Rush", "Block Bloom", "Dual N-back", "Memory Trail", "Pattern Lab",
+            "games.json", "balanced accuracy", "PMC4968033", "gameRegistry.ts"] {
+            assert!(page.contains(phrase), "Games help missing {phrase}");
+        }
+    }
+
     #[test]
     fn iq_help_explains_deviation_norms_and_unverified_estimates() {
         let page = super::help_get_page("iq".into()).unwrap();

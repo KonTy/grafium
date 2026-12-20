@@ -8,6 +8,7 @@ pub mod editing;
 pub mod favorites;
 pub mod flashcards;
 pub mod graph;
+pub mod games;
 pub mod help;
 pub mod jobs;
 pub mod knowledge;

@@ -36,6 +36,7 @@ import guideHelp from "../../src-tauri/resources/welcome/pages/Help - Grafium Gu
 import spellSettingsSource from "../components/SpellcheckSettings.svelte?raw";
 import { SUGGESTION_LIMIT } from "./spellcheck";
 import iqHelp from "../../src-tauri/resources/welcome/pages/Help - IQ Assessments.md?raw";
+import gamesHelp from "../../src-tauri/resources/welcome/pages/Help - Games.md?raw";
 
 const api = vi.hoisted(() => ({ invoke: vi.fn().mockResolvedValue("AI help") }));
 vi.mock("@tauri-apps/api/core", () => ({ invoke: api.invoke }));
@@ -48,6 +49,19 @@ function rightClickMenuSection(): string {
 }
 
 describe("contextual help", () => {
+  it("routes Games, history and saved views to its bundled rules and research", async () => {
+    expect(helpPageTitle("games")).toBe("Help - Games");
+    expect(isHelpContext("games")).toBe(true);
+    for (const phrase of ['target === "__games__"', 'saved.kind === "games"', 'entry.kind === "games"', 'games: "games"']) {
+      expect(appSource).toContain(phrase);
+    }
+    expect(helpIndex).toContain("[[Help - Games]]");
+    for (const phrase of ["Number Rush", "Block Bloom", "Dual N-back", "Memory Trail", "Pattern Lab", "balanced accuracy", "games.json", "gameRegistry.ts", "not IQ", "PMC4968033"]) {
+      expect(gamesHelp).toContain(phrase);
+    }
+    await loadHelpPage("games");
+    expect(api.invoke).toHaveBeenCalledWith("help_get_page", { context: "games" });
+  });
   it("routes IQ assessments to the norm conditions and scoring limitations", async () => {
     expect(helpPageTitle("iq")).toBe("Help - IQ Assessments");
     expect(isHelpContext("iq")).toBe(true);

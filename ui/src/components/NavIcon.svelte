@@ -32,6 +32,9 @@
     <rect x="2" y="4" width="20" height="16" rx="2"></rect>
     <path d="M12 8v8"></path>
     <path d="M8 12h8"></path>
+  {:else if name === "games"}
+    <rect x="2" y="6" width="20" height="14" rx="5"></rect>
+    <path d="M7 10v6m-3-3h6m6-2h.01M19 15h.01M9 6V3h6"></path>
   {:else if name === "chat"}
     <path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"></path>
   {:else if name === "jobs"}

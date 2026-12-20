@@ -95,7 +95,7 @@ describe("More menu", () => {
     await openMenu();
     expect(menuItems().map(text)).toEqual([
       "New Page",
-      "Graph View", "Flashcards", "Chat", "Jobs", "Settings",
+      "Graph View", "Flashcards", "Games", "Chat", "Jobs", "Settings",
       "Knowledge Panel", "Import Media", "Import Books", "Open Graph", "New Graph", "Re-index Graph (Manual)",
     ]);
   });

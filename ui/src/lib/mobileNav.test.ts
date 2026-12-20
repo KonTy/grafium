@@ -37,7 +37,7 @@ describe("phone navigation", () => {
       "Journal", "Tasks", "Library", "Studies", "Pages",
     ]);
     expect(mobileMoreDestinations.map((item) => item.label)).toEqual([
-      "Graph View", "Flashcards", "Chat", "Jobs", "Settings",
+      "Graph View", "Flashcards", "Games", "Chat", "Jobs", "Settings",
     ]);
     expect([...mobileBarDestinations, ...mobileMoreDestinations]).toEqual([...MOBILE_NAV_DESTINATIONS]);
   });
