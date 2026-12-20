@@ -6,10 +6,12 @@
     inkContentHeight,
     inkState,
     insertInkImage,
+    insertInkText,
     strokeWidthAt,
     type InkStroke,
     type InkTool,
   } from "../lib/ink.svelte";
+  import { convertHandwriting } from "../lib/handwriting.svelte";
   import { describeError, showToast } from "../lib/toast.svelte";
 
   const COLORS = ["#1a1a1a", "#1d4ed8", "#b91c1c", "#15803d"];
@@ -38,6 +40,7 @@
   let livePointer: number | null = null;
   let dpr = 1;
   let context: CanvasRenderingContext2D | null = null;
+  let contextOwner: HTMLCanvasElement | null = null;
   let liveRect: DOMRect | null = null;
   let dark = $state(false);
   let paper = $state("#ffffff");
@@ -50,7 +53,11 @@
   function ctx() {
     if (!canvas) return null;
     // desynchronized paints straight to the screen, skipping a compositor frame of ink lag.
-    context ??= canvas.getContext("2d", { alpha: false, desynchronized: true });
+    // The canvas element is recreated each time the overlay opens, so the cached context must follow it.
+    if (contextOwner !== canvas) {
+      contextOwner = canvas;
+      context = canvas.getContext("2d", { alpha: false, desynchronized: true });
+    }
     return context;
   }
 
@@ -228,7 +235,7 @@
     return new Uint8Array(await blob.arrayBuffer());
   }
 
-  async function insert() {
+  async function insert(toText = false) {
     if (!request || !canSave || saving) return;
     saving = true;
     try {
@@ -238,6 +245,7 @@
       await tick();
       if (target.edit) await target.edit.onSaved(path);
       else insertInkImage(target, path);
+      if (toText) convertHandwriting({ path, onAccept: (text) => insertInkText(target, text) });
     } catch (error) {
       showToast(`Could not save the drawing: ${describeError(error)}`, "error");
     } finally {
@@ -351,7 +359,10 @@
       </label>
       <div class="ink-spacer"></div>
       <button type="button" onclick={cancel}>Cancel</button>
-      <button type="button" class="primary" onclick={insert} disabled={!canSave || saving}>
+      <button type="button" onclick={() => insert(true)} disabled={!canSave || saving} title="Save the drawing and turn the handwriting into text">
+        Turn to text
+      </button>
+      <button type="button" class="primary" onclick={() => insert()} disabled={!canSave || saving}>
         {saving ? "Saving…" : request.edit ? "Save" : "Insert"}
       </button>
     </div>

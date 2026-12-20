@@ -156,6 +156,7 @@ Press the pen icon (**Write**) at the top of a page, or type `/draw` in a block,
 - **Edit a drawing:** press the pencil button at the top-right or bottom-right of a saved drawing (the **Aa** button next to it converts the handwriting to text), or long-press (right-click) it and choose **Edit Drawing…**, add more strokes, then **Save**. The same menu offers **Convert Handwriting to Text…** and **Delete Image**. Saved drawings display in light ink on dark themes.
 - **Add to Studies** now lives in the page's **…** menu.
 - Because it is a normal image, **Delete Image** and **Save Image As...** work on it too.
+- **Turn to text** (next to Insert) saves the drawing and opens the text conversion right away.
 - **Convert to text:** right-click the drawing (long-press with a stylus or finger) and choose **Convert Handwriting to Text…**. Recognition runs entirely on this device, with no network, and happens after you write, not while you write. Every line shows up in a box so you can fix mistakes before pressing **Insert text**, which adds it as a paragraph below the drawing. The drawing stays. A full page can take a few minutes on a tablet; the dialog shows progress.
 - The recognizer reads English line by line. Write on separate lines with a little space between them, and keep a drawing to a page or less for the best results. Neat writing reads better, so check the text before you rely on it.
 

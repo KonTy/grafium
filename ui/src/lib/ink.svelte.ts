@@ -37,6 +37,17 @@ export function insertInkImage(request: InkRequest, path: string): void {
   dispatchEditPageEnd({ pageId: request.pageId, pageTitle: request.pageTitle, insert: markdown });
 }
 
+/** Places recognized text where the writer was, after the drawing inserted just before it. */
+export function insertInkText(request: InkRequest, text: string): void {
+  const body = `${text.trim()}\n`;
+  const view = activeEditorView();
+  if (view) {
+    insertAtCursor(view, body);
+    return;
+  }
+  dispatchEditPageEnd({ pageId: request.pageId, pageTitle: request.pageTitle, insert: body });
+}
+
 export type InkPoint = { x: number; y: number; pressure: number };
 export type InkTool = "pen" | "eraser";
 export type InkStroke = { tool: InkTool; color: string; width: number; points: InkPoint[] };
