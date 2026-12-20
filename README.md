@@ -10,6 +10,7 @@ A local-first notebook for ideas that deserve more than a place to sit.
 Write, connect, plan, study, and explore your knowledge without giving up your files.
 
 [Download](https://github.com/KonTy/grafium/releases/latest) ·
+[What's new](#whats-new-in-v00252) ·
 [Get started](#start-with-one-idea) ·
 [Feature reference](#feature-reference) ·
 [Build from source](#build-from-source)
@@ -19,6 +20,15 @@ Write, connect, plan, study, and explore your knowledge without giving up your f
 ![Grafium's Welcome graph: an editable, linked introduction to the notebook](docs/images/grafium-welcome.png)
 
 *The screenshots in this README use only the included Welcome graph, never personal notes.*
+
+## What's new in v0.0.252
+
+- **Stylus ink canvas & offline handwriting-to-text:** Write or draw on any page or journal entry with pressure sensitivity, ruled/grid/dot guides, palm rejection, dark-theme ink adaptation, and opt-in pen latency stats. Convert handwritten drawings to text 100% offline with a bundled, swappable TrOCR model (`handwriting-model` in your local models folder).
+- **Personal handwriting training & inline review:** Turn-to-text now opens inline directly below your drawing so you can scroll and compare before choosing **Insert text** or **Insert & delete drawing**. **Learn from my edits** and **Train on my writing** save line crops, raw `(x, y, t, pressure)` strokes, and instant word corrections under `knowledge/handwriting/` (carried automatically by USB/WebDAV sync), plus `scripts/train-handwriting-lora.py` to fine-tune a personal TrOCR model on Desktop and sync it back to your tablet.
+- **Offline Games & memory practice:** New modular offline **Games** view with Arithmetic, Block/Spatial, N-Back, Pattern, and Span practice modes, complete with contextual F1 help.
+- **My Books writing workspace:** Dedicated shelf, manuscript, codex, plot, premise, story map (timeline, who meets, universe, checks), Brainstorm AI tab, prompt library, writing styles, and EPUB export straight into your Library.
+- **Cleaner AI & model settings:** Unified **Enable AI features** toggle, role-based Chat / Search / Transcription / Scanned PDFs tabs, shared local models folder, network embedding endpoints, in-app Whisper model download, and a fix for a Whisper abort-callback segfault.
+- **Image cleanup & Android improvements:** Delete images from pages with automatic unused-asset trash cleanup, restored geolocation plugin for long-press location insert, reproducible APK audit tooling, and Android Private Reader & location hardening.
 
 ## Start with one idea
 
