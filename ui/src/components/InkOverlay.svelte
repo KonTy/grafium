@@ -1,6 +1,6 @@
 <script lang="ts">
   import { onMount, tick } from "svelte";
-  import { readAssetDataUrl, saveClipboardImage } from "../lib/api";
+  import { getPage, readAssetDataUrl, saveClipboardImage } from "../lib/api";
   import {
     closeInk,
     inkContentHeight,
@@ -11,6 +11,7 @@
     type InkStroke,
     type InkTool,
   } from "../lib/ink.svelte";
+  import { assetBaseDirFor, cleanAssetPath } from "../lib/markdown";
   import { convertHandwriting } from "../lib/handwriting.svelte";
   import { describeError, showToast } from "../lib/toast.svelte";
 
@@ -235,6 +236,13 @@
     return new Uint8Array(await blob.arrayBuffer());
   }
 
+  async function graphPathFor(ref: string, pageId?: string): Promise<string> {
+    const dir = pageId ? assetBaseDirFor((await getPage({ id: pageId })).file_path) : "";
+    const rel = ref.replace(/^\/+/, "");
+    if (rel.startsWith("../")) return cleanAssetPath(rel);
+    return dir ? `${dir}/${rel.replace(/^\.\//, "")}` : rel;
+  }
+
   async function insert(toText = false) {
     if (!request || !canSave || saving) return;
     saving = true;
@@ -245,7 +253,7 @@
       await tick();
       if (target.edit) await target.edit.onSaved(path);
       else insertInkImage(target, path);
-      if (toText) convertHandwriting({ path, onAccept: (text) => insertInkText(target, text) });
+      if (toText) convertHandwriting({ path: await graphPathFor(path, request.pageId), onAccept: (text) => insertInkText(target, text) });
     } catch (error) {
       showToast(`Could not save the drawing: ${describeError(error)}`, "error");
     } finally {
