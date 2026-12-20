@@ -53,7 +53,10 @@
     const body = text.trim();
     run++;
     closeHandwriting();
-    if (!body) return;
+    if (!body) {
+      showToast("No text was recognized in the drawing.");
+      return;
+    }
     try {
       await current.onAccept(body);
     } catch (e) {

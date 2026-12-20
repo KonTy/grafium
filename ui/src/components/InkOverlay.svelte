@@ -253,7 +253,7 @@
       await tick();
       if (target.edit) await target.edit.onSaved(path);
       else insertInkImage(target, path);
-      if (toText) convertHandwriting({ path: await graphPathFor(path, request.pageId), onAccept: (text) => insertInkText(target, text) });
+      if (toText) convertHandwriting({ path: await graphPathFor(path, request.pageId), onAccept: (text) => insertInkText(target, text, path) });
     } catch (error) {
       showToast(`Could not save the drawing: ${describeError(error)}`, "error");
     } finally {

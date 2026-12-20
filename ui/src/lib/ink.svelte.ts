@@ -37,11 +37,19 @@ export function insertInkImage(request: InkRequest, path: string): void {
   dispatchEditPageEnd({ pageId: request.pageId, pageTitle: request.pageTitle, insert: markdown });
 }
 
-/** Places recognized text where the writer was, after the drawing inserted just before it. */
-export function insertInkText(request: InkRequest, text: string): void {
+/** Places recognized text on the line below the drawing it was read from. */
+export function insertInkText(request: InkRequest, text: string, path?: string): void {
   const body = `${text.trim()}\n`;
   const view = activeEditorView();
   if (view) {
+    const name = path?.split("/").pop();
+    const doc = view.state.doc;
+    const at = name ? doc.toString().indexOf(name) : -1;
+    if (at >= 0) {
+      const line = doc.lineAt(at);
+      view.dispatch({ changes: { from: line.to, insert: `\n${body}` } });
+      return;
+    }
     insertAtCursor(view, body);
     return;
   }
