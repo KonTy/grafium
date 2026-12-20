@@ -297,11 +297,13 @@ class PrivateReaderService : MediaSessionService() {
     player.playbackParameters = PlaybackParameters(rate, 1f)
     player.playWhenReady = true
     val manager = getSystemService(android.app.NotificationManager::class.java)
-    if (android.os.Build.VERSION.SDK_INT >= 26) manager.createNotificationChannel(android.app.NotificationChannel(
-      "private_reader_preparing", "Private reader preparation", android.app.NotificationManager.IMPORTANCE_LOW))
-    startForeground(1001, androidx.core.app.NotificationCompat.Builder(this, "private_reader_preparing")
-      .setSmallIcon(android.R.drawable.ic_media_play).setContentTitle("Grafium private reader")
-      .setContentText("Preparing offline narration").setOngoing(true).build())
+    if (ReaderPolicy.notificationPermissionGranted(this)) {
+      if (android.os.Build.VERSION.SDK_INT >= 26) manager.createNotificationChannel(android.app.NotificationChannel(
+        "private_reader_preparing", "Private reader preparation", android.app.NotificationManager.IMPORTANCE_LOW))
+      startForeground(1001, androidx.core.app.NotificationCompat.Builder(this, "private_reader_preparing")
+        .setSmallIcon(android.R.drawable.ic_media_play).setContentTitle("Grafium private reader")
+        .setContentText("Preparing offline narration").setOngoing(true).build())
+    }
     val pending = ReaderNarrator(this, { ordinal, file, _, first ->
       if (narrator == null) return@ReaderNarrator
       val uri = android.net.Uri.fromFile(file)

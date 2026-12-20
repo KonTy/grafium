@@ -1,5 +1,6 @@
 package com.grafium.app
 
+import android.Manifest
 import android.content.Intent
 import android.graphics.Color
 import android.graphics.drawable.ColorDrawable
@@ -11,12 +12,14 @@ import android.provider.DocumentsContract
 import android.provider.Settings
 import android.webkit.JavascriptInterface
 import android.webkit.WebView
-import android.window.OnBackInvokedDispatcher
+import androidx.activity.OnBackPressedCallback
 import androidx.activity.result.ActivityResultLauncher
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.annotation.RequiresApi
 import androidx.core.view.ViewCompat
 import androidx.core.view.WindowInsetsCompat
 import java.io.File
+import java.util.ArrayDeque
 
 class MainActivity : TauriActivity() {
   companion object {
@@ -34,6 +37,11 @@ class MainActivity : TauriActivity() {
   private var readerRestoreRequest: String? = null
   private var readerBridge: PrivateReaderBridge? = null
   private var startupBackground: Int? = null
+  private lateinit var locationPermissionLauncher: ActivityResultLauncher<Array<String>>
+  private lateinit var readerNotificationPermissionLauncher: ActivityResultLauncher<String>
+  private var androidLocation: AndroidLocation? = null
+  private var pendingLocation: AndroidLocation.Request? = null
+  private val pendingReaderNotificationActions = ArrayDeque<() -> Unit>()
 
   /**
    * Repaints the window with the background Grafium last resolved, written by
@@ -78,6 +86,24 @@ class MainActivity : TauriActivity() {
       readerRestoreRequest = null
       if (id != null) readerBridge?.selectedRestore(id, if (result.resultCode == RESULT_OK) result.data?.data else null)
     }
+    locationPermissionLauncher = registerForActivityResult(
+      ActivityResultContracts.RequestMultiplePermissions()
+    ) {
+      val request = pendingLocation
+      if (request == null) return@registerForActivityResult
+      if (AndroidLocation.hasAnyPermission(this)) {
+        startAndroidLocation(request)
+      } else {
+        completeAndroidLocation(request.id, null, "Location permission was not granted.")
+      }
+    }
+    readerNotificationPermissionLauncher = registerForActivityResult(
+      ActivityResultContracts.RequestPermission()
+    ) {
+      val actions = pendingReaderNotificationActions.toList()
+      pendingReaderNotificationActions.clear()
+      actions.forEach { action -> action() }
+    }
 
     ViewCompat.setOnApplyWindowInsetsListener(window.decorView) { view, windowInsets ->
       val insets = windowInsets.getInsets(WindowInsetsCompat.Type.statusBars())
@@ -85,13 +111,11 @@ class MainActivity : TauriActivity() {
       windowInsets
     }
 
-    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
-      onBackInvokedDispatcher.registerOnBackInvokedCallback(
-        OnBackInvokedDispatcher.PRIORITY_DEFAULT
-      ) {
+    onBackPressedDispatcher.addCallback(this, object : OnBackPressedCallback(true) {
+      override fun handleOnBackPressed() {
         dispatchBackToGrafium()
       }
-    }
+    })
 
     folderPickerLauncher = registerForActivityResult(ActivityResultContracts.OpenDocumentTree()) { uri: Uri? ->
       if (uri != null) {
@@ -127,6 +151,7 @@ class MainActivity : TauriActivity() {
     // white flash on top of a dark theme.
     startupBackground?.let { webView.setBackgroundColor(it) }
     webView.addJavascriptInterface(FolderPickerBridge(), "FolderPickerBridge")
+    webView.addJavascriptInterface(AndroidLocationBridge(), "GrafiumLocationBridge")
     webView.addJavascriptInterface(PrintBridge(this, webView), "GrafiumPrintBridge")
     readerBridge = PrivateReaderBridge(this, webView, { id ->
       check(readerLocationRequest == null) { "PICKER_ALREADY_OPEN" }
@@ -157,15 +182,13 @@ class MainActivity : TauriActivity() {
   }
 
   override fun onDestroy() {
+    androidLocation?.cancel()
+    pendingLocation = null
+    pendingReaderNotificationActions.clear()
     readerBridge?.destroy()
     readerBridge = null
     webViewRef = null
     super.onDestroy()
-  }
-
-  @Suppress("DEPRECATION")
-  override fun onBackPressed() {
-    dispatchBackToGrafium()
   }
 
   private fun dispatchBackToGrafium() {
@@ -205,6 +228,106 @@ class MainActivity : TauriActivity() {
           startActivity(Intent(Settings.ACTION_MANAGE_ALL_FILES_ACCESS_PERMISSION))
         }
       }
+    }
+  }
+
+  inner class AndroidLocationBridge {
+    @JavascriptInterface
+    fun getCurrentPosition(
+      requestId: String,
+      enableHighAccuracy: Boolean,
+      timeoutMillis: Long,
+      maximumAgeMillis: Long
+    ) {
+      runOnUiThread {
+        if (!AndroidLocation.validRequestId(requestId)) {
+          completeAndroidLocation(requestId, null, "Invalid Android location request.")
+          return@runOnUiThread
+        }
+        if (pendingLocation != null) {
+          completeAndroidLocation(
+            requestId,
+            null,
+            "Another Android location request is already running."
+          )
+          return@runOnUiThread
+        }
+        val request = AndroidLocation.Request(
+          requestId,
+          enableHighAccuracy,
+          timeoutMillis.coerceIn(1_000, 30_000),
+          maximumAgeMillis.coerceIn(0, 300_000)
+        )
+        pendingLocation = request
+        if (AndroidLocation.hasAnyPermission(this@MainActivity)) {
+          startAndroidLocation(request)
+        } else {
+          locationPermissionLauncher.launch(
+            arrayOf(
+              Manifest.permission.ACCESS_FINE_LOCATION,
+              Manifest.permission.ACCESS_COARSE_LOCATION
+            )
+          )
+        }
+      }
+    }
+  }
+
+  fun requestReaderNotificationPermission(action: () -> Unit) {
+    runOnUiThread {
+      if (Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU) {
+        action()
+        return@runOnUiThread
+      }
+      val granted = ReaderPolicy.notificationPermissionGranted(this)
+      if (!ReaderPolicy.needsNotificationPermission(Build.VERSION.SDK_INT, granted)) {
+        action()
+        return@runOnUiThread
+      }
+      pendingReaderNotificationActions.addLast(action)
+      if (pendingReaderNotificationActions.size == 1) {
+        launchReaderNotificationPermission()
+      }
+    }
+  }
+
+  @RequiresApi(Build.VERSION_CODES.TIRAMISU)
+  private fun launchReaderNotificationPermission() {
+    readerNotificationPermissionLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
+  }
+
+  private fun startAndroidLocation(request: AndroidLocation.Request) {
+    val location = androidLocation ?: AndroidLocation(applicationContext).also {
+      androidLocation = it
+    }
+    location.request(
+      request,
+      success = { position -> completeAndroidLocation(request.id, position, null) },
+      failure = { error -> completeAndroidLocation(request.id, null, error) }
+    )
+  }
+
+  private fun completeAndroidLocation(
+    requestId: String,
+    position: org.json.JSONObject?,
+    error: String?
+  ) {
+    if (pendingLocation?.id == requestId) pendingLocation = null
+    val payload = org.json.JSONObject().put("ok", position != null)
+    if (position != null) {
+      payload.put("position", position)
+    } else {
+      payload.put("error", error ?: "Android location request failed.")
+    }
+    val id = org.json.JSONObject.quote(requestId)
+    val body = org.json.JSONObject.quote(payload.toString())
+    webViewRef?.post {
+      webViewRef?.evaluateJavascript(
+        "window.__GRAFIUM_LOCATION_CALLBACKS && " +
+          "window.__GRAFIUM_LOCATION_CALLBACKS[$id] && " +
+          "window.__GRAFIUM_LOCATION_CALLBACKS[$id]($body)",
+        null
+      )
     }
   }
 

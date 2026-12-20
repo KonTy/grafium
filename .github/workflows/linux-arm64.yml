@@ -16,6 +16,10 @@ on:
         description: "Version stamped into the packages"
         required: true
         type: string
+      source_epoch:
+        description: "Git commit timestamp for reproducible build stamping"
+        required: false
+        type: string
   workflow_dispatch:
 
 permissions:
@@ -34,6 +38,7 @@ jobs:
         id: version
         env:
           REQUESTED: ${{ inputs.version }}
+          REQUESTED_EPOCH: ${{ inputs.source_epoch }}
         run: |
           set -euo pipefail
           CURRENT=$(grep '^version = ' Cargo.toml | head -1 | sed 's/version = "\(.*\)"/\1/')
@@ -43,6 +48,12 @@ jobs:
             exit 1
           fi
           echo "semver=$VER" >> "$GITHUB_OUTPUT"
+          EPOCH="${REQUESTED_EPOCH:-$(git show -s --format=%ct HEAD)}"
+          if [[ ! "$EPOCH" =~ ^[0-9]+$ ]]; then
+            echo "::error::Invalid source epoch: $EPOCH"
+            exit 1
+          fi
+          echo "SOURCE_DATE_EPOCH=$EPOCH" >> "$GITHUB_ENV"
 
       - name: Apply CI version
         env:

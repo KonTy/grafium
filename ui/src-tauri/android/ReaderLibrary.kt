@@ -1,9 +1,13 @@
 package com.grafium.app
 
+import android.Manifest
 import android.content.Context
+import android.content.pm.PackageManager
 import android.net.Uri
+import android.os.Build
 import android.provider.DocumentsContract
 import android.util.AtomicFile
+import androidx.core.content.ContextCompat
 import org.json.JSONArray
 import org.json.JSONObject
 import java.io.File
@@ -27,6 +31,18 @@ internal object ReaderPolicy {
     }
     return value.toFloat()
   }
+  fun needsNotificationPermission(sdk: Int, granted: Boolean): Boolean =
+    sdk >= Build.VERSION_CODES.TIRAMISU && !granted
+  fun notificationPermissionGranted(context: Context): Boolean =
+    Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU ||
+      ContextCompat.checkSelfPermission(
+        context,
+        Manifest.permission.POST_NOTIFICATIONS
+      ) == PackageManager.PERMISSION_GRANTED
+  fun notificationPermissionState(context: Context): String =
+    if (Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU) "notRequired"
+    else if (notificationPermissionGranted(context)) "granted"
+    else "prompt"
   val audioExtensions = setOf("mp3", "m4a", "m4b", "aac", "ogg", "opus", "flac", "wav")
   fun normalizeLink(kind: String, value: String): String {
     require(kind in setOf("audio", "video", "youtube") && value.length <= 8192 &&

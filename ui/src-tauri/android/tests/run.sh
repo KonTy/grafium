@@ -81,7 +81,7 @@ dependencies {
   testImplementation("org.robolectric:robolectric:4.14.1")
 }
 EOF
-"$root/scripts/prepare-android.sh"
+GRAFIUM_ANDROID_SKIP_FRONTEND_LICENSES=1 "$root/scripts/prepare-android.sh"
 runner=(nice -n 15 "$generated/gradlew" -p "$fixture" testDebugUnitTest --console=plain --max-workers=2 --no-daemon)
 if command -v taskset >/dev/null 2>&1; then
   cpus="$(python3 -c 'import os; print(",".join(map(str, sorted(os.sched_getaffinity(0))[:2])))')"
