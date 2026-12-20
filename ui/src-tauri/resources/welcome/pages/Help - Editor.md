@@ -153,7 +153,7 @@ Press the pen icon (**Write**) in the top toolbar while a page is open, or type 
 - Once a pen touches the screen, **Pen only** turns on so a resting palm does not mark the page. Switch to **Scroll** to move around with a finger.
 - **Pressure** (on by default) makes strokes thicker the harder the pen presses, so you can sketch with varied line weight. Turn it off for a constant line width.
 - **Lag stats** shows live pen latency numbers (average/max milliseconds for delivery, painting and gap between events) while you draw. Use it to tell whether lag comes from the app or the device.
-- The **guide** drop-down overlays lines, wide lines, a math grid or dots to write on. Guides are only a visual aid and are not saved with the drawing.
+- The **guide** drop-down overlays lines, wide lines, a math grid or dots to write on, with compact **− / +** buttons beside it to adjust guideline contrast (saved across sessions). Guides are only a visual aid and are not saved with the drawing.
 - **Insert** saves the drawing as an ordinary PNG image in the graph's assets and places it at the caret (or at the end of the page), with the caret on the line below. Empty space below your last mark is cropped.
 - The canvas follows your theme: on a dark theme the page is dark and ink is light so you can see it. Saved drawings are stored with a white page and dark ink.
 - **Edit a drawing:** press the pencil button at the top-right or bottom-right of a saved drawing (the **Aa** button next to it converts the handwriting to text), or long-press (right-click) it and choose **Edit Drawing…**, add more strokes, then **Save**. The same menu offers **Convert Handwriting to Text…** and **Delete Image**. Saved drawings display in light ink on dark themes.

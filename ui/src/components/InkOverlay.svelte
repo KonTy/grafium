@@ -31,9 +31,29 @@
     { id: "grid", label: "Grid (math)" },
     { id: "dots", label: "Dots" },
   ];
+  const GUIDE_CONTRAST_KEY = "grafium.ink.guideContrast";
+  const GUIDE_MIN = 0.06;
+  const GUIDE_MAX = 0.70;
+  const GUIDE_STEP = 0.08;
+  function loadGuideContrast(): number {
+    try {
+      const raw = Number(localStorage.getItem(GUIDE_CONTRAST_KEY));
+      if (Number.isFinite(raw) && raw >= GUIDE_MIN && raw <= GUIDE_MAX) return raw;
+    } catch {}
+    return 0.22;
+  }
   let guide = $state("none");
+  let guideContrast = $state(loadGuideContrast());
+  function stepGuideContrast(delta: number) {
+    const next = Math.round(Math.min(GUIDE_MAX, Math.max(GUIDE_MIN, guideContrast + delta)) * 100) / 100;
+    guideContrast = next;
+    try {
+      localStorage.setItem(GUIDE_CONTRAST_KEY, String(next));
+    } catch {}
+  }
   const guideStyle = $derived.by(() => {
-    const c = dark ? "rgba(255,255,255,0.16)" : "rgba(0,0,80,0.14)";
+    const a = guideContrast.toFixed(2);
+    const c = dark ? `rgba(255,255,255,${a})` : `rgba(0,0,80,${a})`;
     const line = (n: number) => `linear-gradient(to bottom, transparent ${n - 1}px, ${c} ${n - 1}px) 0 0/100% ${n}px`;
     if (guide === "lines") return `background:${line(32)}`;
     if (guide === "wide") return `background:${line(48)}`;
@@ -398,9 +418,29 @@
           </button>
         {/each}
       </div>
-      <select class="ink-guide" bind:value={guide} aria-label="Writing guide" title="Writing guide (not saved with the drawing)">
-        {#each GUIDES as g (g.id)}<option value={g.id}>{g.label}</option>{/each}
-      </select>
+      <div class="ink-group" role="group" aria-label="Writing guide">
+        <select class="ink-guide" bind:value={guide} aria-label="Writing guide" title="Writing guide (not saved with the drawing)">
+          {#each GUIDES as g (g.id)}<option value={g.id}>{g.label}</option>{/each}
+        </select>
+        {#if guide !== "none"}
+          <button
+            type="button"
+            class="ink-guide-step"
+            onclick={() => stepGuideContrast(-GUIDE_STEP)}
+            disabled={guideContrast <= GUIDE_MIN + 0.001}
+            aria-label="Decrease guide contrast"
+            title="Dimmer guidelines"
+          >−</button>
+          <button
+            type="button"
+            class="ink-guide-step"
+            onclick={() => stepGuideContrast(GUIDE_STEP)}
+            disabled={guideContrast >= GUIDE_MAX - 0.001}
+            aria-label="Increase guide contrast"
+            title="Darker guidelines"
+          >+</button>
+        {/if}
+      </div>
       <div class="ink-group">
         <button type="button" onclick={undo} disabled={strokes.length === 0}>Undo</button>
         <button type="button" onclick={redoStroke} disabled={redo.length === 0}>Redo</button>
@@ -474,6 +514,11 @@
     border-radius: 6px;
     background: var(--bg-primary);
     color: var(--text-primary);
+  }
+  .ink-guide-step {
+    min-width: 34px;
+    padding: 0 8px;
+    font-weight: 600;
   }
   .ink-overlay {
     position: fixed;
