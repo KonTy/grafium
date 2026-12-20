@@ -46,16 +46,23 @@ impl TrOcr {
     }
 
     fn pixels(&self, line: &GrayImage) -> Result<Tensor> {
-        let pad = ((line.height as f32 * 0.15) as u32).max(4);
+        // Darken thin anti-aliased and light-pressure strokes after shrinking to 384x384.
+        const STROKE_GAMMA: f32 = 2.0;
+
+        let pad = ((line.height as f32 * 0.15) as u32).max(2);
         let (w, h) = (line.width + 2 * pad, line.height + 2 * pad);
         let mut data = vec![255u8; (w * h) as usize];
         for y in 0..line.height {
-            let src = (y * line.width) as usize;
+            let s = (y * line.width) as usize;
             let dst = ((y + pad) * w + pad) as usize;
-            data[dst..dst + line.width as usize].copy_from_slice(&line.data[src..src + line.width as usize]);
+            data[dst..dst + line.width as usize].copy_from_slice(&line.data[s..s + line.width as usize]);
         }
         let small = GrayImage::new(w, h, data).resize(self.size as u32, self.size as u32);
-        let plane: Vec<f32> = small.data.iter().map(|&p| p as f32 / 127.5 - 1.0).collect();
+        let plane: Vec<f32> = small
+            .data
+            .iter()
+            .map(|&p| (p as f32 / 255.0).powf(STROKE_GAMMA) * 2.0 - 1.0)
+            .collect();
         let n = self.size * self.size;
         let mut rgb = Vec::with_capacity(3 * n);
         for _ in 0..3 {
@@ -72,13 +79,20 @@ impl LineRecognizer for TrOcr {
         }
         let pixels = self.pixels(line)?;
         let features = self.model.encoder().forward(&pixels)?;
+        let ids = self.decode_greedy(&features)?;
+        Ok(self.text.decode(&ids[1..]))
+    }
+}
+
+impl TrOcr {
+    fn decode_greedy(&mut self, features: &Tensor) -> Result<Vec<u32>> {
         self.model.reset_kv_cache();
         let eos = self.decoder_cfg.eos_token_id;
         let mut ids = vec![self.decoder_cfg.decoder_start_token_id];
         for step in 0..self.max_tokens {
             let from = if step == 0 { 0 } else { ids.len() - 1 };
             let input = Tensor::new(&ids[from..], &self.device)?.unsqueeze(0)?;
-            let logits = self.model.decode(&input, &features, from)?.squeeze(0)?;
+            let logits = self.model.decode(&input, features, from)?.squeeze(0)?;
             let last = logits.get(logits.dim(0)? - 1)?.to_vec1::<f32>()?;
             let next = last
                 .iter()
@@ -91,6 +105,6 @@ impl LineRecognizer for TrOcr {
             }
             ids.push(next);
         }
-        Ok(self.text.decode(&ids[1..]))
+        Ok(ids)
     }
 }

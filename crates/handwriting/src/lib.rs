@@ -62,26 +62,26 @@ pub fn load(dir: &Path) -> Result<(Manifest, Box<dyn LineRecognizer>)> {
     Ok((manifest, engine))
 }
 
-/// Recognise a whole page: split it into lines, read each, and return them
-/// top to bottom. `progress(done, total)` is called after every chunk.
+/// Recognise a whole page: split it into clean per-line crops, read each, and
+/// return them top to bottom. `progress(done, total)` is called after every chunk.
 pub fn recognize_page(
     recognizer: &mut dyn LineRecognizer,
     page: &GrayImage,
     mut progress: impl FnMut(usize, usize),
 ) -> Result<Vec<RecognizedLine>> {
-    let lines = layout::split_lines(page);
+    let lines = layout::extract_lines(page);
     let total: usize = lines.iter().map(|l| l.chunks.len()).sum();
     let mut done = 0;
     let mut out = Vec::new();
     for line in lines {
         let mut words = Vec::new();
         for chunk in &line.chunks {
-            let text = recognizer.recognize(&page.crop(chunk.left, line.top, chunk.right, line.bottom))?;
+            let text = recognizer.recognize(chunk)?;
             done += 1;
             progress(done, total);
-            let text = text.trim();
+            let text = clean_punctuation(text.trim());
             if !text.is_empty() {
-                words.push(text.to_string());
+                words.push(text);
             }
         }
         if !words.is_empty() {
@@ -89,4 +89,29 @@ pub fn recognize_page(
         }
     }
     Ok(out)
+}
+
+/// Remove IAM-style spaces before punctuation (e.g. `"test ,"` -> `"test,"`).
+fn clean_punctuation(input: &str) -> String {
+    let mut out = String::with_capacity(input.len());
+    let chars: Vec<char> = input.chars().collect();
+    for (i, &c) in chars.iter().enumerate() {
+        if c == ' ' && chars.get(i + 1).is_some_and(|n| matches!(n, ',' | '.' | '!' | '?' | ';' | ':')) {
+            continue;
+        }
+        out.push(c);
+    }
+    out
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn clean_punctuation_strips_iam_spaces() {
+        assert_eq!(clean_punctuation("Hello , world !"), "Hello, world!");
+        assert_eq!(clean_punctuation("This is a test . Really ?"), "This is a test. Really?");
+        assert_eq!(clean_punctuation("No extra spaces."), "No extra spaces.");
+    }
 }
