@@ -123,12 +123,19 @@ mod tests {
 
     #[test]
     fn resize_keeps_a_thin_line_visible() {
-        let mut data = vec![255u8; 100 * 100];
-        for x in 0..100 {
-            data[50 * 100 + x] = 0;
+        // A one-pixel line shrunk tenfold retains ink coverage, not its original darkness.
+        for row in 45..55 {
+            let mut data = vec![255u8; 100 * 100];
+            for x in 0..100 {
+                data[row * 100 + x] = 0;
+            }
+            let small = GrayImage::new(100, 100, data).resize(10, 10);
+            let ink: u32 = small.data.iter().map(|&p| u32::from(255 - p)).sum();
+            assert!(
+                ink.abs_diff(255) <= 10,
+                "line at row {row} retained {ink}/255 ink coverage"
+            );
         }
-        let small = GrayImage::new(100, 100, data).resize(10, 10);
-        assert!(small.data.iter().any(|&p| p < 200));
     }
 
     #[test]
