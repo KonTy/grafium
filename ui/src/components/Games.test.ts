@@ -38,6 +38,12 @@ class TestAudio {
 }
 beforeEach(() => {
   saved = {};
+  const storage = new Map<string, string>();
+  vi.stubGlobal("localStorage", {
+    getItem: (key: string) => storage.get(key) ?? null,
+    setItem: (key: string, value: string) => storage.set(key, value),
+    removeItem: (key: string) => storage.delete(key),
+  });
   api.invoke.mockImplementation(async (command: string, args?: { game: string; score: number }) => {
     if (command === "games_get_records") return { ...saved };
     if (command !== "games_save_record" || !args) throw new Error(`Unexpected command ${command}`);
@@ -87,6 +93,31 @@ describe("Games catalog integrated flows", () => {
     vi.useRealTimers();
     await open("Number Rush");
     expect(document.querySelector(".best-badge")?.textContent).toContain("80");
+  });
+
+  it("advances Number Rush immediately when confirmation is off", async () => {
+    localStorage.setItem("grafium.games.numberRush.confirm", "off");
+    await open("Number Rush");
+    click("Start 90-second");
+    const first = document.querySelector<HTMLInputElement>("#math-answer")!;
+    first.value = "2"; first.dispatchEvent(new Event("input", { bubbles: true })); flushSync();
+    expect(document.body.textContent).toContain("1 in a row");
+    expect(document.querySelector<HTMLInputElement>("#math-answer")?.value).toBe("");
+    expect(document.querySelector("form .auto-answer-hint")?.textContent).toBe("Auto-check on");
+  });
+
+  it("keeps a wrong Number Rush answer editable and penalizes only the second try", async () => {
+    localStorage.setItem("grafium.games.numberRush.confirm", "on");
+    await open("Number Rush");
+    click("Start 90-second");
+    answer("9");
+    expect(document.querySelector<HTMLInputElement>("#math-answer")?.disabled).toBe(false);
+    expect(document.body.textContent).toContain("Not quite");
+    answer("9");
+    expect(document.body.textContent).toContain("−5 points");
+    expect(document.querySelector(".game-stats")?.textContent).toContain("Mistakes2");
+    answer("2");
+    expect(document.body.textContent).toContain("1 in a row");
   });
 
   it("keeps a failed record for explicit retry rather than pretending it was saved", async () => {

@@ -12,6 +12,7 @@
   import ResearchSettings from "./ResearchSettings.svelte";
   import PrivateReaderSettings from "./PrivateReaderSettings.svelte";
   import SpellcheckSettings from "./SpellcheckSettings.svelte";
+  import { isNumberRushConfirmEnabled, setNumberRushConfirmEnabled } from "../lib/gamePreferences";
   import { beginSyncRun, endSyncRun } from "../lib/syncActivity.svelte";
   import { runSyncTarget, summarizeSyncResult } from "../lib/sync";
   import {
@@ -50,6 +51,13 @@
   let settingsQuery = $state("");
   let settingsMatchCount = $state(0);
   let locationInsertFormat = $state<LocationInsertFormat>(readLocationInsertFormat());
+  let numberRushConfirm = $state(isNumberRushConfirmEnabled());
+
+  function changeNumberRushConfirm(enabled: boolean) {
+    numberRushConfirm = enabled;
+    setNumberRushConfirmEnabled(enabled);
+    window.dispatchEvent(new CustomEvent("grafium-number-rush-confirm"));
+  }
 
   function setLocationInsertFormat(event: Event) {
     const format = (event.currentTarget as HTMLSelectElement).value as LocationInsertFormat;
@@ -337,6 +345,31 @@
           <option value="coordinates">Plain coordinates</option>
           <option value="geo">Device map link (geo:)</option>
         </select>
+      </div>
+    </div>
+  </details>
+
+  <details class="settings-section" data-help-context="games">
+    <summary class="section-header">
+      <svg class="chevron" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+        <path d="M9 18l6-6-6-6"></path>
+      </svg>
+      <span class="section-title">Games</span>
+    </summary>
+    <div class="section-content">
+      <div class="setting-row">
+        <span class="setting-label">Number Rush answer confirmation</span>
+        <label class="setting-checkbox">
+          <input
+            type="checkbox"
+            checked={numberRushConfirm}
+            onchange={(event) => changeNumberRushConfirm((event.currentTarget as HTMLInputElement).checked)}
+          />
+          <span>Require Enter or Check</span>
+          <SettingsHelp title="Number Rush answer confirmation">
+            <p>When off, Number Rush accepts a correct answer as soon as you enter it and moves to the next calculation. Wrong answers stay editable. The first wrong try on a calculation is free; each additional wrong try costs 5 points, down to zero.</p>
+          </SettingsHelp>
+        </label>
       </div>
     </div>
   </details>

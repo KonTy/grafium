@@ -9,18 +9,22 @@ downloads, external speech services, or copied commercial test questions.
 
 ## Number Rush
 
-A run lasts 90 seconds of active play, with three lives. Enter an answer and
-press **Enter / Check**, or use the on-screen keypad. **Next** continues after
-a mistake; the correct answer is shown first. Five correct answers unlock each
-level: addition, subtraction, multiplication, division, then mixed operations
-with larger ranges. Subtraction is nonnegative; division always has a nonzero
-divisor and an integer answer.
+A run lasts 90 seconds of active play. By default, a correct answer is accepted
+as soon as it is entered, so the next calculation appears immediately. You can
+enable **Number Rush answer confirmation** in **Settings > Games** to require
+**Enter / Check** instead. The on-screen keypad works in either mode.
+
+A wrong answer never locks the input or ends the run. Edit it and try again. The
+first wrong try for each calculation has no score penalty; the second and each
+later wrong try removes 5 points, to a minimum score of zero. Five correct
+answers unlock each level: addition, subtraction, multiplication, division,
+then mixed operations with larger ranges. Subtraction is nonnegative; division
+always has a nonzero divisor and an integer answer.
 
 Each correct answer earns 10 points per current level, plus twice the current
-streak (capped at a 20-point bonus). Mistakes reset the streak and cost a life.
-The clock pauses when Grafium loses focus or becomes hidden; press **Resume**
-to continue. **Pause** or **F1** also stops the clock. The timer still runs while a
-wrong answer is being explained.
+streak (capped at a 20-point bonus). Mistakes reset the streak. The clock pauses
+when Grafium loses focus or becomes hidden; press **Resume** to continue.
+**Pause** or **F1** also stops the clock.
 
 ## Block Bloom
 
