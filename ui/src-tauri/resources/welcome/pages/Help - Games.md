@@ -23,9 +23,11 @@ wrong answer is being explained.
 ## Block Bloom
 
 An original 8 by 8 block-placement puzzle. Pieces do not fall or rotate.
-Select one of three pieces, then tap a board cell for the top-left corner of
-its bounding box. Dragging from the tray also works. A preview shows whether
-the placement fits. The entire piece must be inside the board without overlap.
+Pick up any of the three pieces from the tray and drag it onto the board — a
+floating full-size piece follows your finger or pointer (lifted above your
+finger on touch screens) and snaps to the closest open spot on release. You
+can also tap a piece and then tap a board cell. A preview shows where it will
+land. The entire piece must be inside the board without overlap.
 
 Keyboard: **1-3** selects a tray slot; focus the board and use **arrow keys**
 to move, **Enter / Space** to place, and **Escape** to deselect.

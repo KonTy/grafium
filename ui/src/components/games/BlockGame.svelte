@@ -1,26 +1,74 @@
 <script lang="ts">
-  import { BLOCK_SHAPES, blocksOver, canPlace, newBlocks, placeBlock, placementCells } from "../../lib/games";
+  import { BLOCK_SHAPES, blocksOver, canPlace, newBlocks, placeBlock, placementCells, shapeBounds, snapBlockAnchor } from "../../lib/games";
   let { previousBest, onScore }: { previousBest: number; onScore: (score: number) => void } = $props();
   let game = $state(newBlocks());
   let selected = $state<number | null>(0);
   let cursor = $state<number | null>(null);
   let cleared = $state<number[]>([]);
-  let message = $state("Select a piece, then tap where its top-left corner should go.");
+  let message = $state("Pick up a piece and drag it onto the board, or tap to place.");
   let burst = $state(0);
   let confirmRestart = $state(false);
   let runBest = $state<number | null>(null);
   const best = $derived(runBest ?? previousBest);
   let boardElement: HTMLDivElement | undefined = $state();
   let root: HTMLDivElement | undefined;
-  let dragStart: { x: number; y: number; id: number } | null = null;
-  let dragging = false;
+
+  interface DragState {
+    id: number;
+    slot: number;
+    startX: number;
+    startY: number;
+    x: number;
+    y: number;
+    liftY: number;
+    cellSize: number;
+    gap: number;
+    active: boolean;
+  }
+  let drag = $state<DragState | null>(null);
   let suppressClick = false;
   let clearTimer: ReturnType<typeof setTimeout> | undefined;
   const over = $derived(blocksOver(game));
   const piece = $derived(selected !== null ? game.tray[selected] : null);
+  const dragPiece = $derived(drag?.active ? game.tray[drag.slot] : null);
   const preview = $derived(piece && cursor !== null ? placementCells(piece, cursor) : []);
   const valid = $derived(piece && cursor !== null ? canPlace(game.board, piece, cursor) : false);
   $effect(() => () => { if (clearTimer) clearTimeout(clearTimer); });
+
+  function measureBoardMetrics(): { left: number; top: number; stride: number; cellSize: number; gap: number } | null {
+    if (!boardElement) return null;
+    const rect = boardElement.getBoundingClientRect();
+    const style = getComputedStyle(boardElement);
+    const padLeft = parseFloat(style.paddingLeft) || 8;
+    const padTop = parseFloat(style.paddingTop) || 8;
+    const gap = parseFloat(style.columnGap) || 4;
+    const innerWidth = rect.width - padLeft * 2;
+    const cellSize = (innerWidth - gap * 7) / 8;
+    return {
+      left: rect.left + padLeft,
+      top: rect.top + padTop,
+      stride: cellSize + gap,
+      cellSize,
+      gap,
+    };
+  }
+
+  function computeSnappedAnchor(d: DragState): number | null {
+    const p = game.tray[d.slot];
+    if (!p) return null;
+    const m = measureBoardMetrics();
+    if (!m || m.stride <= 0) return null;
+    const { rows, cols } = shapeBounds(p.shape);
+    const pieceW = cols * m.cellSize + Math.max(0, cols - 1) * m.gap;
+    const pieceH = rows * m.cellSize + Math.max(0, rows - 1) * m.gap;
+    const centerX = d.x;
+    const centerY = d.y - d.liftY;
+    const topLeftX = centerX - pieceW / 2;
+    const topLeftY = centerY - pieceH / 2;
+    const exactCol = (topLeftX - m.left) / m.stride;
+    const exactRow = (topLeftY - m.top) / m.stride;
+    return snapBlockAnchor(game.board, p, exactRow, exactCol);
+  }
 
   function place(anchor: number) {
     if (selected === null || over) return;
@@ -37,37 +85,77 @@
   }
   function start() {
     runBest = Math.max(best, game.score);
-    game = newBlocks(); selected = 0; cursor = null; cleared = [];
+    game = newBlocks(); selected = 0; cursor = null; cleared = []; drag = null;
     message = "Fresh board. Make some space!"; confirmRestart = false;
-  }
-  function cellAt(x: number, y: number): number | null {
-    const target = document.elementFromPoint(x, y)?.closest<HTMLElement>("[data-cell-index]");
-    return target && boardElement?.contains(target) ? Number(target.dataset.cellIndex) : null;
   }
   function pointerDown(event: PointerEvent, slot: number) {
     if (event.button !== 0 || !game.tray[slot] || over) return;
     selected = slot;
     suppressClick = false;
-    dragStart = { x: event.clientX, y: event.clientY, id: event.pointerId }; dragging = false;
+    const m = measureBoardMetrics();
+    const cellSize = m ? m.cellSize : 44;
+    const gap = m ? m.gap : 4;
+    // Lift the floating piece above a finger on touch so the user can see the
+    // exact cells underneath while dragging (Block Blast feel).
+    const liftY = event.pointerType === "touch"
+      ? Math.max(72, cellSize * 1.75)
+      : event.pointerType === "pen"
+        ? Math.max(20, cellSize * 0.45)
+        : 0;
+    drag = {
+      id: event.pointerId,
+      slot,
+      startX: event.clientX,
+      startY: event.clientY,
+      x: event.clientX,
+      y: event.clientY,
+      liftY,
+      cellSize,
+      gap,
+      active: event.pointerType === "touch",
+    };
+    if (drag.active) {
+      cursor = computeSnappedAnchor(drag);
+    }
     (event.currentTarget as HTMLButtonElement).setPointerCapture?.(event.pointerId);
   }
   function pointerMove(event: PointerEvent) {
-    if (!dragStart || event.pointerId !== dragStart.id) return;
-    if (Math.hypot(event.clientX - dragStart.x, event.clientY - dragStart.y) > 6) dragging = true;
-    if (dragging) cursor = cellAt(event.clientX, event.clientY);
+    if (!drag || event.pointerId !== drag.id) return;
+    const moved = Math.hypot(event.clientX - drag.startX, event.clientY - drag.startY) > 4;
+    const next: DragState = {
+      ...drag,
+      x: event.clientX,
+      y: event.clientY,
+      active: drag.active || moved,
+    };
+    drag = next;
+    if (next.active) {
+      cursor = computeSnappedAnchor(next);
+    }
   }
   function pointerUp(event: PointerEvent) {
-    if (!dragStart || event.pointerId !== dragStart.id) return;
-    const anchor = cellAt(event.clientX, event.clientY);
-    if (dragging && anchor !== null) place(anchor);
-    suppressClick = dragging;
-    dragStart = null; dragging = false; cursor = null;
+    if (!drag || event.pointerId !== drag.id) return;
+    const current: DragState = { ...drag, x: event.clientX, y: event.clientY };
+    const wasDragging = current.active;
+    const anchor = wasDragging ? computeSnappedAnchor(current) : null;
+    drag = null;
+    if (wasDragging && anchor !== null) {
+      place(anchor);
+    } else if (wasDragging) {
+      cursor = null;
+    }
+    suppressClick = wasDragging;
+  }
+  function cancelDrag() {
+    if (!drag) return;
+    drag = null;
+    cursor = null;
   }
   function keydown(event: KeyboardEvent) {
     if (!(event.target instanceof Node) || !root?.contains(event.target)) return;
     if (event.ctrlKey || event.metaKey || event.altKey || event.key === "F1") return;
     if (/^[123]$/.test(event.key)) { selected = Number(event.key) - 1; event.preventDefault(); return; }
-    if (event.key === "Escape") { selected = null; cursor = null; event.preventDefault(); return; }
+    if (event.key === "Escape") { selected = null; cursor = null; drag = null; event.preventDefault(); return; }
     const directions: Record<string, number> = { ArrowLeft: -1, ArrowRight: 1, ArrowUp: -8, ArrowDown: 8 };
     if (event.key in directions) {
       const index = Number((event.target as HTMLElement).dataset.cellIndex ?? cursor ?? 0);
@@ -79,7 +167,7 @@
   }
 </script>
 
-<svelte:window onpointermove={pointerMove} onpointerup={pointerUp} onpointercancel={() => { dragStart = null; dragging = false; cursor = null; }} />
+<svelte:window onpointermove={pointerMove} onpointerup={pointerUp} onpointercancel={cancelDrag} />
 <svelte:document onkeydown={keydown} />
 
 <div class="arcade-panel blocks-panel">
@@ -91,8 +179,8 @@
         <button data-cell-index={i} class="block-cell" class:filled={color > 0} class:ghost={preview.includes(i)} class:valid={valid} class:invalid={!valid && preview.includes(i)}
           style={`--tile:var(--piece-${color || piece?.color || 1})`} tabindex={i === (cursor ?? 0) ? 0 : -1}
           aria-label={`Row ${Math.floor(i / 8) + 1}, column ${i % 8 + 1}, ${color ? "occupied" : "empty"}`}
-          disabled={over} onclick={() => place(i)} onpointerenter={() => { if (!dragStart) cursor = i; }}
-          onpointerleave={() => { if (!dragStart) cursor = null; }} onfocus={() => { cursor = i; }}>
+          disabled={over} onclick={() => place(i)} onpointerenter={() => { if (!drag) cursor = i; }}
+          onpointerleave={() => { if (!drag) cursor = null; }} onfocus={() => { cursor = i; }}>
           {#if color}<span aria-hidden="true"></span>{/if}
         </button>
       {/each}
@@ -104,7 +192,7 @@
     {:else}
       <div class="piece-tray" role="group" aria-label="Choose a piece">
         {#each game.tray as trayPiece, slot}
-          <button class="piece-slot" class:selected={selected === slot} disabled={!trayPiece}
+          <button class="piece-slot" class:selected={selected === slot} class:picked-up={drag?.active && drag.slot === slot} disabled={!trayPiece}
             style={`--tile:var(--piece-${trayPiece?.color ?? 1})`}
             aria-label={`Piece ${slot + 1}: ${trayPiece ? BLOCK_SHAPES[trayPiece.shape].name : "used"}`}
             aria-pressed={selected === slot} onclick={() => { if (!suppressClick) selected = slot; suppressClick = false; }}
@@ -126,7 +214,7 @@
           </button>
         {/each}
       </div>
-      <p class="control-hint">Tap a piece, then a cell. Or drag. Keys: 1–3, arrows, Enter.</p>
+      <p class="control-hint">Pick up and drag a piece onto the board — it snaps to the closest open spot. Tap or keys 1–3, arrows, Enter also work.</p>
       {#if confirmRestart}
         <div class="restart-confirm" role="group" aria-label="Restart confirmation"><span>Start over? This board will be lost; your high score stays.</span><button class="arcade-button" onclick={start}>Start over</button><button class="arcade-button subtle" onclick={() => { confirmRestart = false; }}>Keep playing</button></div>
       {:else}
@@ -135,3 +223,17 @@
     {/if}
   </div>
 </div>
+
+{#if drag && drag.active && dragPiece}
+  {@const bounds = shapeBounds(dragPiece.shape)}
+  {@const cells = BLOCK_SHAPES[dragPiece.shape].cells}
+  <div
+    class="floating-piece"
+    aria-hidden="true"
+    style={`--tile:var(--piece-${dragPiece.color}); --cell:${drag.cellSize}px; --gap:${drag.gap}px; left:${drag.x}px; top:${drag.y - drag.liftY}px; grid-template-columns:repeat(${bounds.cols}, var(--cell)); grid-template-rows:repeat(${bounds.rows}, var(--cell));`}
+  >
+    {#each cells as [r, c]}
+      <div class="floating-tile" style={`grid-row:${r + 1}; grid-column:${c + 1};`}><span></span></div>
+    {/each}
+  </div>
+{/if}

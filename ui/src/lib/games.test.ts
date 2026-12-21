@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { arithmeticQuestion, mathLevel, newBlocks, placeBlock, canPlace, blocksOver, BLOCK_SHAPES, type BlockState } from "./games";
+import { arithmeticQuestion, mathLevel, newBlocks, placeBlock, canPlace, blocksOver, BLOCK_SHAPES, dealBlocks, snapBlockAnchor, type BlockPiece, type BlockState } from "./games";
 import { nBackTrials, scoreNBack, spanSequence, expectedSpan, patternQuestion } from "./memoryGames";
 
 function randomSeed(seed: number) {
@@ -64,6 +64,43 @@ describe("block placement", () => {
     for (const shape of BLOCK_SHAPES) {
       expect(new Set(shape.cells.map(([r, c]) => r * 8 + c)).size).toBe(shape.cells.length);
       expect(shape.cells.every(([r, c]) => r >= 0 && c >= 0 && r < 8 && c < 8)).toBe(true);
+    }
+  });
+  it("snaps a dragged piece to the closest valid slot and cancels far off-board", () => {
+    const board = Array<number>(64).fill(0);
+    const square = { shape: 9, color: 3 }; // 2x2
+    // Slightly off-center around (2, 3) snaps to (2, 3) -> anchor 19.
+    expect(snapBlockAnchor(board, square, 2.35, 2.7)).toBe(2 * 8 + 3);
+    // Block (2, 3) so the 2x2 can no longer sit at (2, 3); snaps to nearest valid neighbor (1, 3) or (2, 4).
+    board[2 * 8 + 3] = 1;
+    expect(snapBlockAnchor(board, square, 2.1, 3.4)).toBe(2 * 8 + 4);
+    // Dragged well outside the board returns null so release cancels cleanly.
+    expect(snapBlockAnchor(board, square, 9.5, 3.0)).toBeNull();
+  });
+  it("always deals a solvable combination of 3 pieces even on tightly packed boards", () => {
+    function canSolveAll(board: readonly number[], pieces: readonly BlockPiece[]): boolean {
+      if (pieces.length === 0) return true;
+      for (let i = 0; i < pieces.length; i++) {
+        const piece = pieces[i];
+        const rest = pieces.filter((_, idx) => idx !== i);
+        for (let a = 0; a < 64; a++) {
+          if (!canPlace(board, piece, a)) continue;
+          const move = placeBlock({ board: [...board], tray: [piece, null, null], score: 0, combo: 0 }, 0, a, () => 0);
+          if (move && canSolveAll(move.state.board, rest)) return true;
+        }
+      }
+      return false;
+    }
+
+    const random = randomSeed(42);
+    // Test 30 tight boards with only 3–6 open cells scattered around.
+    for (let trial = 0; trial < 30; trial++) {
+      const board = Array<number>(64).fill(1);
+      // Leave a few non-clearing empty cells in each row/col, plus 3–5 playable gaps.
+      for (let r = 0; r < 8; r++) board[r * 8 + ((r + trial) % 8)] = 0;
+      const tray = dealBlocks(board, random);
+      expect(tray).toHaveLength(3);
+      expect(canSolveAll(board, tray)).toBe(true);
     }
   });
 });

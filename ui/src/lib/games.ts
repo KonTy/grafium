@@ -55,6 +55,17 @@ export const BLOCK_SHAPES: readonly BlockShape[] = [
   { name: "Zigzag", cells: [[0, 1], [0, 2], [1, 0], [1, 1]] },
 ];
 
+export function shapeBounds(shapeIndex: number): { rows: number; cols: number } {
+  const shape = BLOCK_SHAPES[shapeIndex];
+  if (!shape || shape.cells.length === 0) return { rows: 0, cols: 0 };
+  let maxR = 0, maxC = 0;
+  for (const [r, c] of shape.cells) {
+    if (r > maxR) maxR = r;
+    if (c > maxC) maxC = c;
+  }
+  return { rows: maxR + 1, cols: maxC + 1 };
+}
+
 export function placementCells(piece: BlockPiece, anchor: number): number[] {
   if (!Number.isInteger(anchor) || anchor < 0 || anchor >= 64) return [];
   const row = Math.floor(anchor / BOARD_SIZE), col = anchor % BOARD_SIZE;
@@ -66,15 +77,91 @@ export function canPlace(board: readonly number[], piece: BlockPiece, anchor: nu
   const cells = placementCells(piece, anchor);
   return cells.length > 0 && cells.every(index => board[index] === 0);
 }
+
+/**
+ * Find the closest valid board anchor `(row * 8 + col)` to a continuous floating
+ * piece top-left `(exactRow, exactCol)`. Returns `null` if no valid placement
+ * exists within `maxDist` cells (so dropping outside the board cancels cleanly).
+ */
+export function snapBlockAnchor(
+  board: readonly number[],
+  piece: BlockPiece,
+  exactRow: number,
+  exactCol: number,
+  maxDist = 1.65,
+): number | null {
+  const { rows, cols } = shapeBounds(piece.shape);
+  if (rows === 0 || cols === 0) return null;
+  const maxRow = BOARD_SIZE - rows;
+  const maxCol = BOARD_SIZE - cols;
+  const rStart = Math.max(0, Math.floor(exactRow - maxDist));
+  const rEnd = Math.min(maxRow, Math.ceil(exactRow + maxDist));
+  const cStart = Math.max(0, Math.floor(exactCol - maxDist));
+  const cEnd = Math.min(maxCol, Math.ceil(exactCol + maxDist));
+
+  let bestAnchor: number | null = null;
+  let bestDist = maxDist;
+  for (let r = rStart; r <= rEnd; r++) {
+    for (let c = cStart; c <= cEnd; c++) {
+      const dist = Math.hypot(r - exactRow, c - exactCol);
+      if (dist > bestDist) continue;
+      const anchor = r * BOARD_SIZE + c;
+      if (canPlace(board, piece, anchor)) {
+        bestDist = dist;
+        bestAnchor = anchor;
+      }
+    }
+  }
+  return bestAnchor;
+}
 export const pieceFits = (board: readonly number[], piece: BlockPiece) => board.some((_, i) => canPlace(board, piece, i));
 export const blocksOver = (state: BlockState) => !state.tray.some(p => p && pieceFits(state.board, p));
 
+function simulatePlacement(board: readonly number[], piece: BlockPiece, anchor: number): number[] {
+  const next = [...board];
+  for (const index of placementCells(piece, anchor)) next[index] = piece.color;
+  const rows = Array.from({ length: 8 }, (_, r) => r).filter(r => next.slice(r * 8, r * 8 + 8).every(Boolean));
+  const cols = Array.from({ length: 8 }, (_, c) => c).filter(c => Array.from({ length: 8 }, (_, r) => next[r * 8 + c]).every(Boolean));
+  for (let i = 0; i < 64; i++) {
+    if (rows.includes(Math.floor(i / 8)) || cols.includes(i % 8)) next[i] = 0;
+  }
+  return next;
+}
+
+/**
+ * Deal 3 pieces that are guaranteed to have at least one valid 3-step placement
+ * sequence on `board` (including intermediate row/column clears), then shuffle
+ * the tray order so slot 1 isn't always the first required move.
+ */
 export function dealBlocks(board: readonly number[], random = Math.random): BlockPiece[] {
-  const eligible = BLOCK_SHAPES.flatMap((_, shape) => pieceFits(board, { shape, color: 1 }) ? [shape] : []);
-  return Array.from({ length: 3 }, (_, i) => ({
-    shape: i === 0 && eligible.length ? eligible[Math.floor(random() * eligible.length)] : Math.floor(random() * BLOCK_SHAPES.length),
-    color: 1 + Math.floor(random() * 6),
-  }));
+  let simBoard = [...board];
+  const dealt: BlockPiece[] = [];
+  for (let i = 0; i < 3; i++) {
+    const color = 1 + Math.floor(random() * 6);
+    const eligible: { shape: number; anchors: number[] }[] = [];
+    for (let shape = 0; shape < BLOCK_SHAPES.length; shape++) {
+      const piece = { shape, color };
+      const anchors: number[] = [];
+      for (let a = 0; a < 64; a++) {
+        if (canPlace(simBoard, piece, a)) anchors.push(a);
+      }
+      if (anchors.length > 0) eligible.push({ shape, anchors });
+    }
+    if (eligible.length === 0) {
+      dealt.push({ shape: Math.floor(random() * BLOCK_SHAPES.length), color });
+      continue;
+    }
+    const pick = eligible[Math.floor(random() * eligible.length)];
+    const anchor = pick.anchors[Math.floor(random() * pick.anchors.length)];
+    const piece = { shape: pick.shape, color };
+    dealt.push(piece);
+    simBoard = simulatePlacement(simBoard, piece, anchor);
+  }
+  for (let i = dealt.length - 1; i > 0; i--) {
+    const j = Math.floor(random() * (i + 1));
+    [dealt[i], dealt[j]] = [dealt[j], dealt[i]];
+  }
+  return dealt;
 }
 export function newBlocks(random = Math.random): BlockState {
   const board = Array<number>(64).fill(0);
