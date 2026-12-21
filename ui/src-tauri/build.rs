@@ -54,17 +54,45 @@ fn emit_build_stamp() {
         "--",
         ":(top,exclude)android",
     ])
-        .map(|status| !status.is_empty())
-        .unwrap_or(false);
+    .map(|status| !status.is_empty())
+    .unwrap_or(false);
 
     println!("cargo:rustc-env=GRAFIUM_GIT_SHA={sha}");
     println!(
         "cargo:rustc-env=GRAFIUM_GIT_DIRTY={}",
         if dirty { "1" } else { "0" }
     );
-    println!("cargo:rustc-env=GRAFIUM_BUILD_TIME={}", build_timestamp());
+    let build_time = build_timestamp();
+    println!("cargo:rustc-env=GRAFIUM_BUILD_TIME={build_time}");
+    write_android_build_receipt(&sha, dirty, &build_time);
 
     watch_git_head();
+}
+
+fn write_android_build_receipt(sha: &str, dirty: bool, build_time: &str) {
+    if env::var("CARGO_CFG_TARGET_OS").as_deref() != Ok("android") {
+        return;
+    }
+    let Ok(epoch) = env::var("SOURCE_DATE_EPOCH") else {
+        return;
+    };
+    let epoch = epoch
+        .trim()
+        .parse::<i64>()
+        .expect("SOURCE_DATE_EPOCH was validated by build_timestamp");
+    let assets = PathBuf::from(env::var("CARGO_MANIFEST_DIR").expect("Cargo manifest directory"))
+        .join("gen/android/app/src/main/assets");
+    fs::create_dir_all(&assets)
+        .unwrap_or_else(|error| panic!("could not create Android assets directory: {error}"));
+    let path = assets.join("build-receipt.json");
+    let receipt = format!(
+        "{{\n  \"schemaVersion\": 1,\n  \"gitSha\": \"{sha}\",\n  \
+         \"gitDirty\": {dirty},\n  \"sourceDateEpoch\": {epoch},\n  \
+         \"buildTime\": \"{build_time}\"\n}}\n"
+    );
+    fs::write(&path, receipt)
+        .unwrap_or_else(|error| panic!("could not write Android build receipt: {error}"));
+    println!("cargo:rerun-if-changed={}", path.display());
 }
 
 /// Declares the Git files whose contents decide the stamp above.

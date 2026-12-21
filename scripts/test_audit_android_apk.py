@@ -8,6 +8,7 @@ import struct
 import subprocess
 import tempfile
 import unittest
+from unittest import mock
 import zipfile
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -62,6 +63,42 @@ N: android=http://schemas.android.com/apk/res/android (line=2)
 
 
 class AndroidApkAuditTest(unittest.TestCase):
+    def test_sherpa_evidence_reads_gradle_dependency_and_reports_its_digest(self):
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp)
+            gradle = root / "gradle"
+            aar = (
+                gradle / "caches/modules-2/files-2.1"
+                / "com.github.k2-fsa.sherpa-onnx/sherpa-onnx/v1.13.8"
+                / "artifact-hash/sherpa-onnx-v1.13.8.aar"
+            )
+            aar.parent.mkdir(parents=True)
+            aar.write_bytes(b"resolved dependency")
+            with mock.patch.dict(os.environ, {"GRADLE_USER_HOME": str(gradle)}):
+                evidence = AUDIT.sherpa_aar_evidence(root)
+            self.assertTrue(evidence["present"])
+            self.assertEqual(str(aar), evidence["path"])
+            self.assertEqual(
+                hashlib.sha256(b"resolved dependency").hexdigest(),
+                evidence["sha256"],
+            )
+
+    def test_sherpa_evidence_rejects_conflicting_cached_artifacts(self):
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp)
+            gradle = root / "gradle"
+            dependency = (
+                gradle / "caches/modules-2/files-2.1"
+                / "com.github.k2-fsa.sherpa-onnx/sherpa-onnx/v1.13.8"
+            )
+            for name in ("first", "second"):
+                aar = dependency / name / "sherpa-onnx-v1.13.8.aar"
+                aar.parent.mkdir(parents=True)
+                aar.write_bytes(name.encode())
+            with mock.patch.dict(os.environ, {"GRADLE_USER_HOME": str(gradle)}):
+                with self.assertRaisesRegex(AUDIT.AuditError, "conflicting"):
+                    AUDIT.sherpa_aar_evidence(root)
+
     def test_parses_package_sdk_label_and_abi(self):
         parsed = AUDIT.parse_badging(BADGING)
         self.assertEqual("com.grafium.app", parsed["applicationId"])

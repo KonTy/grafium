@@ -130,7 +130,7 @@
       {
         "kind": "receiver",
         "name": "com.grafium.app.AssistantReceiver",
-        "permission": null
+        "permission": "com.silentpulse.messenger.permission.VOICE_COMMAND"
       },
       {
         "kind": "receiver",

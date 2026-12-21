@@ -875,6 +875,24 @@ def ndk_evidence() -> dict:
     }
 
 
+def sherpa_aar_evidence(root: Path) -> dict:
+    legacy = "ui/src-tauri/gen/android/app/libs/sherpa-onnx-1.13.8.aar"
+    if (root / legacy).is_file():
+        return file_digest_evidence(root, legacy)
+    gradle_home = Path(os.environ.get("GRADLE_USER_HOME", str(Path.home() / ".gradle")))
+    dependency = (
+        gradle_home / "caches/modules-2/files-2.1"
+        / "com.github.k2-fsa.sherpa-onnx/sherpa-onnx/v1.13.8"
+    )
+    candidates = sorted(dependency.glob("*/sherpa-onnx-v1.13.8.aar"))
+    if not candidates:
+        return file_digest_evidence(root, legacy)
+    digests = {hash_file(path, "sha256") for path in candidates}
+    if len(digests) != 1:
+        raise AuditError("conflicting sherpa-onnx v1.13.8 AARs in the Gradle cache")
+    return file_digest_evidence(root, str(candidates[0].resolve()))
+
+
 def build_provenance(
     root: Path,
     aapt2: Path,
@@ -926,10 +944,7 @@ def build_provenance(
             "apksigner": str(apksigner),
             "zipalign": str(zipalign) if zipalign else None,
         },
-        "sherpaOnnxAar": file_digest_evidence(
-            root,
-            "ui/src-tauri/gen/android/app/libs/sherpa-onnx-1.13.8.aar",
-        ),
+        "sherpaOnnxAar": sherpa_aar_evidence(root),
         "sdkDependencies": file_digest_evidence(
             root,
             (
