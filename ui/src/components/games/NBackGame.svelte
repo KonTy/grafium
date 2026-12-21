@@ -2,6 +2,7 @@
   import { onDestroy } from "svelte";
   import { nBackTrials, scoreNBack, type NBackTrial, type NBackResponse } from "../../lib/memoryGames";
   import type { GameProps } from "../../lib/gameRegistry";
+  import { playRunComplete } from "../../lib/gameAudio";
   let { records, onScore }: GameProps = $props();
   let n = $state(2);
   let runN = $state(2);
@@ -53,7 +54,10 @@
     if (phase !== "running") return;
     if (index + 1 >= trials.length) {
       stop(); phase = "result";
-      onScore(scoreNBack(trials, responses, n).score, recordId);
+      const prevBest = records[recordId] ?? 0;
+      const scored = scoreNBack(trials, responses, runN);
+      onScore(scored.score, recordId);
+      playRunComplete(scored.score > prevBest, scored.score >= 75);
       return;
     }
     index++;

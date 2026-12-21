@@ -2,6 +2,7 @@
   import { onDestroy } from "svelte";
   import { expectedSpan, spanSequence, type SpanMode } from "../../lib/memoryGames";
   import type { GameProps } from "../../lib/gameRegistry";
+  import { playLevelUp, playMiss, playPadTone, playRunComplete } from "../../lib/gameAudio";
   let { records, onScore }: GameProps = $props();
   let mode = $state<SpanMode>("spatial");
   let root: HTMLDivElement | undefined;
@@ -27,6 +28,7 @@
       if (phase !== "show") return;
       if (index >= sequence.length) { lit = null; phase = "recall"; return; }
       lit = sequence[index++];
+      playPadTone(lit, true);
       timer = setTimeout(() => { lit = null; timer = setTimeout(cue, 300); }, 600);
     }
     timer = setTimeout(cue, 600);
@@ -34,9 +36,11 @@
   function start() { length = 3; round = 1; lives = 3; longest = 0; show(); }
   function respond(value: number) {
     if (phase !== "recall") return;
+    playPadTone(value, false);
     input = [...input, value];
     if (input.length < sequence.length) return;
     const expected = expectedSpan(sequence, mode);
+    const prevBest = records[recordId] ?? 0;
     successful = input.every((item, index) => item === expected[index]);
     if (successful) {
       longest = Math.max(longest, length); onScore(longest, recordId);
@@ -45,7 +49,15 @@
       lives--;
       message = `The ${mode === "reverse" ? "reversed " : ""}sequence was ${expected.join(" → ")}.`;
     }
-    phase = round >= 8 || lives === 0 ? "over" : "feedback";
+    const isOver = round >= 8 || lives === 0;
+    phase = isOver ? "over" : "feedback";
+    if (isOver) {
+      playRunComplete(longest > prevBest, longest >= 4);
+    } else if (successful) {
+      playLevelUp(Math.max(1, length - 2));
+    } else {
+      playMiss();
+    }
   }
   function next() { length = Math.max(2, Math.min(12, length + (successful ? 1 : -1))); round++; show(); }
   function keydown(event: KeyboardEvent) {

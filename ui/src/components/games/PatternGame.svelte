@@ -1,21 +1,32 @@
 <script lang="ts">
   import { patternQuestion } from "../../lib/memoryGames";
   import type { GameProps } from "../../lib/gameRegistry";
+  import { playMiss, playRunComplete, playStreakHit } from "../../lib/gameAudio";
   let { previousBest, onScore }: GameProps = $props();
-  let round = $state(0), score = $state(0), correct = $state(0);
+  let round = $state(0), score = $state(0), correct = $state(0), streak = $state(0);
   let question = $state(patternQuestion(0));
   let chosen = $state<number | null>(null);
   let started = $state(false), over = $state(false);
   let runBest = $state<number | null>(null);
   const best = $derived(runBest ?? previousBest);
-  function start() { runBest = Math.max(best, score); round = 0; score = 0; correct = 0; chosen = null; over = false; started = true; question = patternQuestion(0); }
+  function start() { runBest = Math.max(best, score); round = 0; score = 0; correct = 0; streak = 0; chosen = null; over = false; started = true; question = patternQuestion(0); }
   function choose(answer: number) {
     if (chosen !== null || over) return;
     chosen = answer;
-    if (answer === question.answer) { correct++; score += 10 + round * 2; onScore(score); }
+    if (answer === question.answer) {
+      correct++; streak++; score += 10 + round * 2; onScore(score);
+      playStreakHit(streak);
+    } else {
+      streak = 0;
+      playMiss();
+    }
   }
   function next() {
-    if (round === 9) { over = true; return; }
+    if (round === 9) {
+      over = true;
+      playRunComplete(score > best, correct >= 6);
+      return;
+    }
     round++; chosen = null; question = patternQuestion(round);
   }
   const dots = (mask: number) => Array.from({ length: 9 }, (_, i) => i + 1).filter(i => mask & (1 << (i - 1))).join(", ");

@@ -1,5 +1,6 @@
 <script lang="ts">
   import { arithmeticQuestion, mathLevel, levelLabel } from "../../lib/games";
+  import { playLevelUp, playMiss, playRunComplete, playStreakHit } from "../../lib/gameAudio";
   let { previousBest, onScore }: { previousBest: number; onScore: (score: number) => void } = $props();
   let phase = $state<"ready" | "playing" | "paused" | "over">("ready");
   let score = $state(0), correct = $state(0), mistakes = $state(0), streak = $state(0);
@@ -21,7 +22,7 @@
     const now = performance.now();
     remaining = Math.max(0, remaining - (now - lastTick));
     lastTick = now;
-    if (!remaining) { phase = "over"; feedback = "Time!"; }
+    if (!remaining) { phase = "over"; feedback = "Time!"; playRunComplete(score > best, correct >= 5); }
   }
   $effect(() => {
     if (phase !== "playing") return;
@@ -53,12 +54,23 @@
       const points = mathLevel(correct - 1) * 10 + Math.min(streak, 10) * 2;
       score += points; onScore(score);
       wrong = false;
-      feedback = correct % 5 === 0 ? `Level ${level} unlocked! ${levelLabel(level)}` : `+${points} · ${streak} in a row`;
+      if (correct % 5 === 0) {
+        playLevelUp(level);
+        feedback = `Level ${level} unlocked! ${levelLabel(level)}`;
+      } else {
+        playStreakHit(streak);
+        feedback = `+${points} · ${streak} in a row`;
+      }
       next();
     } else {
       mistakes += 1; streak = 0; wrong = true; waiting = true;
       feedback = `${question.left} ${question.operation} ${question.right} = ${question.answer}`;
-      if (mistakes === 3) phase = "over";
+      if (mistakes === 3) {
+        phase = "over";
+        playRunComplete(score > best, correct >= 5);
+      } else {
+        playMiss();
+      }
     }
   }
   function keypad(key: string) {

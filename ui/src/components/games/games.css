@@ -9,7 +9,8 @@
 .games button { cursor: pointer; touch-action: manipulation; }
 .games button:disabled { cursor: default; opacity: .45; }
 .games button:focus-visible, .games input:focus-visible { outline: 3px solid #fbbf24; outline-offset: 4px; }
-.games .arcade-header { display: flex; justify-content: space-between; align-items: center; margin-bottom: 28px; color: var(--text-primary); }
+.games .arcade-header { display: flex; justify-content: space-between; align-items: center; gap: 12px; flex-wrap: wrap; margin-bottom: 28px; color: var(--text-primary); }
+.games .arcade-header-actions { display: flex; align-items: center; gap: 8px; }
 .games .eyebrow { letter-spacing: .16em; font-size: 10px; font-weight: 800; opacity: .75; margin: 0 0 8px; }
 .games h1 { font-size: 38px; letter-spacing: -.04em; margin: 0; }
 .games h2 { font-size: 27px; letter-spacing: -.03em; margin: 0; color: inherit; }

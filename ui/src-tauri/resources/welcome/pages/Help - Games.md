@@ -1,9 +1,11 @@
 # Games
 
 Open **Games** in the sidebar, or **More > Games** on a phone. Choose a game
-and use **All games** to return. Press **F1** here for these rules.
-All games run offline. There are no accounts, ads, social scores, downloads,
-external speech services, or copied commercial test questions.
+and use **All games** to return. Press **F1** here for these rules. Use the
+**Sound / Muted** button in the Games header to toggle synthesized reward sound
+effects (accelerating line-clear cascades, escalating combo chimes, and level-up
+fanfares). All games run offline. There are no accounts, ads, social scores,
+downloads, external speech services, or copied commercial test questions.
 
 ## Number Rush
 

@@ -1,5 +1,6 @@
 <script lang="ts">
   import { BLOCK_SHAPES, blocksOver, canPlace, newBlocks, placeBlock, placementCells, shapeBounds, snapBlockAnchor } from "../../lib/games";
+  import { playBlockPickup, playBlockPlace, playLineClear, playRunComplete } from "../../lib/gameAudio";
   let { previousBest, onScore }: { previousBest: number; onScore: (score: number) => void } = $props();
   let game = $state(newBlocks());
   let selected = $state<number | null>(0);
@@ -75,13 +76,21 @@
     const move = placeBlock(game, selected, anchor);
     if (!move) { message = "That piece does not fit there. Try an empty space."; return; }
     game = move.state; cleared = move.cleared; burst += 1;
+    if (move.lines > 0) {
+      playLineClear(move.lines, game.combo);
+    } else {
+      playBlockPlace();
+    }
     if (clearTimer) clearTimeout(clearTimer);
     clearTimer = setTimeout(() => { cleared = []; }, 550);
     selected = game.tray.findIndex(p => p !== null);
     cursor = null;
     message = move.lines ? `${move.lines} line${move.lines === 1 ? "" : "s"} cleared! +${move.points}${game.combo > 1 ? ` · Combo ×${game.combo}` : ""}` : `+${move.points} · Keep making room.`;
     onScore(game.score);
-    if (blocksOver(game)) message = "No remaining piece fits. Game over.";
+    if (blocksOver(game)) {
+      message = "No remaining piece fits. Game over.";
+      playRunComplete(game.score > best, game.score >= 50);
+    }
   }
   function start() {
     runBest = Math.max(best, game.score);
@@ -92,6 +101,7 @@
     if (event.button !== 0 || !game.tray[slot] || over) return;
     selected = slot;
     suppressClick = false;
+    playBlockPickup();
     const m = measureBoardMetrics();
     const cellSize = m ? m.cellSize : 44;
     const gap = m ? m.gap : 4;
