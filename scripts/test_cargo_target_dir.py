@@ -1,4 +1,5 @@
 #!/usr/bin/env python3
+import json
 import subprocess
 import tempfile
 import unittest
@@ -25,6 +26,18 @@ class CargoTargetDirTests(unittest.TestCase):
         target = Path(resolve(REPO))
         self.assertFalse(target.is_relative_to(REPO))
         self.assertTrue(target.parts[-1] == "target")
+
+    def test_bundle_override_honors_explicit_ci_target(self):
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp)
+            target = root / "target"
+            output = root / "override.json"
+            subprocess.check_call([
+                str(REPO / "scripts" / "tauri-bundle-config.py"),
+                str(output), "--target-dir", str(target),
+            ])
+            resources = json.loads(output.read_text())["bundle"]["resources"]
+            self.assertEqual(next(iter(resources)), f"{target}/release/bundled-libs/*")
 
 
 if __name__ == "__main__":

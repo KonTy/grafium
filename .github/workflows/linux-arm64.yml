@@ -132,7 +132,7 @@ jobs:
       - name: Build Debian package
         working-directory: ui
         run: |
-          python3 ../scripts/tauri-bundle-config.py ../target/tauri-bundle-override.json
+          python3 ../scripts/tauri-bundle-config.py ../target/tauri-bundle-override.json --target-dir ../target
           npx tauri bundle --bundles deb --config ../target/tauri-bundle-override.json --verbose
 
       - name: Smoke-check Debian package without launching Grafium
