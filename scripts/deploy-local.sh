@@ -9,7 +9,7 @@
 # directory into an immutable application bundle is the point of this script.
 #
 # Usage:  scripts/deploy-local.sh [build-dir]
-#   build-dir defaults to the repo's own target/release.
+#   build-dir defaults to this checkout's isolated Cargo target/release.
 #
 # Nothing is kept that we can rebuild: once the new build is installed, older
 # installed builds and their launcher backups are deleted, and so is the
@@ -20,7 +20,8 @@
 set -euo pipefail
 
 repo_root="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
-build_dir="${1:-$repo_root/target/release}"
+target_dir="$("$repo_root/scripts/cargo-target-dir.sh" "$repo_root")"
+build_dir="${1:-$target_dir/release}"
 bin_dir="$HOME/.local/bin"
 lib_dir="$HOME/.local/lib"
 app_lib_dir="$lib_dir/grafium"
@@ -200,15 +201,14 @@ if [[ -e "$receipt" ]]; then
 fi
 rm -rf -- "$transition"
 
-# The checkout's build cache goes too, once its build is installed. The
-# target directory may be a symlink to another drive, so compare real paths.
-if [[ -d "$repo_root/target" ]] &&
-   [[ "$(cd "$build_dir" && pwd -P)/" == "$(cd "$repo_root/target" && pwd -P)/"* ]]; then
+# The checkout's build cache goes too, once its isolated build is installed.
+if [[ -d "$target_dir" ]] &&
+   [[ "$(cd "$build_dir" && pwd -P)/" == "$(cd "$target_dir" && pwd -P)/"* ]]; then
   if [[ "${GRAFIUM_KEEP_BUILD_CACHE:-}" == "1" ]]; then
-    if ! python3 "$repo_root/scripts/prune-build-cache.py" "$repo_root"; then
+    if ! CARGO_TARGET_DIR="$target_dir" python3 "$repo_root/scripts/prune-build-cache.py" "$repo_root"; then
       echo "warning: build cache pruning failed; the installation itself succeeded" >&2
     fi
-  elif ! bash "$repo_root/scripts/clear-build-cache.sh" "$repo_root/target"; then
+  elif ! bash "$repo_root/scripts/clear-build-cache.sh" "$target_dir"; then
     echo "warning: clearing the build cache failed; the installation itself succeeded" >&2
   fi
 fi

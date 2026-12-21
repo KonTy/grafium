@@ -35,6 +35,8 @@
 set -euo pipefail
 
 repo_root="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
+export CARGO_TARGET_DIR="${CARGO_TARGET_DIR:-$("$repo_root/scripts/cargo-target-dir.sh" "$repo_root")}"
+target_dir="$CARGO_TARGET_DIR"
 target="${1:-linux}"
 
 if [[ -z "${SOURCE_DATE_EPOCH:-}" ]]; then
@@ -71,19 +73,22 @@ build_linux() {
   cd "$repo_root"
   # llama-cpp-sys-2 hard-links its shared libraries into this directory
   # while its build script runs, but assumes Cargo created it already.
-  mkdir -p "$repo_root/target/release/build/deps"
+  mkdir -p "$target_dir/release/build/deps"
   NO_STRIP=1 \
-    LD_LIBRARY_PATH="$repo_root/target/release${LD_LIBRARY_PATH:+:$LD_LIBRARY_PATH}" \
+    LD_LIBRARY_PATH="$target_dir/release${LD_LIBRARY_PATH:+:$LD_LIBRARY_PATH}" \
     cargo tauri build --no-bundle
   cargo build --release -p grafium
   python3 "$repo_root/scripts/linux-private-libs.py" collect \
-    "$repo_root/target/release/grafium" \
-    "$repo_root/target/release/bundled-libs" \
-    --library-path "$repo_root/target/release"
+    "$target_dir/release/grafium" \
+    "$target_dir/release/bundled-libs" \
+    --library-path "$target_dir/release"
+  local tauri_override="$target_dir/tauri-bundle-override.json"
+  python3 "$repo_root/scripts/tauri-bundle-config.py" "$tauri_override" \
+    --target-dir "$target_dir"
   NO_STRIP=1 \
-    LD_LIBRARY_PATH="$repo_root/target/release/bundled-libs${LD_LIBRARY_PATH:+:$LD_LIBRARY_PATH}" \
-    cargo tauri bundle
-  echo "==> Linux bundles in $repo_root/target/release/bundle"
+    LD_LIBRARY_PATH="$target_dir/release/bundled-libs${LD_LIBRARY_PATH:+:$LD_LIBRARY_PATH}" \
+    cargo tauri bundle --config "$tauri_override"
+  echo "==> Linux bundles in $target_dir/release/bundle"
 }
 
 build_android() {
@@ -126,7 +131,7 @@ build_android() {
   # only. Keep its absolute path stable: Gradle caches transformed SDK classpath
   # entries, so deleting a random temporary path after a build makes the next
   # run reference a missing android.jar.
-  local isolated_android_sdk="$repo_root/target/android-sdk-view"
+  local isolated_android_sdk="$target_dir/android-sdk-view"
   rm -rf -- "$isolated_android_sdk"
   mkdir -p "$isolated_android_sdk"
   for entry in "$ANDROID_HOME"/* "$ANDROID_HOME"/.[!.]*; do

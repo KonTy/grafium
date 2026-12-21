@@ -133,7 +133,9 @@ jobs:
 
       - name: Build Debian package
         working-directory: ui
-        run: npx tauri bundle --bundles deb --verbose
+        run: |
+          python3 ../scripts/tauri-bundle-config.py ../target/tauri-bundle-override.json
+          npx tauri bundle --bundles deb --config ../target/tauri-bundle-override.json --verbose
 
       - name: Smoke-check Debian package without launching Grafium
         id: deb-smoke
@@ -164,7 +166,7 @@ jobs:
 
       - name: Bundle Fedora RPM
         working-directory: ui
-        run: npx tauri bundle --bundles rpm --verbose
+        run: npx tauri bundle --bundles rpm --config ../target/tauri-bundle-override.json --verbose
 
       - name: Install and smoke-check RPM on Fedora
         env:
@@ -192,7 +194,7 @@ jobs:
         run: |
           set -euo pipefail
           # Without --verbose, Tauri discards linuxdeploy's stderr on failure.
-          npx tauri bundle --bundles appimage --verbose 2>&1 | tee ../target/appimage-bundle.log
+          npx tauri bundle --bundles appimage --config ../target/tauri-bundle-override.json --verbose 2>&1 | tee ../target/appimage-bundle.log
 
       - name: Smoke-check AppImage without launching Grafium
         env:
@@ -452,15 +454,13 @@ jobs:
         working-directory: ui
         run: npm ci
 
-      - name: Align Windows native resource paths
+      - name: Prepare isolated Windows resource paths
         shell: pwsh
         run: |
-          # Keep the short Cargo path while satisfying tauri.windows.conf.json.
           # llama-cpp-sys-2's build script hard-links its DLLs into release/build/deps
           # (three levels above OUT_DIR), which Cargo never creates itself.
-          New-Item -ItemType Directory -Force "$env:CARGO_TARGET_DIR/release/bundled-libs", "$env:CARGO_TARGET_DIR/release/build/deps", "target/release" | Out-Null
-          New-Item -ItemType Junction -Path target/release/bundled-libs `
-            -Target "$env:CARGO_TARGET_DIR/release/bundled-libs" | Out-Null
+          New-Item -ItemType Directory -Force "$env:CARGO_TARGET_DIR/release/bundled-libs", "$env:CARGO_TARGET_DIR/release/build/deps" | Out-Null
+          python scripts/tauri-bundle-config.py "$env:CARGO_TARGET_DIR/tauri-bundle-override.json" --target-dir "$env:CARGO_TARGET_DIR"
 
       - name: Compile Windows native dependencies before packaging
         working-directory: ui
@@ -473,12 +473,13 @@ jobs:
         with:
           projectPath: ui
           tauriScript: npx tauri
+          args: --config C:/t/tauri-bundle-override.json
 
       - name: Verify Windows native resources
         shell: pwsh
         run: |
           foreach ($dll in @("llama.dll", "ggml.dll", "ggml-base.dll", "ggml-cpu.dll", "ggml-vulkan.dll")) {
-            $path = "target/release/bundled-libs/$dll"
+            $path = "$env:CARGO_TARGET_DIR/release/bundled-libs/$dll"
             if (-not (Test-Path $path -PathType Leaf) -or (Get-Item $path).Length -eq 0) {
               throw "Missing packaged native resource: $path"
             }

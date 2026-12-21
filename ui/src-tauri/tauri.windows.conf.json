@@ -1,7 +1,3 @@
 {
-  "bundle": {
-    "resources": {
-      "../../target/release/bundled-libs/*": ""
-    }
-  }
+  "bundle": {}
 }

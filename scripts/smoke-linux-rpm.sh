@@ -11,6 +11,7 @@ package="$(realpath "$1")"
 version="$2"
 arch="$3"
 repo_root="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
+target_dir="${CARGO_TARGET_DIR:-$("$repo_root/scripts/cargo-target-dir.sh" "$repo_root")}"
 test -s "$package"
 test "$(rpm -qp --queryformat '%{NAME}' "$package")" = grafium
 test "$(rpm -qp --queryformat '%{VERSION}' "$package")" = "$version"
@@ -22,7 +23,7 @@ for fedora in 44 45; do
   docker run --rm \
     --volume "$package:/tmp/grafium.rpm:ro" \
     --volume "$repo_root/scripts/linux-private-libs.py:/tmp/linux-private-libs.py:ro" \
-    --volume "$repo_root/target/release/bundled-libs:/expected-libs:ro" \
+    --volume "$target_dir/release/bundled-libs:/expected-libs:ro" \
     --env "EXPECTED_VERSION=$version" \
     --env "EXPECTED_ARCH=$arch" \
     "fedora:$fedora" bash -euo pipefail -c '

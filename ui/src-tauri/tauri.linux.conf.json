@@ -28,9 +28,6 @@
           "libgcc"
         ]
       }
-    },
-    "resources": {
-      "../../target/release/bundled-libs/*": ""
     }
   }
 }

@@ -36,6 +36,8 @@ readonly NDK_VERSION="27.0.12077973"
 readonly JDK_MAJOR="21"
 
 repo_root="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd -P)"
+export CARGO_TARGET_DIR="${CARGO_TARGET_DIR:-$("$repo_root/scripts/cargo-target-dir.sh" "$repo_root")}"
+target_dir="$CARGO_TARGET_DIR"
 cd "$repo_root"
 
 die() { echo "error: $*" >&2; exit 1; }
@@ -52,7 +54,7 @@ ndk_real="$(cd "$NDK_HOME" && pwd -P)"
 # tauri-cli always replaces NDK_HOME with the newest NDK under
 # $ANDROID_HOME/ndk, so give it an SDK view in which the pinned NDK is the only
 # one. Everything else links back to the real SDK.
-sdk_view="$repo_root/target/android-sdk-view"
+sdk_view="$target_dir/android-sdk-view"
 rm -rf "$sdk_view"
 mkdir -p "$sdk_view/ndk"
 for entry in "$ANDROID_HOME"/*; do
@@ -168,7 +170,7 @@ version="$(python3 -c 'import json,sys; print(json.load(open(sys.argv[1]))["vers
   "$repo_root/ui/src-tauri/tauri.conf.json")"
 apk="$repo_root/ui/src-tauri/gen/android/app/build/outputs/apk/universal/release/app-universal-release-unsigned.apk"
 [[ -f "$apk" ]] || die "Gradle did not produce $apk"
-out_dir="$repo_root/target/android-release"
+out_dir="$target_dir/android-release"
 abi_label="$(IFS=-; echo "${abis[*]}")"
 out="$out_dir/grafium-$version-$abi_label-unsigned.apk"
 install -D -m 0644 "$apk" "$out"

@@ -131,7 +131,9 @@ jobs:
 
       - name: Build Debian package
         working-directory: ui
-        run: npx tauri bundle --bundles deb --verbose
+        run: |
+          python3 ../scripts/tauri-bundle-config.py ../target/tauri-bundle-override.json
+          npx tauri bundle --bundles deb --config ../target/tauri-bundle-override.json --verbose
 
       - name: Smoke-check Debian package without launching Grafium
         id: deb-smoke
@@ -163,7 +165,7 @@ jobs:
 
       - name: Bundle Fedora RPM
         working-directory: ui
-        run: npx tauri bundle --bundles rpm --verbose
+        run: npx tauri bundle --bundles rpm --config ../target/tauri-bundle-override.json --verbose
 
       - name: Install and smoke-check RPM on Fedora
         env:
@@ -186,7 +188,7 @@ jobs:
         run: |
           set -euo pipefail
           # Without --verbose, Tauri discards linuxdeploy's stderr on failure.
-          npx tauri bundle --bundles appimage --verbose 2>&1 | tee ../target/appimage-bundle.log
+          npx tauri bundle --bundles appimage --config ../target/tauri-bundle-override.json --verbose 2>&1 | tee ../target/appimage-bundle.log
 
       - name: Smoke-check AppImage without launching Grafium
         env:
