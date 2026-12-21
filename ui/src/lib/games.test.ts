@@ -93,14 +93,22 @@ describe("block placement", () => {
     }
 
     const random = randomSeed(42);
-    // Test 30 tight boards with only 3–6 open cells scattered around.
+    // Test 30 tight boards with 8 scattered open cells (1 per row/col).
     for (let trial = 0; trial < 30; trial++) {
       const board = Array<number>(64).fill(1);
-      // Leave a few non-clearing empty cells in each row/col, plus 3–5 playable gaps.
       for (let r = 0; r < 8; r++) board[r * 8 + ((r + trial) % 8)] = 0;
       const tray = dealBlocks(board, random);
       expect(tray).toHaveLength(3);
       expect(canSolveAll(board, tray)).toBe(true);
+    }
+    // Test dead-end trap boards: only a 2x2 pocket open, so picking Square first
+    // would fill all 4 cells and dead-end without backtracking.
+    for (let trial = 0; trial < 20; trial++) {
+      const tiny = Array<number>(64).fill(1);
+      tiny[0] = 0; tiny[1] = 0; tiny[8] = 0; tiny[9] = 0;
+      const tray = dealBlocks(tiny, random);
+      expect(tray).toHaveLength(3);
+      expect(canSolveAll(tiny, tray)).toBe(true);
     }
   });
 });

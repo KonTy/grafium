@@ -128,40 +128,59 @@ function simulatePlacement(board: readonly number[], piece: BlockPiece, anchor: 
   return next;
 }
 
+function shuffleInPlace<T>(items: T[], random: () => number): T[] {
+  for (let i = items.length - 1; i > 0; i--) {
+    const j = Math.floor(random() * (i + 1));
+    [items[i], items[j]] = [items[j], items[i]];
+  }
+  return items;
+}
+
+function findSolvableDeal(
+  simBoard: readonly number[],
+  remaining: number,
+  random: () => number,
+): BlockPiece[] | null {
+  if (remaining === 0) return [];
+  const color = 1 + Math.floor(random() * 6);
+  const eligible: { shape: number; anchors: number[] }[] = [];
+  for (let shape = 0; shape < BLOCK_SHAPES.length; shape++) {
+    const piece = { shape, color };
+    const anchors: number[] = [];
+    for (let a = 0; a < 64; a++) {
+      if (canPlace(simBoard, piece, a)) anchors.push(a);
+    }
+    if (anchors.length > 0) eligible.push({ shape, anchors });
+  }
+  if (eligible.length === 0) return null;
+  shuffleInPlace(eligible, random);
+
+  for (const candidate of eligible) {
+    const piece: BlockPiece = { shape: candidate.shape, color };
+    if (remaining === 1) return [piece];
+    const anchors = shuffleInPlace([...candidate.anchors], random);
+    // Exhaust all anchors on crowded boards; sample up to 4 on open boards.
+    const limit = anchors.length <= 8 ? anchors.length : 4;
+    for (let idx = 0; idx < limit; idx++) {
+      const nextBoard = simulatePlacement(simBoard, piece, anchors[idx]);
+      const rest = findSolvableDeal(nextBoard, remaining - 1, random);
+      if (rest) return [piece, ...rest];
+    }
+  }
+  return null;
+}
+
 /**
  * Deal 3 pieces that are guaranteed to have at least one valid 3-step placement
- * sequence on `board` (including intermediate row/column clears), then shuffle
- * the tray order so slot 1 isn't always the first required move.
+ * sequence on `board` (including intermediate row/column clears), backtracking
+ * out of dead ends on crowded boards, then shuffle the tray order so slot 1
+ * isn't always the first required move.
  */
 export function dealBlocks(board: readonly number[], random = Math.random): BlockPiece[] {
-  let simBoard = [...board];
-  const dealt: BlockPiece[] = [];
-  for (let i = 0; i < 3; i++) {
-    const color = 1 + Math.floor(random() * 6);
-    const eligible: { shape: number; anchors: number[] }[] = [];
-    for (let shape = 0; shape < BLOCK_SHAPES.length; shape++) {
-      const piece = { shape, color };
-      const anchors: number[] = [];
-      for (let a = 0; a < 64; a++) {
-        if (canPlace(simBoard, piece, a)) anchors.push(a);
-      }
-      if (anchors.length > 0) eligible.push({ shape, anchors });
-    }
-    if (eligible.length === 0) {
-      dealt.push({ shape: Math.floor(random() * BLOCK_SHAPES.length), color });
-      continue;
-    }
-    const pick = eligible[Math.floor(random() * eligible.length)];
-    const anchor = pick.anchors[Math.floor(random() * pick.anchors.length)];
-    const piece = { shape: pick.shape, color };
-    dealt.push(piece);
-    simBoard = simulatePlacement(simBoard, piece, anchor);
-  }
-  for (let i = dealt.length - 1; i > 0; i--) {
-    const j = Math.floor(random() * (i + 1));
-    [dealt[i], dealt[j]] = [dealt[j], dealt[i]];
-  }
-  return dealt;
+  const solved = findSolvableDeal(board, 3, random);
+  if (solved) return shuffleInPlace(solved, random);
+  // Only reachable on an artificially 100% full 64-cell board.
+  return Array.from({ length: 3 }, () => ({ shape: 0, color: 1 + Math.floor(random() * 6) }));
 }
 export function newBlocks(random = Math.random): BlockState {
   const board = Array<number>(64).fill(0);
