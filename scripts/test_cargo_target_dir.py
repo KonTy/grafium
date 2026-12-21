@@ -27,6 +27,11 @@ class CargoTargetDirTests(unittest.TestCase):
         self.assertFalse(target.is_relative_to(REPO))
         self.assertTrue(target.parts[-1] == "target")
 
+    def test_rpm_smoke_infers_target_from_package_path(self):
+        source = (REPO / "scripts" / "smoke-linux-rpm.sh").read_text()
+        self.assertIn('target_dir="${package%/release/bundle/rpm/*}"', source)
+        self.assertIn('test -d "$target_dir/release/bundled-libs"', source)
+
     def test_bundle_override_honors_explicit_ci_target(self):
         with tempfile.TemporaryDirectory() as temp:
             root = Path(temp)

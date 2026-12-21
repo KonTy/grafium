@@ -11,8 +11,15 @@ package="$(realpath "$1")"
 version="$2"
 arch="$3"
 repo_root="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
-target_dir="${CARGO_TARGET_DIR:-$("$repo_root/scripts/cargo-target-dir.sh" "$repo_root")}"
+target_dir="${CARGO_TARGET_DIR:-}"
+if [[ -z "$target_dir" && "$package" == */release/bundle/rpm/* ]]; then
+  target_dir="${package%/release/bundle/rpm/*}"
+fi
+if [[ -z "$target_dir" ]]; then
+  target_dir="$("$repo_root/scripts/cargo-target-dir.sh" "$repo_root")"
+fi
 test -s "$package"
+test -d "$target_dir/release/bundled-libs"
 test "$(rpm -qp --queryformat '%{NAME}' "$package")" = grafium
 test "$(rpm -qp --queryformat '%{VERSION}' "$package")" = "$version"
 test "$(rpm -qp --queryformat '%{ARCH}' "$package")" = "$arch"
