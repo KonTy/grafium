@@ -86,7 +86,13 @@ pub fn recognize_page(
             }
         }
         if !words.is_empty() {
-            out.push(RecognizedLine { text: words.join(" "), top: line.top, bottom: line.bottom });
+            let body = words.join(" ");
+            let text = match line.checkbox {
+                Some(layout::Checkbox::Unchecked) => format!("TODO {body}"),
+                Some(layout::Checkbox::Checked) => format!("DONE {body}"),
+                None => body,
+            };
+            out.push(RecognizedLine { text, top: line.top, bottom: line.bottom });
         }
     }
     Ok(out)

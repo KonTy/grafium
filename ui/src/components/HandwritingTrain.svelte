@@ -5,6 +5,7 @@
     type HandwritingTrainingStats,
   } from "../lib/api";
   import { closeHandwritingTraining, handwritingState } from "../lib/handwriting.svelte";
+  import { acquireAndroidImmersiveWriting } from "../lib/ink.svelte";
   import { showToast } from "../lib/toast.svelte";
 
   const PROMPTS = [
@@ -48,6 +49,11 @@
   let startTime = 0;
 
   let currentPrompt = $derived(customMode ? customText.trim() : PROMPTS[promptIndex]);
+
+  $effect(() => {
+    if (!handwritingState.trainingOpen) return;
+    return acquireAndroidImmersiveWriting();
+  });
 
   $effect(() => {
     if (!handwritingState.trainingOpen) return;

@@ -3,6 +3,7 @@ package com.grafium.app
 import android.Manifest
 import android.content.Intent
 import android.graphics.Color
+import android.graphics.Rect
 import android.graphics.drawable.ColorDrawable
 import android.net.Uri
 import android.os.Build
@@ -18,6 +19,7 @@ import androidx.activity.result.contract.ActivityResultContracts
 import androidx.annotation.RequiresApi
 import androidx.core.view.ViewCompat
 import androidx.core.view.WindowInsetsCompat
+import androidx.core.view.WindowInsetsControllerCompat
 import java.io.File
 import java.util.ArrayDeque
 
@@ -37,6 +39,7 @@ class MainActivity : TauriActivity() {
   private var readerRestoreRequest: String? = null
   private var readerBridge: PrivateReaderBridge? = null
   private var startupBackground: Int? = null
+  private var immersiveWritingActive = false
   private lateinit var locationPermissionLauncher: ActivityResultLauncher<Array<String>>
   private lateinit var readerNotificationPermissionLauncher: ActivityResultLauncher<String>
   private var androidLocation: AndroidLocation? = null
@@ -106,8 +109,12 @@ class MainActivity : TauriActivity() {
     }
 
     ViewCompat.setOnApplyWindowInsetsListener(window.decorView) { view, windowInsets ->
-      val insets = windowInsets.getInsets(WindowInsetsCompat.Type.statusBars())
-      view.setPadding(0, insets.top, 0, 0)
+      val topPadding = if (immersiveWritingActive) {
+        0
+      } else {
+        windowInsets.getInsets(WindowInsetsCompat.Type.statusBars()).top
+      }
+      view.setPadding(0, topPadding, 0, 0)
       windowInsets
     }
 
@@ -153,6 +160,7 @@ class MainActivity : TauriActivity() {
     webView.addJavascriptInterface(FolderPickerBridge(), "FolderPickerBridge")
     webView.addJavascriptInterface(AndroidLocationBridge(), "GrafiumLocationBridge")
     webView.addJavascriptInterface(PrintBridge(this, webView), "GrafiumPrintBridge")
+    webView.addJavascriptInterface(WindowBridge(), "GrafiumWindowBridge")
     readerBridge = PrivateReaderBridge(this, webView, { id ->
       check(readerLocationRequest == null) { "PICKER_ALREADY_OPEN" }
       readerLocationRequest = id
@@ -191,13 +199,71 @@ class MainActivity : TauriActivity() {
     super.onDestroy()
   }
 
+  override fun onWindowFocusChanged(hasFocus: Boolean) {
+    super.onWindowFocusChanged(hasFocus)
+    if (hasFocus && immersiveWritingActive) {
+      applyImmersiveMode(true)
+    }
+  }
+
+  private fun applyImmersiveMode(enabled: Boolean) {
+    immersiveWritingActive = enabled
+    val controller = WindowInsetsControllerCompat(window, window.decorView)
+    if (enabled) {
+      controller.systemBarsBehavior =
+        WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
+      controller.hide(WindowInsetsCompat.Type.systemBars())
+    } else {
+      controller.show(WindowInsetsCompat.Type.systemBars())
+    }
+    updateGestureExclusion(enabled)
+    ViewCompat.requestApplyInsets(window.decorView)
+  }
+
+  private fun updateGestureExclusion(enabled: Boolean) {
+    if (Build.VERSION.SDK_INT < Build.VERSION_CODES.Q) return
+    val decor = window.decorView
+    if (!enabled) {
+      decor.systemGestureExclusionRects = emptyList()
+      return
+    }
+    decor.post {
+      if (!immersiveWritingActive) return@post
+      val w = decor.width
+      val h = decor.height
+      if (w <= 0 || h <= 0) return@post
+      // Android caps gesture exclusion at 200dp per vertical edge; reserve the
+      // bottom 200dp on both left and right edges where a resting palm/forearm
+      // most often triggers system Back gestures while writing.
+      val maxBandPx = (200f * resources.displayMetrics.density).toInt().coerceAtMost(h)
+      val edgePx = (48f * resources.displayMetrics.density).toInt().coerceAtMost(w / 4)
+      val top = (h - maxBandPx).coerceAtLeast(0)
+      decor.systemGestureExclusionRects = listOf(
+        Rect(0, top, edgePx, h),
+        Rect(w - edgePx, top, w, h)
+      )
+    }
+  }
+
   private fun dispatchBackToGrafium() {
+    // Ignore accidental system back gestures triggered by a resting forearm
+    // while writing; the canvas has explicit Save/Cancel buttons.
+    if (immersiveWritingActive) return
     val webView = webViewRef ?: return
     webView.post {
       webView.evaluateJavascript(
         "window.dispatchEvent(new CustomEvent('grafium-android-back'))",
         null
       )
+    }
+  }
+
+  inner class WindowBridge {
+    @JavascriptInterface
+    fun setImmersiveMode(enabled: Boolean) {
+      runOnUiThread {
+        applyImmersiveMode(enabled)
+      }
     }
   }
 

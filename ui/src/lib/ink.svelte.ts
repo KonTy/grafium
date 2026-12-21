@@ -58,6 +58,39 @@ export function insertInkText(request: InkRequest, text: string, path?: string):
 
 export type InkPoint = { x: number; y: number; pressure: number };
 export type InkTool = "pen" | "eraser";
+
+type GrafiumWindowBridge = {
+  setImmersiveMode?: (enabled: boolean) => void;
+};
+
+let immersiveRefCount = 0;
+
+/**
+ * Hides Android's system bars (Taskbar/NavigationBar & StatusBar) while a
+ * handwriting surface is open so a resting forearm cannot accidentally close
+ * or leave Grafium. Reference-counted so nested surfaces (e.g. Train over Ink)
+ * keep immersive mode active until all writing surfaces close.
+ */
+export function acquireAndroidImmersiveWriting(): () => void {
+  const bridge = (window as unknown as { GrafiumWindowBridge?: GrafiumWindowBridge }).GrafiumWindowBridge;
+  immersiveRefCount += 1;
+  if (immersiveRefCount === 1) {
+    try {
+      bridge?.setImmersiveMode?.(true);
+    } catch {}
+  }
+  let released = false;
+  return () => {
+    if (released) return;
+    released = true;
+    immersiveRefCount = Math.max(0, immersiveRefCount - 1);
+    if (immersiveRefCount === 0) {
+      try {
+        bridge?.setImmersiveMode?.(false);
+      } catch {}
+    }
+  };
+}
 export type InkStroke = { tool: InkTool; color: string; width: number; points: InkPoint[] };
 
 /** Pen pressure maps to 30%..170% of the base width; mice and fingers report 0 or 0.5. */

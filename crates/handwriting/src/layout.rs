@@ -26,12 +26,20 @@ pub struct Line {
     pub chunks: Vec<Span>,
 }
 
+/// A leading hand-drawn checkbox detected at the start of a line.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Checkbox {
+    Unchecked,
+    Checked,
+}
+
 /// A clean single-line extraction where each chunk contains only the strokes
 /// belonging to that line (no stray descenders/ascenders from neighbours).
 #[derive(Debug, Clone)]
 pub struct ExtractedLine {
     pub top: u32,
     pub bottom: u32,
+    pub checkbox: Option<Checkbox>,
     pub chunks: Vec<GrayImage>,
 }
 
@@ -208,20 +216,173 @@ pub fn extract_lines(page: &GrayImage) -> Vec<ExtractedLine> {
         }
 
         let line_img = GrayImage::new(cw as u32, ch as u32, clean);
-        let spans = chunk_line(&line_img, 0, ch);
+        let (checkbox, text_img) = match detect_leading_checkbox(&line_img) {
+            Some((cb, text_left)) if text_left < line_img.width => {
+                (Some(cb), line_img.crop(text_left, 0, line_img.width, ch as u32))
+            }
+            _ => (None, line_img),
+        };
+        let spans = chunk_line(&text_img, 0, ch);
         let chunks: Vec<GrayImage> = if spans.len() <= 1 {
-            vec![line_img]
+            vec![text_img]
         } else {
             spans
                 .into_iter()
-                .map(|s| line_img.crop(s.left, 0, s.right, ch as u32))
+                .map(|s| text_img.crop(s.left, 0, s.right, ch as u32))
                 .collect()
         };
         if !chunks.is_empty() {
-            result.push(ExtractedLine { top: top as u32, bottom: bottom as u32, chunks });
+            result.push(ExtractedLine { top: top as u32, bottom: bottom as u32, checkbox, chunks });
         }
     }
     result
+}
+
+/// Detect a hand-drawn checkbox (`☐` unchecked, `☑`/`☒` checked) at the left
+/// edge of a clean single-line image. Returns `(state, text_left_x)` where
+/// `text_left_x` is the column where the remaining line text starts.
+pub fn detect_leading_checkbox(line: &GrayImage) -> Option<(Checkbox, u32)> {
+    let (w, h) = (line.width as usize, line.height as usize);
+    if w < 24 || h < 12 {
+        return None;
+    }
+
+    let mut cols = vec![0usize; w];
+    for y in 0..h {
+        let row = &line.data[y * w..(y + 1) * w];
+        for (x, &p) in row.iter().enumerate() {
+            if p < INK {
+                cols[x] += 1;
+            }
+        }
+    }
+
+    // 1. Find the leftmost ink cluster (allow tiny 1-2px breaks inside a rough box).
+    let x0 = cols.iter().position(|&c| c > 0)?;
+    let mut x1 = x0;
+    let mut gap = 0usize;
+    for x in x0..w {
+        if cols[x] > 0 {
+            x1 = x + 1;
+            gap = 0;
+        } else {
+            gap += 1;
+            if gap >= 3 {
+                break;
+            }
+        }
+    }
+    let bw = x1.saturating_sub(x0);
+    if bw < 10 || bw > (h * 2).max(16) {
+        return None;
+    }
+
+    // Require a clear horizontal gap separating the box from the following text.
+    let next_ink = (x1..w).find(|&x| cols[x] > 0)?;
+    let sep = next_ink - x1;
+    let min_sep = (bw / 4).max(4);
+    if sep < min_sep {
+        return None;
+    }
+
+    // 2. Vertical bounding box of the leftmost cluster.
+    let mut y0 = h;
+    let mut y1 = 0usize;
+    for y in 0..h {
+        let row = &line.data[y * w..(y + 1) * w];
+        if row[x0..x1].iter().any(|&p| p < INK) {
+            y0 = y0.min(y);
+            y1 = y1.max(y + 1);
+        }
+    }
+    let bh = y1.saturating_sub(y0);
+    if bh < 10 || (bh as f32) < (h as f32) * 0.35 {
+        return None;
+    }
+    let aspect = bw as f32 / bh as f32;
+    if !(0.55..=1.65).contains(&aspect) {
+        return None;
+    }
+
+    // 3. Verify ink along all four sides of the box (top, bottom, left, right).
+    let band_x = ((bw as f32) * 0.28).ceil() as usize;
+    let band_y = ((bh as f32) * 0.28).ceil() as usize;
+
+    let mut top_cols = 0usize;
+    let mut bot_cols = 0usize;
+    for x in x0..x1 {
+        if (y0..(y0 + band_y).min(y1)).any(|y| line.data[y * w + x] < INK) {
+            top_cols += 1;
+        }
+        if (y1.saturating_sub(band_y).max(y0)..y1).any(|y| line.data[y * w + x] < INK) {
+            bot_cols += 1;
+        }
+    }
+    let mut left_rows = 0usize;
+    let mut right_rows = 0usize;
+    for y in y0..y1 {
+        let row = &line.data[y * w..(y + 1) * w];
+        if row[x0..(x0 + band_x).min(x1)].iter().any(|&p| p < INK) {
+            left_rows += 1;
+        }
+        if row[x1.saturating_sub(band_x).max(x0)..x1].iter().any(|&p| p < INK) {
+            right_rows += 1;
+        }
+    }
+
+    if (top_cols as f32 / bw as f32) < 0.55
+        || (bot_cols as f32 / bw as f32) < 0.55
+        || (left_rows as f32 / bh as f32) < 0.55
+        || (right_rows as f32 / bh as f32) < 0.55
+    {
+        return None;
+    }
+
+    // 4. Corner check: a drawn square hits at least 3 of the 4 outer 13% corners,
+    //    whereas a round 'O' or '0' (arc passes ~14.6% from the corner) leaves them blank.
+    let cx = ((bw as f32) * 0.13).floor().max(2.0) as usize;
+    let cy = ((bh as f32) * 0.13).floor().max(2.0) as usize;
+    let has_ink = |rx0: usize, rx1: usize, ry0: usize, ry1: usize| -> bool {
+        for y in ry0..ry1 {
+            let row = &line.data[y * w..(y + 1) * w];
+            if row[rx0..rx1].iter().any(|&p| p < INK) {
+                return true;
+            }
+        }
+        false
+    };
+    let corners = [
+        has_ink(x0, (x0 + cx).min(x1), y0, (y0 + cy).min(y1)),
+        has_ink(x1.saturating_sub(cx).max(x0), x1, y0, (y0 + cy).min(y1)),
+        has_ink(x0, (x0 + cx).min(x1), y1.saturating_sub(cy).max(y0), y1),
+        has_ink(x1.saturating_sub(cx).max(x0), x1, y1.saturating_sub(cy).max(y0), y1),
+    ];
+    if corners.iter().filter(|&&c| c).count() < 3 {
+        return None;
+    }
+
+    // 5. Inspect interior center to distinguish unchecked (☐) vs checked (☑/☒).
+    let ix0 = x0 + ((bw as f32) * 0.30).round() as usize;
+    let ix1 = x1.saturating_sub(((bw as f32) * 0.30).round() as usize);
+    let iy0 = y0 + ((bh as f32) * 0.30).round() as usize;
+    let iy1 = y1.saturating_sub(((bh as f32) * 0.30).round() as usize);
+    let mut inner_ink = 0usize;
+    let mut inner_total = 0usize;
+    if ix1 > ix0 && iy1 > iy0 {
+        for y in iy0..iy1 {
+            let row = &line.data[y * w..(y + 1) * w];
+            for &p in &row[ix0..ix1] {
+                inner_total += 1;
+                if p < INK {
+                    inner_ink += 1;
+                }
+            }
+        }
+    }
+    let fill = if inner_total > 0 { inner_ink as f32 / inner_total as f32 } else { 0.0 };
+    let state = if fill >= 0.08 { Checkbox::Checked } else { Checkbox::Unchecked };
+    let text_left = next_ink.saturating_sub(2) as u32;
+    Some((state, text_left))
 }
 
 fn analyze_ink(page: &GrayImage) -> (Vec<u32>, Vec<u32>, Vec<Component>) {
@@ -502,5 +663,63 @@ mod tests {
     fn blank_page_has_no_lines() {
         assert!(split_lines(&page(100, 100, &[])).is_empty());
         assert!(extract_lines(&page(100, 100, &[])).is_empty());
+    }
+
+    #[test]
+    fn detects_unchecked_and_checked_leading_boxes() {
+        // Hollow 24x24 box at x=6..30, y=10..34 followed by text at x=46..140.
+        let mut data = vec![255u8; 160 * 44];
+        let mut draw_rect = |l: usize, t: usize, r: usize, b: usize| {
+            for y in t..b {
+                for x in l..r {
+                    data[y * 160 + x] = 0;
+                }
+            }
+        };
+        // 4 sides of the box (stroke thickness 2)
+        draw_rect(6, 10, 30, 12);
+        draw_rect(6, 32, 30, 34);
+        draw_rect(6, 10, 8, 34);
+        draw_rect(28, 10, 30, 34);
+        // Word to the right
+        draw_rect(46, 12, 130, 32);
+
+        let unchecked = GrayImage::new(160, 44, data.clone());
+        let (state, text_left) = detect_leading_checkbox(&unchecked).expect("unchecked box");
+        assert_eq!(state, Checkbox::Unchecked);
+        assert!(text_left >= 42 && text_left <= 46);
+
+        // Add diagonal X inside the box -> Checked
+        for i in 4..20 {
+            data[(10 + i) * 160 + (6 + i)] = 0;
+            data[(10 + i) * 160 + (29 - i)] = 0;
+        }
+        let checked = GrayImage::new(160, 44, data);
+        let (state, _) = detect_leading_checkbox(&checked).expect("checked box");
+        assert_eq!(state, Checkbox::Checked);
+    }
+
+    #[test]
+    fn ignores_round_letter_o_and_plain_words() {
+        let mut data = vec![255u8; 160 * 44];
+        // Draw a circular 'O' centered at (18, 22), radius 11
+        for y in 10..35usize {
+            for x in 6..31usize {
+                let dx = x as f32 - 18.0;
+                let dy = y as f32 - 22.0;
+                let r = (dx * dx + dy * dy).sqrt();
+                if (9.5..=11.5).contains(&r) {
+                    data[y * 160 + x] = 0;
+                }
+            }
+        }
+        // Word to the right
+        for y in 12..32usize {
+            for x in 46..130usize {
+                data[y * 160 + x] = 0;
+            }
+        }
+        let img = GrayImage::new(160, 44, data);
+        assert_eq!(detect_leading_checkbox(&img), None);
     }
 }

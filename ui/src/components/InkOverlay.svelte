@@ -2,6 +2,7 @@
   import { onMount, tick } from "svelte";
   import { getPage, readAssetDataUrl, saveClipboardImage } from "../lib/api";
   import {
+    acquireAndroidImmersiveWriting,
     closeInk,
     inkContentHeight,
     inkState,
@@ -24,26 +25,49 @@
     "#15803d": "#4ade80",
   };
   const WIDTHS = [2, 4, 8];
+  const WIDTH_KEY = "grafium.ink.width";
+  const GUIDE_KEY = "grafium.ink.guide";
   const GUIDES = [
-    { id: "none", label: "No guide" },
-    { id: "lines", label: "Lined" },
-    { id: "wide", label: "Wide lines" },
+    { id: "wide", label: "Lined" },
     { id: "grid", label: "Grid (math)" },
     { id: "dots", label: "Dots" },
+    { id: "none", label: "No guide" },
   ];
   const GUIDE_CONTRAST_KEY = "grafium.ink.guideContrast";
   const GUIDE_MIN = 0.06;
-  const GUIDE_MAX = 0.70;
+  const GUIDE_MAX = 0.86;
   const GUIDE_STEP = 0.08;
+  const GUIDE_DEFAULT = 0.46;
+  function loadWidth(): number {
+    try {
+      const raw = Number(localStorage.getItem(WIDTH_KEY));
+      if (WIDTHS.includes(raw)) return raw;
+    } catch {}
+    return WIDTHS[0];
+  }
+  function loadGuide(): string {
+    try {
+      const raw = localStorage.getItem(GUIDE_KEY);
+      if (raw === "lines") return "wide";
+      if (raw && GUIDES.some((g) => g.id === raw)) return raw;
+    } catch {}
+    return "wide";
+  }
   function loadGuideContrast(): number {
     try {
       const raw = Number(localStorage.getItem(GUIDE_CONTRAST_KEY));
       if (Number.isFinite(raw) && raw >= GUIDE_MIN && raw <= GUIDE_MAX) return raw;
     } catch {}
-    return 0.22;
+    return GUIDE_DEFAULT;
   }
-  let guide = $state("none");
+  let guide = $state(loadGuide());
   let guideContrast = $state(loadGuideContrast());
+  function setWidth(w: number) {
+    width = w;
+    try {
+      localStorage.setItem(WIDTH_KEY, String(w));
+    } catch {}
+  }
   function stepGuideContrast(delta: number) {
     const next = Math.round(Math.min(GUIDE_MAX, Math.max(GUIDE_MIN, guideContrast + delta)) * 100) / 100;
     guideContrast = next;
@@ -51,11 +75,15 @@
       localStorage.setItem(GUIDE_CONTRAST_KEY, String(next));
     } catch {}
   }
+  $effect(() => {
+    try {
+      localStorage.setItem(GUIDE_KEY, guide);
+    } catch {}
+  });
   const guideStyle = $derived.by(() => {
     const a = guideContrast.toFixed(2);
-    const c = dark ? `rgba(255,255,255,${a})` : `rgba(0,0,80,${a})`;
+    const c = dark ? `rgba(115,180,255,${a})` : `rgba(75,150,245,${a})`;
     const line = (n: number) => `linear-gradient(to bottom, transparent ${n - 1}px, ${c} ${n - 1}px) 0 0/100% ${n}px`;
-    if (guide === "lines") return `background:${line(32)}`;
     if (guide === "wide") return `background:${line(48)}`;
     if (guide === "grid") return `background:${line(28)},${line(28).replace("to bottom", "to right").replace("100% 28px", "28px 100%")}`;
     if (guide === "dots") return `background:radial-gradient(circle, ${c} 1.5px, transparent 2px) 0 0/28px 28px`;
@@ -67,7 +95,7 @@
   let canvas: HTMLCanvasElement | undefined = $state();
   let tool = $state<InkTool | "hand">("pen");
   let color = $state(COLORS[0]);
-  let width = $state(WIDTHS[1]);
+  let width = $state(loadWidth());
   let penOnly = $state(false);
   let pressure = $state(true);
   let cssWidth = $state(900);
@@ -341,6 +369,11 @@
   }
 
   $effect(() => {
+    if (!request) return;
+    return acquireAndroidImmersiveWriting();
+  });
+
+  $effect(() => {
     if (request) {
       strokes = [];
       redo = [];
@@ -413,7 +446,7 @@
       </div>
       <div class="ink-group" role="group" aria-label="Thickness">
         {#each WIDTHS as w (w)}
-          <button type="button" class:active={width === w} aria-label="Thickness {w}" onclick={() => (width = w)}>
+          <button type="button" class:active={width === w} aria-label="Thickness {w}" onclick={() => setWidth(w)}>
             <span class="dot" style="width:{w + 2}px;height:{w + 2}px"></span>
           </button>
         {/each}
