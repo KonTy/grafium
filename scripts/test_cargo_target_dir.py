@@ -34,10 +34,13 @@ class CargoTargetDirTests(unittest.TestCase):
             output = root / "override.json"
             subprocess.check_call([
                 str(REPO / "scripts" / "tauri-bundle-config.py"),
-                str(output), "--target-dir", str(target),
-            ])
+                str(output), "--target-dir", "../target",
+            ], cwd=REPO / "ui")
             resources = json.loads(output.read_text())["bundle"]["resources"]
-            self.assertEqual(next(iter(resources)), f"{target}/release/bundled-libs/*")
+            resource = next(iter(resources))
+            self.assertTrue(Path(resource.removesuffix("/*")).is_absolute())
+            expected_target = (REPO / "target").resolve()
+            self.assertEqual(resource, f"{expected_target}/release/bundled-libs/*")
 
 
 if __name__ == "__main__":
