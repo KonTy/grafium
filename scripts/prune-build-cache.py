@@ -326,7 +326,8 @@ def lock(profiles: list[Path]) -> list[int] | None:
 
 def prune(target: Path, local: set[str], options: argparse.Namespace, now: float) -> Report:
     report = Report(target)
-    if not (target / "CACHEDIR.TAG").is_file():
+    # Cargo writes the tag only when it creates the directory itself.
+    if not any((target / marker).is_file() for marker in ("CACHEDIR.TAG", ".rustc_info.json")):
         report.skipped = "not a Cargo target directory"
         return report
     profiles = sorted({path.parent for pattern in ("*/.fingerprint", "*/*/.fingerprint")
