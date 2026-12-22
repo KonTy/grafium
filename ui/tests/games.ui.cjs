@@ -118,6 +118,63 @@ const { openEditor } = require("./keyboardSelection.ui.cjs");
     await page.locator(".pattern-choice").first().click();
     await page.getByRole("button", { name: "Next puzzle" }).click();
     await fits();
+    await catalog();
+
+    // Real touch gestures: Chromium drops the click once a finger drifts past the slop.
+    const touch = await page.context().newCDPSession(page);
+    await touch.send("Emulation.setTouchEmulationEnabled", { enabled: true });
+    const driftPress = async locator => {
+      await locator.scrollIntoViewIfNeeded();
+      const box = await locator.boundingBox();
+      const x = box.x + box.width / 2, y = box.y + box.height / 2;
+      const scroll = () => page.locator("main").first().evaluate(element => element.scrollTop);
+      const before = await scroll();
+      await touch.send("Input.dispatchTouchEvent", { type: "touchStart", touchPoints: [{ x, y }] });
+      for (let step = 1; step <= 5; step++) {
+        await touch.send("Input.dispatchTouchEvent", { type: "touchMove", touchPoints: [{ x, y: y - step * 12 }] });
+        await page.waitForTimeout(16);
+      }
+      await touch.send("Input.dispatchTouchEvent", { type: "touchEnd", touchPoints: [] });
+      await page.waitForTimeout(300);
+      assert.equal(await scroll(), before, "a drifting press on a play control does not scroll");
+    };
+    for (const viewport of [{ width: 390, height: 844 }, { width: 844, height: 390 }]) {
+      await page.setViewportSize({ width: 390, height: 844 });
+      await open("Number Rush");
+      await page.getByRole("button", { name: "Start 90-second run" }).click();
+      await page.setViewportSize(viewport);
+      await driftPress(page.getByRole("button", { name: "1", exact: true }));
+      assert.equal(await page.locator("#math-answer").inputValue(), "1", "a drifting press types one digit");
+      await page.setViewportSize({ width: 390, height: 844 });
+      await catalog();
+    }
+    await open("Block Bloom");
+    await driftPress(page.getByRole("button", { name: /^Row 4, column 4,/ }));
+    assert.ok(await page.locator(".block-cell.filled").count() > 0, "a drifting press places a piece");
+    await catalog();
+    await open("Memory Trail");
+    await page.locator("select").selectOption("spatial");
+    await page.getByRole("button", { name: "Start run", exact: true }).click();
+    await page.locator(".recall-progress").waitFor();
+    for (let i = 0; i < 3; i++) await driftPress(page.getByRole("button", { name: "Position 1", exact: true }));
+    // The last press swaps in the feedback screen; it must not be clicked through.
+    await page.getByRole("button", { name: "Next sequence" }).waitFor();
+    await page.getByRole("button", { name: "Next sequence" }).click();
+    await page.locator(".recall-progress").waitFor();
+    // A missed first round shortens the next sequence to two.
+    await driftPress(page.getByRole("button", { name: "Position 1", exact: true }));
+    const last = await page.getByRole("button", { name: "Position 2", exact: true }).boundingBox();
+    while (await page.locator(".memory-grid").count()) {
+      await touch.send("Input.dispatchTouchEvent", { type: "touchStart", touchPoints: [{ x: last.x + last.width / 2, y: last.y + last.height / 2 }] });
+      await touch.send("Input.dispatchTouchEvent", { type: "touchEnd", touchPoints: [] });
+      await page.waitForTimeout(300);
+    }
+    assert.equal(await page.getByRole("button", { name: "Next sequence" }).count(), 1, "a still tap does not click through");
+    await catalog();
+    await open("Pattern Lab");
+    await page.getByRole("button", { name: "Open the lab", exact: true }).click();
+    await driftPress(page.locator(".pattern-choice").first());
+    await page.locator(".pattern-explanation").waitFor();
     await page.emulateMedia({ reducedMotion: "reduce" });
     assert.equal(await page.locator(".pattern-choice").first().evaluate(element => getComputedStyle(element).animationName), "none");
     assert.deepEqual(errors, []);

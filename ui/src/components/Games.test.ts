@@ -24,8 +24,9 @@ async function open(game?: string) {
 }
 function tick(ms: number) { vi.advanceTimersByTime(ms); flushSync(); }
 function answer(value: string) {
-  const input = document.querySelector<HTMLInputElement>("#math-answer")!;
-  input.value = value; input.dispatchEvent(new Event("input", { bubbles: true })); flushSync();
+  for (const digit of value) {
+    document.querySelector<HTMLButtonElement>(`button[aria-label="${digit}"]`)!.click(); flushSync();
+  }
   document.querySelector("form")!.dispatchEvent(new Event("submit", { bubbles: true, cancelable: true })); flushSync();
 }
 const silence = { setValueAtTime: vi.fn(), linearRampToValueAtTime: vi.fn() };
@@ -73,6 +74,7 @@ describe("Games catalog integrated flows", () => {
   it("levels arithmetic, pauses the active clock, finishes and retains records after remount", async () => {
     await open("Number Rush");
     vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout", "setInterval", "clearInterval", "performance"] });
+    click("Sprint");
     click("Start 90-second");
     for (let i = 0; i < 5; i++) answer("2");
     expect(document.querySelector(".level-caption")?.textContent).toContain("Subtraction");
@@ -98,9 +100,9 @@ describe("Games catalog integrated flows", () => {
   it("advances Number Rush immediately when confirmation is off", async () => {
     localStorage.setItem("grafium.games.numberRush.confirm", "off");
     await open("Number Rush");
+    click("Sprint");
     click("Start 90-second");
-    const first = document.querySelector<HTMLInputElement>("#math-answer")!;
-    first.value = "2"; first.dispatchEvent(new Event("input", { bubbles: true })); flushSync();
+    document.querySelector<HTMLButtonElement>('[aria-label="2"]')!.click(); flushSync();
     expect(document.body.textContent).toContain("1 in a row");
     expect(document.querySelector<HTMLInputElement>("#math-answer")?.value).toBe("");
     expect(document.querySelector("form .auto-answer-hint")?.textContent).toBe("Auto-check on");
@@ -109,6 +111,7 @@ describe("Games catalog integrated flows", () => {
   it("keeps a wrong Number Rush answer editable and penalizes only the second try", async () => {
     localStorage.setItem("grafium.games.numberRush.confirm", "on");
     await open("Number Rush");
+    click("Sprint");
     click("Start 90-second");
     answer("9");
     expect(document.querySelector<HTMLInputElement>("#math-answer")?.disabled).toBe(false);
@@ -118,6 +121,32 @@ describe("Games catalog integrated flows", () => {
     expect(document.querySelector(".game-stats")?.textContent).toContain("Mistakes2");
     answer("2");
     expect(document.body.textContent).toContain("1 in a row");
+  });
+
+  it("runs Number Rush Adventure endlessly and eases difficulty after mistakes", async () => {
+    vi.useFakeTimers({ toFake: ["performance"] });
+    await open("Number Rush");
+    click("Start Adventure");
+    expect(document.querySelector(".time-track")).toBeNull();
+    expect(document.body.textContent).toContain("Difficulty 1.0");
+    document.querySelector<HTMLButtonElement>('[aria-label="9"]')!.click(); flushSync();
+    document.querySelector<HTMLFormElement>("form")!.dispatchEvent(new Event("submit", { bubbles: true, cancelable: true })); flushSync();
+    expect(document.body.textContent).toContain("Not quite");
+    expect(document.body.textContent).toContain("Reviews1");
+    document.querySelector<HTMLButtonElement>('[aria-label="Backspace"]')!.click(); flushSync();
+    document.querySelector<HTMLButtonElement>('[aria-label="4"]')!.click(); flushSync();
+    expect(document.body.textContent).toContain("1 in a row");
+    tick(5000);
+    expect(document.body.textContent).not.toContain("RUN COMPLETE");
+  });
+
+  it("keeps the Number Rush answer display from opening the OS keyboard", async () => {
+    await open("Number Rush");
+    click("Start Adventure");
+    const input = document.querySelector<HTMLInputElement>("#math-answer")!;
+    expect(input.readOnly).toBe(true);
+    expect(input.getAttribute("inputmode")).toBe("none");
+    expect(input.tabIndex).toBe(-1);
   });
 
   it("keeps a failed record for explicit retry rather than pretending it was saved", async () => {

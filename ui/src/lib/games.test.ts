@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { arithmeticQuestion, mathLevel, newBlocks, placeBlock, canPlace, blocksOver, BLOCK_SHAPES, dealBlocks, snapBlockAnchor, type BlockPiece, type BlockState } from "./games";
+import { arithmeticQuestion, adventureQuestion, updateAdventureDifficulty, scheduleAdventureReview, advanceAdventureReviews, adventureQuestionKey, mathLevel, newBlocks, placeBlock, canPlace, blocksOver, BLOCK_SHAPES, dealBlocks, snapBlockAnchor, type BlockPiece, type BlockState } from "./games";
 import { nBackTrials, scoreNBack, spanSequence, expectedSpan, patternQuestion } from "./memoryGames";
 
 function randomSeed(seed: number) {
@@ -21,6 +21,37 @@ describe("arithmetic progression", () => {
         if (q.operation === "÷") expect(q.right).toBeGreaterThan(0);
       }
     }
+  });
+  it("adapts endlessly, produces exact integer answers, and grows into multi-term sums", () => {
+    expect(updateAdventureDifficulty(4, true, 1)).toBeGreaterThan(4);
+    expect(updateAdventureDifficulty(4, true, 4)).toBeGreaterThan(updateAdventureDifficulty(4, true, 1));
+    expect(updateAdventureDifficulty(2, false, 0)).toBe(1.2);
+    const random = randomSeed(77);
+    let sawLongSum = false;
+    for (const difficulty of [1, 4, 8, 12]) {
+      for (let i = 0; i < 100; i++) {
+        const question = adventureQuestion(difficulty, random);
+        expect(Number.isInteger(question.answer)).toBe(true);
+        expect(question.answer).toBeGreaterThanOrEqual(0);
+        if (question.operands) {
+          sawLongSum = true;
+          expect(question.operands.length).toBeGreaterThanOrEqual(3);
+        }
+      }
+    }
+    expect(sawLongSum).toBe(true);
+  });
+  it("schedules missed adventure questions after spaced gaps and keeps their identity", () => {
+    const question = { left: 96, right: 12, operation: "÷" as const, answer: 8 };
+    let reviews = scheduleAdventureReview([], question);
+    expect(adventureQuestionKey(reviews[0].question)).toBe("96 ÷ 12");
+    expect(reviews[0].dueIn).toBe(2);
+    reviews = advanceAdventureReviews(reviews);
+    expect(reviews[0].dueIn).toBe(1);
+    reviews = advanceAdventureReviews(reviews);
+    expect(reviews[0].dueIn).toBe(0);
+    reviews = scheduleAdventureReview(reviews, question);
+    expect(reviews[0].dueIn).toBe(4);
   });
 });
 

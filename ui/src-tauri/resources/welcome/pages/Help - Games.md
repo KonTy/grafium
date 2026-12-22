@@ -9,22 +9,31 @@ downloads, external speech services, or copied commercial test questions.
 
 ## Number Rush
 
-A run lasts 90 seconds of active play. By default, a correct answer is accepted
-as soon as it is entered, so the next calculation appears immediately. You can
-enable **Number Rush answer confirmation** in **Settings > Games** to require
-**Enter / Check** instead. The on-screen keypad works in either mode.
+Choose **Adventure** for endless adaptive practice, or **Sprint** for a
+90-second run. Adventure starts gently and moves from addition and subtraction
+through multiplication, division, and three- or four-number sums. Its tier rises
+faster after a strong correct streak and eases back after mistakes, so the work
+stays challenging without becoming a wall. Use **Finish** whenever you want to
+end an Adventure run.
 
-A wrong answer never locks the input or ends the run. Edit it and try again. The
-first wrong try for each calculation has no score penalty; the second and each
-later wrong try removes 5 points, to a minimum score of zero. Five correct
-answers unlock each level: addition, subtraction, multiplication, division,
-then mixed operations with larger ranges. Subtraction is nonnegative; division
-always has a nonzero divisor and an integer answer.
+A missed Adventure calculation joins a spaced-review queue. It returns after a
+few intervening questions, then again at a longer gap if needed. A clean correct
+recall removes it from the queue. The Tier display and Reviews count show the
+current challenge and outstanding practice. Sprint keeps the original fixed
+progression: five correct answers unlock addition, subtraction, multiplication,
+division, then mixed arithmetic.
 
-Each correct answer earns 10 points per current level, plus twice the current
-streak (capped at a 20-point bonus). Mistakes reset the streak. The clock pauses
-when Grafium loses focus or becomes hidden; press **Resume** to continue.
-**Pause** or **F1** also stops the clock.
+Correct answers are accepted as soon as they are entered by default. Enable
+**Number Rush answer confirmation** in **Settings > Games** to require
+**Enter / Check** instead. The in-game keypad is the only touch input, so the
+Android system keyboard does not open over the game. A wrong answer clears the
+entry immediately without locking the same question. The first wrong try is
+free; the second and later wrong tries remove 5 points, never below zero.
+
+Each correct answer earns 10 points per current tier or level, plus twice the
+streak (capped at a 20-point bonus). Mistakes reset the streak. Sprint's clock
+pauses when Grafium loses focus or becomes hidden; press **Resume** to continue.
+**Pause** or **F1** stops a Sprint clock, and F1 pauses Adventure too.
 
 ## Block Bloom
 

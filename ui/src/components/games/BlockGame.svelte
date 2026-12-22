@@ -1,6 +1,7 @@
 <script lang="ts">
   import { BLOCK_SHAPES, blocksOver, canPlace, newBlocks, placeBlock, placementCells, shapeBounds, snapBlockAnchor } from "../../lib/games";
   import { playBlockPickup, playBlockPlace, playLineClear, playRunComplete } from "../../lib/gameAudio";
+  import { press } from "../../lib/pressAction";
   let { previousBest, onScore }: { previousBest: number; onScore: (score: number) => void } = $props();
   let game = $state(newBlocks());
   let selected = $state<number | null>(0);
@@ -189,7 +190,7 @@
         <button data-cell-index={i} class="block-cell" class:filled={color > 0} class:ghost={preview.includes(i)} class:valid={valid} class:invalid={!valid && preview.includes(i)}
           style={`--tile:var(--piece-${color || piece?.color || 1})`} tabindex={i === (cursor ?? 0) ? 0 : -1}
           aria-label={`Row ${Math.floor(i / 8) + 1}, column ${i % 8 + 1}, ${color ? "occupied" : "empty"}`}
-          disabled={over} onclick={() => place(i)} onpointerenter={() => { if (!drag) cursor = i; }}
+          disabled={over} use:press={() => place(i)} onpointerenter={() => { if (!drag) cursor = i; }}
           onpointerleave={() => { if (!drag) cursor = null; }} onfocus={() => { cursor = i; }}>
           {#if color}<span aria-hidden="true"></span>{/if}
         </button>

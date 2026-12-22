@@ -22,7 +22,7 @@ export interface GameDefinition {
 // Each game owns its engine and UI; this registry is the only shell wiring.
 // Retired IDs stay in games.json and must never be reused for a different score.
 export const GAME_REGISTRY: readonly GameDefinition[] = [
-  { id: "arithmetic", title: "Number Rush", tag: "SPEED + PRECISION", description: "90 seconds. Three lives. Climb from sums to mixed arithmetic.",
+  { id: "arithmetic", title: "Number Rush", tag: "SPEED + PRECISION", description: "Endless adaptive Adventure or a focused 90-second sprint. Missed sums return for review.",
     symbol: "×", accent: "#818cf8", recordIds: ["arithmetic"], recordLabel: "Best score",
     load: lazyComponent(() => import("../components/games/ArithmeticGame.svelte")) },
   { id: "blocks", title: "Block Bloom", tag: "MAKE ROOM FOR MORE", description: "Place pieces, clear rows and columns, and build a streak.",

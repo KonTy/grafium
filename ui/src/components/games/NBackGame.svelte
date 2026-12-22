@@ -3,6 +3,7 @@
   import { nBackTrials, scoreNBack, type NBackTrial, type NBackResponse } from "../../lib/memoryGames";
   import type { GameProps } from "../../lib/gameRegistry";
   import { playRunComplete } from "../../lib/gameAudio";
+  import { press } from "../../lib/pressAction";
   let { records, onScore }: GameProps = $props();
   let n = $state(2);
   let runN = $state(2);
@@ -129,8 +130,8 @@
       {/each}
     </div>
     <div class="nback-actions">
-      <button class="arcade-button" class:latched={responses[index]?.position} disabled={index < n} aria-pressed={responses[index]?.position ?? false} onclick={() => respond("position")}>Position <kbd>A</kbd></button>
-      <button class="arcade-button" class:latched={responses[index]?.tone} disabled={index < n} aria-pressed={responses[index]?.tone ?? false} onclick={() => respond("tone")}>Tone <kbd>L</kbd></button>
+      <button class="arcade-button" class:latched={responses[index]?.position} disabled={index < n} aria-pressed={responses[index]?.position ?? false} use:press={() => respond("position")}>Position <kbd>A</kbd></button>
+      <button class="arcade-button" class:latched={responses[index]?.tone} disabled={index < n} aria-pressed={responses[index]?.tone ?? false} use:press={() => respond("tone")}>Tone <kbd>L</kbd></button>
     </div>
     <p class="control-hint">{index < n ? "Remember these cues. Matching starts after warm-up." : "Press only for matches. Silence means no match."}</p>
     <button class="arcade-button subtle" onclick={interrupt}>Stop block</button>

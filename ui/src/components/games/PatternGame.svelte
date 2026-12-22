@@ -2,6 +2,7 @@
   import { patternQuestion } from "../../lib/memoryGames";
   import type { GameProps } from "../../lib/gameRegistry";
   import { playMiss, playRunComplete, playStreakHit } from "../../lib/gameAudio";
+  import { press } from "../../lib/pressAction";
   let { previousBest, onScore }: GameProps = $props();
   let round = $state(0), score = $state(0), correct = $state(0), streak = $state(0);
   let question = $state(patternQuestion(0));
@@ -54,7 +55,7 @@
     {/if}
     <div class="pattern-choices" role="group" aria-label="Answer choices">
       {#each question.choices as answer, index}
-        <button class="pattern-choice" class:correct={chosen !== null && answer === question.answer} class:incorrect={chosen === answer && answer !== question.answer} disabled={chosen !== null} aria-label={question.kind === "numbers" ? `Answer ${answer}` : `Option ${index + 1}: dots at positions ${dots(answer)}`} onclick={() => choose(answer)}>
+        <button class="pattern-choice" class:correct={chosen !== null && answer === question.answer} class:incorrect={chosen === answer && answer !== question.answer} disabled={chosen !== null} aria-label={question.kind === "numbers" ? `Answer ${answer}` : `Option ${index + 1}: dots at positions ${dots(answer)}`} use:press={() => choose(answer)}>
           {#if question.kind === "matrix"}{@render tile(answer)}{:else}<strong>{answer}</strong>{/if}
           <span class="choice-marker" aria-hidden="true">{String.fromCharCode(65 + index)}</span>
         </button>

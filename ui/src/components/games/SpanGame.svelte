@@ -3,6 +3,7 @@
   import { expectedSpan, spanSequence, type SpanMode } from "../../lib/memoryGames";
   import type { GameProps } from "../../lib/gameRegistry";
   import { playLevelUp, playMiss, playPadTone, playRunComplete } from "../../lib/gameAudio";
+  import { press } from "../../lib/pressAction";
   let { records, onScore }: GameProps = $props();
   let mode = $state<SpanMode>("spatial");
   let root: HTMLDivElement | undefined;
@@ -95,11 +96,11 @@
       {:else}
         <div class="memory-grid" role="group" aria-label={mode === "digits" ? "Digit keypad" : "Recall grid"}>
           {#each Array.from({ length: 9 }, (_, i) => i + 1) as value}
-            <button class="memory-pad" class:lit={phase === "show" && lit === value} disabled={phase !== "recall"} aria-label={`${mode === "digits" ? "Digit" : "Position"} ${value}`} onclick={() => respond(value)}>{value}</button>
+            <button class="memory-pad" class:lit={phase === "show" && lit === value} disabled={phase !== "recall"} aria-label={`${mode === "digits" ? "Digit" : "Position"} ${value}`} use:press={() => respond(value)}>{value}</button>
           {/each}
         </div>
       {/if}
-      {#if phase === "recall"}<div class="recall-progress" aria-label={`${input.length} of ${length} entered`}>{#each sequence as _, i}<span class:entered={i < input.length}></span>{/each}</div><button class="arcade-button subtle" disabled={!input.length} onclick={() => { input = input.slice(0, -1); }}>Undo last</button>{/if}
+      {#if phase === "recall"}<div class="recall-progress" aria-label={`${input.length} of ${length} entered`}>{#each sequence as _, i}<span class:entered={i < input.length}></span>{/each}</div><button class="arcade-button subtle" disabled={!input.length} use:press={() => { input = input.slice(0, -1); }}>Undo last</button>{/if}
     {/if}
   {/if}
 </div>

@@ -5,7 +5,26 @@ export const loadGameRecords = () => invoke<GameRecords>("games_get_records");
 export const saveGameRecord = (game: string, score: number) =>
   invoke<GameRecords>("games_save_record", { game, score });
 
-export interface ArithmeticQuestion { left: number; right: number; operation: "+" | "−" | "×" | "÷"; answer: number }
+export type ArithmeticOperation = "+" | "−" | "×" | "÷";
+export interface ArithmeticQuestion {
+  left: number;
+  right: number;
+  operation: ArithmeticOperation;
+  answer: number;
+  expression?: string;
+  operands?: number[];
+}
+export interface AdventureQuestion extends ArithmeticQuestion {
+  difficulty: number;
+  isReview: boolean;
+}
+export interface AdventureReview {
+  question: ArithmeticQuestion;
+  dueIn: number;
+  laps: number;
+}
+export const adventureQuestionKey = (question: ArithmeticQuestion) =>
+  question.expression ?? `${question.left} ${question.operation} ${question.right}`;
 export const mathLevel = (correct: number) => 1 + Math.floor(correct / 5);
 export const levelLabel = (level: number) =>
   level === 1 ? "Addition" : level === 2 ? "Subtraction" : level === 3 ? "Multiplication"
@@ -26,6 +45,72 @@ export function arithmeticQuestion(level: number, random = Math.random): Arithme
   }
   return { left, right, operation, answer: operation === "+" ? left + right
     : operation === "−" ? left - right : operation === "×" ? left * right : left / right };
+}
+
+/** Generate a progressively broader question while keeping every answer an integer. */
+export function adventureQuestion(difficulty: number, random = Math.random): ArithmeticQuestion {
+  const tier = Math.max(1, Math.min(12, Math.round(difficulty)));
+  const integer = (min: number, max: number) => min + Math.floor(random() * (max - min + 1));
+  const operations: readonly ArithmeticOperation[] = tier <= 1 ? ["+"]
+    : tier <= 2 ? ["+", "−"]
+    : tier <= 4 ? ["+", "−", "×"]
+    : ["+", "−", "×", "÷"];
+  const operation = operations[integer(0, operations.length - 1)];
+
+  if (operation === "+" && tier >= 7) {
+    const count = tier >= 10 ? 4 : 3;
+    const max = 12 + tier * 4;
+    const operands = Array.from({ length: count }, () => integer(2, max));
+    return {
+      left: operands[0], right: operands[1], operation, answer: operands.reduce((a, b) => a + b, 0),
+      expression: operands.join(" + "), operands,
+    };
+  }
+
+  const max = 8 + tier * 3;
+  let left = integer(2, max);
+  let right = integer(2, max);
+  if (operation === "−") [left, right] = [Math.max(left, right), Math.min(left, right)];
+  if (operation === "×") {
+    left = integer(2, 6 + tier * 2);
+    right = integer(2, 6 + tier * 2);
+  }
+  if (operation === "÷") {
+    right = integer(2, 6 + tier);
+    left = right * integer(2, 5 + tier);
+  }
+  return {
+    left, right, operation,
+    answer: operation === "+" ? left + right : operation === "−" ? left - right
+      : operation === "×" ? left * right : left / right,
+  };
+}
+
+export function updateAdventureDifficulty(difficulty: number, correct: boolean, streak: number): number {
+  if (correct) return Math.min(12, difficulty + (streak >= 4 ? 0.35 : 0.14));
+  return Math.max(1, difficulty - 0.8);
+}
+
+/** Move review cards forward, scheduling a wrong answer again after a spacing gap. */
+export function scheduleAdventureReview(reviews: AdventureReview[], question: ArithmeticQuestion): AdventureReview[] {
+  const key = adventureQuestionKey(question);
+  const existing = reviews.find(item => adventureQuestionKey(item.question) === key);
+  if (existing) {
+    return reviews.map(item => item === existing ? {
+      ...item, question, dueIn: [2, 4, 8][Math.min(item.laps, 2)], laps: item.laps + 1,
+    } : item);
+  }
+  return [...reviews, { question, dueIn: 2, laps: 1 }];
+}
+
+export function advanceAdventureReviews(
+  reviews: AdventureReview[],
+  currentQuestion?: ArithmeticQuestion,
+): AdventureReview[] {
+  const currentKey = currentQuestion ? adventureQuestionKey(currentQuestion) : "";
+  return reviews.map(item => adventureQuestionKey(item.question) === currentKey
+    ? item
+    : { ...item, dueIn: Math.max(0, item.dueIn - 1) });
 }
 
 export const BOARD_SIZE = 8;
