@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
-import { arithmeticQuestion, adventureQuestion, updateAdventureDifficulty, scheduleAdventureReview, advanceAdventureReviews, adventureQuestionKey, mathLevel, newBlocks, placeBlock, canPlace, blocksOver, BLOCK_SHAPES, dealBlocks, snapBlockAnchor, type BlockPiece, type BlockState } from "./games";
+import { advanceReviews, adventureQuestion, arithmeticQuestion, completeReview, mathLevel, questionText, scheduleMissedReview, updateAdventureDifficulty } from "./numberRush";
+import { newBlocks, placeBlock, canPlace, blocksOver, BLOCK_SHAPES, dealBlocks, snapBlockAnchor, type BlockPiece, type BlockState } from "./blockBloom";
 import { nBackTrials, scoreNBack, spanSequence, expectedSpan, patternQuestion } from "./memoryGames";
 
 function randomSeed(seed: number) {
@@ -41,17 +42,28 @@ describe("arithmetic progression", () => {
     }
     expect(sawLongSum).toBe(true);
   });
-  it("schedules missed adventure questions after spaced gaps and keeps their identity", () => {
-    const question = { left: 96, right: 12, operation: "÷" as const, answer: 8 };
-    let reviews = scheduleAdventureReview([], question);
-    expect(adventureQuestionKey(reviews[0].question)).toBe("96 ÷ 12");
-    expect(reviews[0].dueIn).toBe(2);
-    reviews = advanceAdventureReviews(reviews);
-    expect(reviews[0].dueIn).toBe(1);
-    reviews = advanceAdventureReviews(reviews);
-    expect(reviews[0].dueIn).toBe(0);
-    reviews = scheduleAdventureReview(reviews, question);
-    expect(reviews[0].dueIn).toBe(4);
+  it("returns a missed question after its gap, then at longer gaps, and retires it", () => {
+    const missed = { left: 96, right: 12, operation: "÷" as const, answer: 8 };
+    const other = { left: 1, right: 1, operation: "+" as const, answer: 2 };
+    let reviews = advanceReviews(scheduleMissedReview([], missed), missed);
+    expect(questionText(reviews[0].question)).toBe("96 ÷ 12");
+    for (const gap of [2, 4, 8]) {
+      for (let i = 0; i < gap; i++) {
+        expect(reviews[0].dueIn).toBe(gap - i);
+        reviews = advanceReviews(reviews, other);
+      }
+      expect(reviews[0].dueIn).toBe(0);
+      reviews = advanceReviews(completeReview(reviews, missed), missed);
+    }
+    expect(reviews).toEqual([]);
+  });
+  it("restarts at the shortest gap when a review is missed again", () => {
+    const missed = { left: 7, right: 8, operation: "×" as const, answer: 56 };
+    const later = completeReview(scheduleMissedReview([], missed), missed);
+    expect(later[0].dueIn).toBe(4);
+    const again = scheduleMissedReview(later, missed);
+    expect(again).toHaveLength(1);
+    expect(again[0].dueIn).toBe(2);
   });
 });
 

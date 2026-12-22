@@ -830,6 +830,11 @@ export function recognizeHandwriting(path: string, modelsDir?: string): Promise<
   return invoke("recognize_handwriting", { path, modelsDir });
 }
 
+/** Stops a recognition whose result is no longer wanted. */
+export function cancelHandwriting(): Promise<void> {
+  return invoke("cancel_handwriting");
+}
+
 export function handwritingTrainingStats(): Promise<HandwritingTrainingStats> {
   return invoke("handwriting_training_stats");
 }

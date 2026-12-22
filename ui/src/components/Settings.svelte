@@ -56,7 +56,6 @@
   function changeNumberRushConfirm(enabled: boolean) {
     numberRushConfirm = enabled;
     setNumberRushConfirmEnabled(enabled);
-    window.dispatchEvent(new CustomEvent("grafium-number-rush-confirm"));
   }
 
   function setLocationInsertFormat(event: Event) {
@@ -367,7 +366,7 @@
           />
           <span>Require Enter or Check</span>
           <SettingsHelp title="Number Rush answer confirmation">
-            <p>When off, Number Rush accepts a correct answer as soon as you enter it and moves to the next calculation. Wrong answers stay editable. The first wrong try on a calculation is free; each additional wrong try costs 5 points, down to zero.</p>
+            <p>When off, Number Rush checks your answer as soon as it has enough digits and moves on when it is correct. A wrong answer clears so you can try again. The first wrong try on a calculation is free; each additional wrong try costs 5 points, down to zero.</p>
           </SettingsHelp>
         </label>
       </div>

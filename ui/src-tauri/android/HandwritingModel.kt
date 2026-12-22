@@ -27,7 +27,10 @@ object HandwritingModel {
     val target = File(File(context.dataDir, "models"), ASSET_DIR)
     val bundled = assets.open("$ASSET_DIR/$MANIFEST").use { it.readBytes() }
     val installed = File(target, MANIFEST)
-    if (installed.isFile && installed.readBytes().contentEquals(bundled) && target.resolve(".complete").isFile) return
+    if (installed.isFile && installed.readBytes().contentEquals(bundled) && target.resolve(".complete").isFile) {
+      removeLegacyCopy(context)
+      return
+    }
 
     target.parentFile?.mkdirs()
     val staging = File(target.parentFile, ".$ASSET_DIR.tmp")
@@ -41,6 +44,13 @@ object HandwritingModel {
     File(staging, ".complete").writeText("ok")
     target.deleteRecursively()
     check(staging.renameTo(target)) { "could not move the handwriting model into place" }
+    removeLegacyCopy(context)
     Log.i(TAG, "handwriting model ready at $target")
+  }
+
+  /** Earlier versions unpacked into filesDir; the unused copy wastes hundreds of megabytes. */
+  private fun removeLegacyCopy(context: Context) {
+    File(context.filesDir, ASSET_DIR).deleteRecursively()
+    File(context.filesDir, "$ASSET_DIR.tmp").deleteRecursively()
   }
 }

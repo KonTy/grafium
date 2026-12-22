@@ -35,7 +35,8 @@
 set -euo pipefail
 
 repo_root="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
-export CARGO_TARGET_DIR="${CARGO_TARGET_DIR:-$("$repo_root/scripts/cargo-target-dir.sh" "$repo_root")}"
+CARGO_TARGET_DIR="$("$repo_root/scripts/cargo-target-dir.sh")"
+export CARGO_TARGET_DIR
 target_dir="$CARGO_TARGET_DIR"
 target="${1:-linux}"
 
@@ -69,6 +70,7 @@ need() {
 
 build_linux() {
   need cargo-tauri
+  export PATH="$repo_root/scripts/glslc-compat:$PATH"
   echo "==> Building Linux bundles"
   cd "$repo_root"
   # llama-cpp-sys-2 hard-links its shared libraries into this directory

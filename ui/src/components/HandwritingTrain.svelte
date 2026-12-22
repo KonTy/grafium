@@ -47,6 +47,9 @@
   let activeStroke: Stroke | null = null;
   let activePointer: number | null = null;
   let startTime = 0;
+  let penSeen = false;
+  let logicalWidth = 640;
+  const CANVAS_HEIGHT = 180;
 
   let currentPrompt = $derived(customMode ? customText.trim() : PROMPTS[promptIndex]);
 
@@ -75,24 +78,58 @@
     const dpr = Math.min(window.devicePixelRatio || 1, 2);
     const rect = canvas.getBoundingClientRect();
     const w = Math.max(320, Math.round(rect.width || 640));
-    const h = 180;
+    const h = CANVAS_HEIGHT;
+    logicalWidth = w;
     canvas.width = Math.round(w * dpr);
     canvas.height = Math.round(h * dpr);
     const ctx = canvas.getContext("2d");
     if (!ctx) return;
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
-    ctx.fillStyle = "#ffffff";
-    ctx.fillRect(0, 0, w, h);
+    clearPaper(ctx);
     strokes = [];
     activeStroke = null;
     activePointer = null;
     hasInk = false;
   }
 
-  function pointerCoords(e: PointerEvent): [number, number] {
-    if (!canvas) return [0, 0];
-    const r = canvas.getBoundingClientRect();
-    return [e.clientX - r.left, e.clientY - r.top];
+  function clearPaper(ctx: CanvasRenderingContext2D) {
+    ctx.fillStyle = "#ffffff";
+    ctx.fillRect(0, 0, logicalWidth, CANVAS_HEIGHT);
+    ctx.strokeStyle = ctx.fillStyle = "#111111";
+    ctx.lineCap = "round";
+    ctx.lineJoin = "round";
+  }
+
+  /** Maps to the canvas's own coordinates, which stay fixed if rotation stretches it. */
+  function pointerCoords(e: PointerEvent, rect: DOMRect): [number, number] {
+    return [
+      (e.clientX - rect.left) * (logicalWidth / (rect.width || logicalWidth)),
+      (e.clientY - rect.top) * (CANVAS_HEIGHT / (rect.height || CANVAS_HEIGHT)),
+    ];
+  }
+
+  function paintDot(ctx: CanvasRenderingContext2D, [x, y, , p]: StrokePoint) {
+    ctx.beginPath();
+    ctx.arc(x, y, strokeWidth(p) / 2, 0, Math.PI * 2);
+    ctx.fill();
+  }
+
+  function paintSegment(ctx: CanvasRenderingContext2D, from: StrokePoint, to: StrokePoint) {
+    ctx.lineWidth = strokeWidth(to[3]);
+    ctx.beginPath();
+    ctx.moveTo(from[0], from[1]);
+    ctx.lineTo(to[0], to[1]);
+    ctx.stroke();
+  }
+
+  /** Removes the stroke a resting palm started before the pen touched down. */
+  function dropActiveStroke(ctx: CanvasRenderingContext2D) {
+    strokes = strokes.filter(stroke => stroke !== activeStroke);
+    clearPaper(ctx);
+    for (const { points } of strokes) {
+      paintDot(ctx, points[0]);
+      for (let i = 1; i < points.length; i++) paintSegment(ctx, points[i - 1], points[i]);
+    }
   }
 
   function strokeWidth(pressure: number): number {
@@ -101,20 +138,26 @@
   }
 
   function onPointerDown(e: PointerEvent) {
-    if (!canvas || activePointer !== null) return;
-    if (e.pointerType === "touch" && strokes.length > 0) {
-      // Allow pen cleanly without accidental palm touches once writing started.
+    const ctx = canvas?.getContext("2d");
+    if (!canvas || !ctx || saving) return;
+    const pen = e.pointerType === "pen";
+    if (e.pointerType === "touch" && penSeen) return;
+    if (activePointer !== null) {
+      if (!pen || penSeen) return;
+      dropActiveStroke(ctx);
     }
+    if (pen) penSeen = true;
     e.preventDefault();
     canvas.setPointerCapture(e.pointerId);
     activePointer = e.pointerId;
     if (strokes.length === 0) startTime = e.timeStamp;
-    const [x, y] = pointerCoords(e);
+    const [x, y] = pointerCoords(e, canvas.getBoundingClientRect());
     const p = e.pressure || 0.5;
     const t = Math.round(e.timeStamp - startTime);
     activeStroke = { points: [[x, y, t, p]], width: strokeWidth(p) };
     strokes.push(activeStroke);
     hasInk = true;
+    paintDot(ctx, activeStroke.points[0]);
   }
 
   function onPointerMove(e: PointerEvent) {
@@ -123,20 +166,14 @@
     const ctx = canvas.getContext("2d");
     if (!ctx) return;
     const events = e.getCoalescedEvents ? e.getCoalescedEvents() : [e];
-    ctx.strokeStyle = "#111111";
-    ctx.lineCap = "round";
-    ctx.lineJoin = "round";
+    const rect = canvas.getBoundingClientRect();
     for (const ev of events) {
       const prev = activeStroke.points[activeStroke.points.length - 1];
-      const [x, y] = pointerCoords(ev);
+      const [x, y] = pointerCoords(ev, rect);
       const p = ev.pressure || 0.5;
-      const t = Math.round(ev.timeStamp - startTime);
-      ctx.lineWidth = strokeWidth(p);
-      ctx.beginPath();
-      ctx.moveTo(prev[0], prev[1]);
-      ctx.lineTo(x, y);
-      ctx.stroke();
-      activeStroke.points.push([x, y, t, p]);
+      const next: StrokePoint = [x, y, Math.round(ev.timeStamp - startTime), p];
+      paintSegment(ctx, prev, next);
+      activeStroke.points.push(next);
     }
   }
 
@@ -172,19 +209,19 @@
   }
 
   function onKey(e: KeyboardEvent) {
-    if (e.key === "Escape") closeHandwritingTraining();
+    if (handwritingState.trainingOpen && !saving && e.key === "Escape") closeHandwritingTraining();
   }
 </script>
 
+<svelte:window onkeydown={onKey} />
+
 {#if handwritingState.trainingOpen}
-  <!-- svelte-ignore a11y_no_noninteractive_element_interactions -->
   <div
     class="hwt-backdrop"
     role="dialog"
     aria-modal="true"
     aria-label="Train handwriting on my writing"
     tabindex="-1"
-    onkeydown={onKey}
   >
     <div class="hwt-dialog">
       <div class="hwt-head">
@@ -207,7 +244,7 @@
       {#if showHelp}
         <p class="hwt-help">
           Samples and raw strokes save in <code>knowledge/handwriting/</code> inside your graph.
-          Word corrections apply immediately on this device. Sync your graph to Desktop over USB
+          Words you correct twice are fixed automatically on this device. Sync your graph to Desktop over USB
           to fine-tune a personal TrOCR model (50+ lines recommended), then sync back to use it
           automatically on your tablet.
         </p>

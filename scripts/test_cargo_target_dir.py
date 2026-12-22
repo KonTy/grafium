@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
 import json
+import os
 import subprocess
 import tempfile
 import unittest
@@ -26,6 +27,22 @@ class CargoTargetDirTests(unittest.TestCase):
         target = Path(resolve(REPO))
         self.assertFalse(target.is_relative_to(REPO))
         self.assertTrue(target.parts[-1] == "target")
+
+    def test_overrides_are_absolute(self):
+        def run(**env):
+            return subprocess.check_output([str(SCRIPT)], text=True, cwd=REPO / "ui",
+                                           env={**os.environ, **env}).strip()
+        self.assertEqual(run(CARGO_TARGET_DIR="../target"), str(REPO / "target"))
+        self.assertTrue(run(CARGO_TARGET_DIR="", GRAFIUM_BUILD_ROOT="builds")
+                        .startswith(str(REPO / "ui" / "builds")))
+
+    def test_android_ci_and_fdroid_build_where_they_collect(self):
+        workflow = (REPO / ".github" / "workflows" / "release.yml").read_text()
+        android = workflow.split("  build-android:")[1].split("\n  release:")[0]
+        self.assertIn("CARGO_TARGET_DIR: ${{ github.workspace }}/target", android)
+        self.assertIn("path: target/android-release/", android)
+        recipe = (REPO / "fdroid" / "com.grafium.app.yml").read_text()
+        self.assertIn('export CARGO_TARGET_DIR="$PWD/target"', recipe)
 
     def test_rpm_smoke_infers_target_from_package_path(self):
         source = (REPO / "scripts" / "smoke-linux-rpm.sh").read_text()

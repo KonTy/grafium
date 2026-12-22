@@ -15,7 +15,7 @@ pub struct Manifest {
     pub license: String,
     #[serde(default)]
     pub languages: Vec<String>,
-    /// File name -> lowercase SHA-256, verified before the model is used.
+    /// File name -> lowercase SHA-256, recording which weights this folder was built with.
     #[serde(default)]
     pub files: std::collections::BTreeMap<String, String>,
     /// Engine specific settings (beam width, token limit, ...).

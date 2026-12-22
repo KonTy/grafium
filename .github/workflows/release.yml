@@ -10,9 +10,14 @@ on:
         description: "Existing version tag to publish; leave empty for Linux build artifacts only"
         required: false
         type: string
+      all_platforms:
+        description: "Also build Windows and Android without publishing anything"
+        required: false
+        default: false
+        type: boolean
 
 permissions:
-  contents: write
+  contents: read
 
 jobs:
   prepare-version:
@@ -318,10 +323,11 @@ jobs:
 
   build-windows:
     needs: [prepare-version]
-    if: needs.prepare-version.outputs.is_tag_build == 'true'
+    if: needs.prepare-version.outputs.is_tag_build == 'true' || inputs.all_platforms
     runs-on: windows-latest
     env:
-      CARGO_TARGET_DIR: C:/t
+      # Same drive as the checkout: Tauri drops the drive letter from resource globs.
+      CARGO_TARGET_DIR: D:/t
       # Build llama.cpp/whisper.cpp with Ninja rather than the Visual Studio
       # generator. MSBuild ran the Vulkan shader generator's ExternalProject
       # steps out of order — the install step fired before configure and build,
@@ -372,6 +378,10 @@ jobs:
             curl.exe -fSL --retry 3 --retry-delay 5 -o vulkan_sdk.exe $url
             if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           }
+          # Published by LunarG at vulkan.lunarg.com/sdk/sha/1.4.341.0/windows/vulkan_sdk.exe.txt
+          $expected = "5072ac63f0b00bc8c132bc0052bac0456f61983bd9d5dd50f614e190472db875"
+          $actual = (Get-FileHash vulkan_sdk.exe -Algorithm SHA256).Hash
+          if ($actual -ne $expected) { Write-Error "Vulkan SDK checksum mismatch: $actual"; exit 1 }
           New-Item -ItemType Directory -Force -Path $sdkDir | Out-Null
           $proc = Start-Process -FilePath (Resolve-Path "vulkan_sdk.exe") `
             -ArgumentList @("--root", $sdkDir, "--accept-licenses", "--default-answer", "--confirm-command", "install") `
@@ -473,7 +483,7 @@ jobs:
         with:
           projectPath: ui
           tauriScript: npx tauri
-          args: --config C:/t/tauri-bundle-override.json
+          args: --config D:/t/tauri-bundle-override.json
 
       - name: Verify Windows native resources
         shell: pwsh
@@ -490,13 +500,15 @@ jobs:
         with:
           name: windows-artifacts
           path: |
-            C:/t/release/bundle/nsis/*.exe
-            C:/t/release/bundle/msi/*.msi
+            D:/t/release/bundle/nsis/*.exe
+            D:/t/release/bundle/msi/*.msi
 
   build-android:
     needs: [prepare-version]
-    if: needs.prepare-version.outputs.is_tag_build == 'true'
+    if: needs.prepare-version.outputs.is_tag_build == 'true' || inputs.all_platforms
     runs-on: ubuntu-24.04
+    env:
+      CARGO_TARGET_DIR: ${{ github.workspace }}/target
     steps:
       - uses: actions/checkout@v4
         with:
@@ -576,6 +588,8 @@ jobs:
       && needs.package-arch.result == 'success'
       && needs.build-android.result == 'success' }}
     runs-on: ubuntu-22.04
+    permissions:
+      contents: write
     steps:
       - uses: actions/checkout@v4
         with:

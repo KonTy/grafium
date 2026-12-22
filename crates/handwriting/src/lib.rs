@@ -64,11 +64,12 @@ pub fn load(dir: &Path) -> Result<(Manifest, Box<dyn LineRecognizer>)> {
 }
 
 /// Recognise a whole page: split it into clean per-line crops, read each, and
-/// return them top to bottom. `progress(done, total)` is called after every chunk.
+/// return them top to bottom. `progress(done, total)` is called after every
+/// chunk; returning `false` stops the run with an error.
 pub fn recognize_page(
     recognizer: &mut dyn LineRecognizer,
     page: &GrayImage,
-    mut progress: impl FnMut(usize, usize),
+    mut progress: impl FnMut(usize, usize) -> bool,
 ) -> Result<Vec<RecognizedLine>> {
     let lines = layout::extract_lines(page);
     let total: usize = lines.iter().map(|l| l.chunks.len()).sum();
@@ -79,7 +80,9 @@ pub fn recognize_page(
         for chunk in &line.chunks {
             let text = recognizer.recognize(chunk)?;
             done += 1;
-            progress(done, total);
+            if !progress(done, total) {
+                return err("Handwriting recognition was cancelled.");
+            }
             let text = clean_punctuation(text.trim());
             if !text.is_empty() {
                 words.push(text);

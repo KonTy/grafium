@@ -78,6 +78,11 @@ function getAudioContext(): AudioContext | null {
   }
 }
 
+/** Stop the audio device between games; an idle running context drains battery. */
+export function suspendGameAudio(): void {
+  if (ctx?.state === "running") void ctx.suspend().catch(() => {});
+}
+
 function playNotes(notes: readonly ScheduledNote[]): void {
   const audio = getAudioContext();
   if (!audio) return;

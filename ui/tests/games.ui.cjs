@@ -62,6 +62,7 @@ const { openEditor } = require("./keyboardSelection.ui.cjs");
     await page.locator(".game-cover").first().waitFor();
 
     await open("Number Rush");
+    await page.getByRole("button", { name: /^Sprint/ }).click();
     await page.getByRole("button", { name: "Start 90-second run" }).click();
     await page.getByRole("button", { name: "Pause", exact: true }).click();
     assert.match(await page.locator(".math-panel").innerText(), /timer is paused/);
@@ -120,6 +121,8 @@ const { openEditor } = require("./keyboardSelection.ui.cjs");
     await fits();
     await catalog();
 
+    // Keep a one-digit entry on screen instead of judging it immediately.
+    await page.evaluate(() => localStorage.setItem("grafium.games.numberRush.confirm", "on"));
     // Real touch gestures: Chromium drops the click once a finger drifts past the slop.
     const touch = await page.context().newCDPSession(page);
     await touch.send("Emulation.setTouchEmulationEnabled", { enabled: true });
@@ -141,7 +144,8 @@ const { openEditor } = require("./keyboardSelection.ui.cjs");
     for (const viewport of [{ width: 390, height: 844 }, { width: 844, height: 390 }]) {
       await page.setViewportSize({ width: 390, height: 844 });
       await open("Number Rush");
-      await page.getByRole("button", { name: "Start 90-second run" }).click();
+      await page.getByRole("button", { name: /^Sprint/ }).click();
+    await page.getByRole("button", { name: "Start 90-second run" }).click();
       await page.setViewportSize(viewport);
       await driftPress(page.getByRole("button", { name: "1", exact: true }));
       assert.equal(await page.locator("#math-answer").inputValue(), "1", "a drifting press types one digit");

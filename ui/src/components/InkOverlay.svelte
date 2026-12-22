@@ -8,12 +8,13 @@
     inkState,
     insertInkImage,
     insertInkText,
+    type InkRequest,
     strokeWidthAt,
     type InkStroke,
     type InkTool,
   } from "../lib/ink.svelte";
   import { assetBaseDirFor, cleanAssetPath } from "../lib/markdown";
-  import { convertHandwriting, openHandwritingTraining } from "../lib/handwriting.svelte";
+  import { convertHandwriting, handwritingState, openHandwritingTraining } from "../lib/handwriting.svelte";
   import { describeError, showToast } from "../lib/toast.svelte";
 
   const COLORS = ["#1a1a1a", "#1d4ed8", "#b91c1c", "#15803d"];
@@ -112,10 +113,12 @@
   let dark = $state(false);
   let paper = $state("#ffffff");
   let backdrop: HTMLImageElement | null = null;
+  // Saving before the original is on the canvas would replace it with only the new strokes.
+  let backdropPending = $state(false);
 
   const request = $derived(inkState.request);
   const hasInk = $derived(strokes.some((s) => s.tool === "pen"));
-  const canSave = $derived(request?.edit ? strokes.length > 0 : hasInk);
+  const canSave = $derived(!backdropPending && (request?.edit ? strokes.length > 0 : hasInk));
 
   function ctx() {
     if (!canvas) return null;
@@ -131,7 +134,8 @@
   function sizeCanvas() {
     if (!canvas || !scroller) return;
     dpr = Math.min(1.5, window.devicePixelRatio || 1);
-    cssWidth = Math.max(320, scroller.clientWidth - 24);
+    // Strokes keep their coordinates, so a page with ink keeps its width when the tablet rotates.
+    if (!live && strokes.length === 0 && redo.length === 0) cssWidth = Math.max(320, scroller.clientWidth - 24);
     canvas.width = Math.floor(cssWidth * dpr);
     canvas.height = Math.floor(cssHeight * dpr);
     redrawAll();
@@ -210,7 +214,7 @@
 
   function onPointerDown(event: PointerEvent) {
     if (event.pointerType === "pen") penOnly = true;
-    if (tool === "hand" || livePointer !== null) return;
+    if (tool === "hand" || livePointer !== null || backdropPending) return;
     if (penOnly && event.pointerType === "touch") return;
     if (event.pointerType === "mouse" && event.button !== 0) return;
     event.preventDefault();
@@ -343,7 +347,7 @@
       await tick();
       if (target.edit) await target.edit.onSaved(path);
       else insertInkImage(target, path);
-      if (toText) convertHandwriting({ path: await graphPathFor(path, request.pageId), onAccept: (text) => insertInkText(target, text, path) });
+      if (toText) convertHandwriting({ path: await graphPathFor(path, target.pageId), onAccept: (text) => insertInkText(target, text, path) });
     } catch (error) {
       showToast(`Could not save the drawing: ${describeError(error)}`, "error");
     } finally {
@@ -357,7 +361,7 @@
   }
 
   function onKeydown(event: KeyboardEvent) {
-    if (!request) return;
+    if (!request || handwritingState.trainingOpen) return;
     if (event.key === "Escape") {
       event.preventDefault();
       cancel();
@@ -379,32 +383,39 @@
       redo = [];
       cssHeight = PAGE_STEP;
       backdrop = null;
+      live = null;
+      livePointer = null;
+      liveRect = null;
       readTheme();
-      const editing = request.edit;
-      if (!editing) {
+      backdropPending = request.edit !== undefined;
+      if (!request.edit) {
         void tick().then(sizeCanvas);
         return;
       }
-      void loadBackdrop(editing.path);
+      void loadBackdrop(request, request.edit.path);
     }
   });
 
-  async function loadBackdrop(path: string) {
+  async function loadBackdrop(owner: InkRequest, path: string) {
     try {
       const image = new Image();
       image.src = await readAssetDataUrl(path);
       await image.decode();
+      if (request !== owner) return;
       backdrop = image;
       await tick();
       const available = Math.max(320, (scroller?.clientWidth ?? 900) - 24);
       cssHeight = Math.max(PAGE_STEP, Math.ceil((image.naturalHeight / image.naturalWidth) * available) + PAGE_STEP / 2);
     } catch (error) {
+      if (request !== owner) return;
       showToast(`Could not open the drawing: ${describeError(error)}`, "error");
       closeInk();
       return;
     }
     await tick();
+    if (request !== owner) return;
     sizeCanvas();
+    backdropPending = false;
   }
 
   onMount(() => {

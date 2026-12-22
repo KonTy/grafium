@@ -1523,6 +1523,7 @@ pub fn run() {
             commands::assets::save_clipboard_image,
             commands::handwriting::handwriting_status,
             commands::handwriting::recognize_handwriting,
+            commands::handwriting::cancel_handwriting,
             commands::handwriting::handwriting_training_stats,
             commands::handwriting::save_handwriting_calibration,
             commands::handwriting::save_handwriting_correction,

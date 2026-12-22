@@ -2,6 +2,9 @@
 
 use crate::{err, Result};
 
+/// Far above any drawing Grafium saves, yet safe to hold in a tablet's memory.
+const MAX_PIXELS: u64 = 100_000_000;
+
 #[derive(Debug, Clone)]
 pub struct GrayImage {
     pub width: u32,
@@ -21,6 +24,11 @@ impl GrayImage {
         let mut decoder = png::Decoder::new(bytes);
         decoder.set_transformations(png::Transformations::EXPAND | png::Transformations::STRIP_16);
         let mut reader = decoder.read_info().map_err(|e| crate::Error::Msg(format!("Not a readable PNG: {e}")))?;
+        // The header is untrusted: check it before sizing any buffer from it.
+        let (width, height) = reader.info().size();
+        if u64::from(width) * u64::from(height) > MAX_PIXELS {
+            return err("This image is too large to read.");
+        }
         let mut buf = vec![0; reader.output_buffer_size()];
         let info = reader.next_frame(&mut buf).map_err(|e| crate::Error::Msg(format!("Not a readable PNG: {e}")))?;
         let channels = match info.color_type {

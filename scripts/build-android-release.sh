@@ -26,7 +26,8 @@
 #                                    wrapper (F-Droid passes its gradlew-fdroid); it
 #                                    still runs the wrapper's pinned Gradle version
 #
-# Output: target/android-release/grafium-<version>-<abis>-unsigned.apk
+# Output: <Cargo target dir>/android-release/ (see scripts/cargo-target-dir.sh)
+#         grafium-<version>-<abis>-unsigned.apk
 # Sign it with scripts/sign-android-release.sh.
 set -euo pipefail
 
@@ -36,7 +37,8 @@ readonly NDK_VERSION="27.0.12077973"
 readonly JDK_MAJOR="21"
 
 repo_root="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd -P)"
-export CARGO_TARGET_DIR="${CARGO_TARGET_DIR:-$("$repo_root/scripts/cargo-target-dir.sh" "$repo_root")}"
+CARGO_TARGET_DIR="$("$repo_root/scripts/cargo-target-dir.sh")"
+export CARGO_TARGET_DIR
 target_dir="$CARGO_TARGET_DIR"
 cd "$repo_root"
 
@@ -119,18 +121,19 @@ export CARGO_PROFILE_RELEASE_STRIP=symbols
 export CARGO_PROFILE_RELEASE_DEBUG=0
 # RUSTFLAGS replaces the per-target flags tauri-cli sets, so repeat its
 # -landroid/-llog/-lOpenSLES link arguments. Paths are remapped so neither the
-# checkout location nor CARGO_HOME ends up in panic messages or symbols.
+# checkout location, build directory nor CARGO_HOME ends up in panic messages or symbols.
 rustflags=(
   -Clink-arg=-landroid -Clink-arg=-llog -Clink-arg=-lOpenSLES
   "--remap-path-prefix=$repo_root=/grafium"
   "--remap-path-prefix=$cargo_home_real=/cargo"
+  "--remap-path-prefix=$target_dir=/grafium/target"
   "--remap-path-prefix=$NDK_HOME=/ndk"
   "--remap-path-prefix=$ndk_real=/ndk"
   -Clink-arg=-Wl,--build-id=none
   -Clink-arg=-Wl,-z,max-page-size=16384
 )
 export RUSTFLAGS="${rustflags[*]}"
-prefix_maps="-ffile-prefix-map=$repo_root=/grafium -ffile-prefix-map=$cargo_home_real=/cargo -ffile-prefix-map=$NDK_HOME=/ndk -ffile-prefix-map=$ndk_real=/ndk"
+prefix_maps="-ffile-prefix-map=$repo_root=/grafium -ffile-prefix-map=$cargo_home_real=/cargo -ffile-prefix-map=$target_dir=/grafium/target -ffile-prefix-map=$NDK_HOME=/ndk -ffile-prefix-map=$ndk_real=/ndk"
 export CFLAGS="${CFLAGS:+$CFLAGS }$prefix_maps"
 export CXXFLAGS="${CXXFLAGS:+$CXXFLAGS }$prefix_maps"
 export GRADLE_OPTS="${GRADLE_OPTS:+$GRADLE_OPTS }-Dorg.gradle.daemon=false"

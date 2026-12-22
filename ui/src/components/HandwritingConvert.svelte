@@ -1,6 +1,6 @@
 <script lang="ts">
   import { listen } from "@tauri-apps/api/event";
-  import { recognizeHandwriting, saveHandwritingCorrection } from "../lib/api";
+  import { cancelHandwriting, recognizeHandwriting, saveHandwritingCorrection } from "../lib/api";
   import { aiGetConfig } from "../lib/knowledge";
   import {
     closeHandwriting,
@@ -55,10 +55,14 @@
     return null;
   }
 
-  /** Portals the review card directly after the drawing in the document flow so the user can scroll and compare. */
+  /**
+   * Portals the review card below the drawing in the document flow so the user can scroll and compare.
+   * It goes after the whole block: inside it, a tap would start editing and re-render the card away.
+   */
   function mountBelowDrawing(node: HTMLElement, req: { path: string; anchorEl?: HTMLElement | null }) {
     const place = (target: { path: string; anchorEl?: HTMLElement | null }) => {
-      const anchor = findDrawingAnchor(target);
+      const drawing = findDrawingAnchor(target);
+      const anchor = drawing?.closest<HTMLElement>(".block-item") ?? drawing;
       if (anchor && anchor.parentElement) {
         anchor.insertAdjacentElement("afterend", node);
         mountedInline = true;
@@ -92,13 +96,19 @@
     originalLines = [];
     phase = "reading";
     progress = { done: 0, total: 0 };
+    let finished = false;
     let unlisten: (() => void) | undefined;
     void (async () => {
-      unlisten = await listen<{ done: number; total: number }>("handwriting-progress", ({ payload }) => {
-        if (id === run) progress = payload;
-      });
       try {
-        const result = await recognizeHandwriting(current.path, await modelsDir());
+        const stop = await listen<{ done: number; total: number }>("handwriting-progress", ({ payload }) => {
+          if (id === run) progress = payload;
+        });
+        if (id !== run) { stop(); return; }
+        unlisten = stop;
+        const models = await modelsDir();
+        if (id !== run) return;
+        const result = await recognizeHandwriting(current.path, models);
+        finished = true;
         if (id !== run) return;
         if (/^[\d\W_]{0,2}$/.test(result.text.trim())) {
           message = "Could not read this handwriting. Try writing larger, with more space between lines, then convert again.";
@@ -111,13 +121,16 @@
         phase = "review";
         queueMicrotask(() => area?.focus());
       } catch (e) {
+        finished = true;
         if (id !== run) return;
         message = describeError(e);
         phase = "failed";
       }
     })();
     return () => {
+      if (id === run) run++;
       unlisten?.();
+      if (!finished) void cancelHandwriting().catch(() => {});
     };
   });
 
@@ -145,8 +158,9 @@
         showToast(
           `Learned from your edits (${res.stats.sampleCount} samples, ${res.stats.learnedWords} words)`,
         );
-      } catch {
+      } catch (e) {
         // Never block inserting the recognized text if saving training data fails.
+        showToast(`Your edits could not be learned: ${describeError(e)}`, "error");
       }
     }
     try {

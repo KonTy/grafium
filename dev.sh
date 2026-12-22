@@ -10,6 +10,9 @@ set -e
 
 SCRIPT_DIR="$(cd "$(dirname "$0")" && pwd)"
 UI_DIR="$SCRIPT_DIR/ui"
+CARGO_TARGET_DIR="$("$SCRIPT_DIR/scripts/cargo-target-dir.sh")"
+export CARGO_TARGET_DIR
+export PATH="$SCRIPT_DIR/scripts/glslc-compat:$PATH"
 
 echo "==> Killing existing instances..."
 pkill -9 -f "target/debug/grafium" 2>/dev/null || true

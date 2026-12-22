@@ -10,17 +10,16 @@ from pathlib import Path
 
 repo = Path(__file__).resolve().parents[1]
 
-default_target = os.environ.get("CARGO_TARGET_DIR")
-if not default_target:
-    default_target = subprocess.check_output(
-        [str(repo / "scripts" / "cargo-target-dir.sh"), str(repo)], text=True
-    ).strip()
-
 parser = argparse.ArgumentParser()
 parser.add_argument("output", type=Path)
-parser.add_argument("--target-dir", type=Path, default=Path(default_target).resolve())
+parser.add_argument("--target-dir", type=Path)
 args = parser.parse_args()
-target_dir = args.target_dir.resolve()
+target_dir = args.target_dir or os.environ.get("CARGO_TARGET_DIR")
+if not target_dir:
+    target_dir = subprocess.check_output(
+        [str(repo / "scripts" / "cargo-target-dir.sh"), str(repo)], text=True
+    ).strip()
+target_dir = Path(target_dir).resolve()
 
 source = (target_dir / "release" / "bundled-libs" / "*").as_posix()
 args.output.parent.mkdir(parents=True, exist_ok=True)

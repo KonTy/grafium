@@ -44,18 +44,26 @@ fn save(dir: &Path, game: &str, score: u32) -> Result<GameRecords, String> {
 }
 
 #[tauri::command]
-pub fn games_get_records(app: tauri::AppHandle) -> Result<GameRecords, String> {
-    let _lock = RECORD_LOCK.lock().map_err(|e| e.to_string())?;
-    read(&super::app_config_dir(&app)?)
+pub async fn games_get_records(app: tauri::AppHandle) -> Result<GameRecords, String> {
+    let dir = super::app_config_dir(&app)?;
+    tauri::async_runtime::spawn_blocking(move || {
+        let _lock = RECORD_LOCK.lock().map_err(|e| e.to_string())?;
+        read(&dir)
+    })
+    .await
+    .map_err(|e| e.to_string())?
 }
 
 #[tauri::command]
-pub fn games_save_record(
+pub async fn games_save_record(
     app: tauri::AppHandle,
     game: String,
     score: u32,
 ) -> Result<GameRecords, String> {
-    save(&super::app_config_dir(&app)?, &game, score)
+    let dir = super::app_config_dir(&app)?;
+    tauri::async_runtime::spawn_blocking(move || save(&dir, &game, score))
+        .await
+        .map_err(|e| e.to_string())?
 }
 
 #[cfg(test)]

@@ -16,6 +16,7 @@ Requirements (one-time install in a venv on Desktop):
 """
 
 import argparse
+import hashlib
 import json
 import shutil
 import sys
@@ -143,10 +144,17 @@ def main():
     merged.config.save_pretrained(str(out_dir))
     processor.tokenizer.save_pretrained(str(out_dir))
 
+    # Must match crates/handwriting/src/manifest.rs, or the app rejects the model.
     manifest = {
+        "id": "trocr-base-personal",
+        "license": "MIT",
         "name": f"TrOCR base (personal, {len(samples)} samples)",
         "engine": "trocr-candle-v1",
-        "files": ["model.safetensors", "config.json", "vocab.json", "merges.txt"],
+        "files": {
+            name: hashlib.sha256((out_dir / name).read_bytes()).hexdigest()
+            for name in ("model.safetensors", "config.json", "vocab.json", "merges.txt")
+            if (out_dir / name).is_file()
+        },
     }
     (out_dir / "model.json").write_text(json.dumps(manifest, indent=2) + "\n", encoding="utf-8")
 

@@ -20,7 +20,7 @@
 set -euo pipefail
 
 repo_root="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
-target_dir="$("$repo_root/scripts/cargo-target-dir.sh" "$repo_root")"
+target_dir="$("$repo_root/scripts/cargo-target-dir.sh")"
 build_dir="${1:-$target_dir/release}"
 bin_dir="$HOME/.local/bin"
 lib_dir="$HOME/.local/lib"
@@ -29,7 +29,7 @@ app_lib_dir="$lib_dir/grafium"
 binary="$build_dir/grafium"
 if [[ ! -x "$binary" ]]; then
   echo "error: no built binary at $binary" >&2
-  echo "hint: cargo build --release -p grafium --features <...>" >&2
+  echo "hint: scripts/cargo-isolated.sh cargo build --release -p grafium --features <...>" >&2
   exit 1
 fi
 
@@ -46,7 +46,7 @@ if [[ -d "$dist_dir" ]]; then
   if [[ -n "$newer" ]]; then
     echo "error: $dist_dir is newer than $binary" >&2
     echo "       the binary embeds the frontend, so this would install a stale UI" >&2
-    echo "hint:  cargo build --release -p grafium   # after npm run build" >&2
+    echo "hint:  scripts/cargo-isolated.sh cargo build --release -p grafium   # after npm run build" >&2
     exit 1
   fi
 fi
@@ -83,7 +83,7 @@ if git -C "$repo_root" rev-parse --git-dir >/dev/null 2>&1; then
   elif [[ "$built_sha" != "$head_sha" ]]; then
     echo "error: binary was built from commit $built_sha, but this checkout is at $head_sha" >&2
     echo "       installing it would deploy code that is not what you have checked out" >&2
-    echo "hint:  cd ui && npm run build && cd .. && cargo build --release -p grafium" >&2
+    echo "hint:  cd ui && npm run build && cd .. && scripts/cargo-isolated.sh cargo build --release -p grafium" >&2
     exit 1
   fi
 

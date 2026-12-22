@@ -98,19 +98,37 @@ fn append_sample(dir: &Path, record: &SampleRecord) -> Result<()> {
     Ok(())
 }
 
-fn load_corrections(dir: &Path) -> CorrectionStore {
-    let path = dir.join(CORRECTIONS_JSON);
-    fs::read_to_string(path)
-        .ok()
-        .and_then(|s| serde_json::from_str(&s).ok())
-        .unwrap_or_default()
+/// A missing file means nothing was learned yet. Any other failure is reported,
+/// so a damaged file is never mistaken for an empty one and overwritten.
+fn load_corrections(dir: &Path) -> Result<CorrectionStore> {
+    match fs::read(dir.join(CORRECTIONS_JSON)) {
+        Ok(bytes) => Ok(serde_json::from_slice(&bytes)?),
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok(CorrectionStore::default()),
+        Err(e) => Err(e.into()),
+    }
 }
 
+/// Replaces the file in one step, so an interrupted save keeps the old words.
 fn save_corrections(dir: &Path, store: &CorrectionStore) -> Result<()> {
     fs::create_dir_all(dir)?;
-    let json = serde_json::to_string_pretty(store)?;
-    fs::write(dir.join(CORRECTIONS_JSON), json)?;
+    let staged = dir.join(format!(".{CORRECTIONS_JSON}.tmp"));
+    let mut file = fs::File::create(&staged)?;
+    file.write_all(&serde_json::to_vec_pretty(store)?)?;
+    file.sync_all()?;
+    drop(file);
+    fs::rename(&staged, dir.join(CORRECTIONS_JSON))?;
     Ok(())
+}
+
+/// Separates the task keyword that stands for a drawn checkbox from the
+/// handwritten words. The keyword is never part of the ink.
+fn split_checkbox(line: &str) -> (&str, &str) {
+    for keyword in ["TODO ", "DONE "] {
+        if let Some(rest) = line.strip_prefix(keyword) {
+            return (keyword, rest);
+        }
+    }
+    ("", line)
 }
 
 /// Save a single guided calibration sample (cropped line PNG + optional raw stroke JSON).
@@ -182,7 +200,7 @@ pub fn save_page_corrections(
     let samples_dir = dir.join(SAMPLES_DIR);
     fs::create_dir_all(&samples_dir)?;
 
-    let mut store = load_corrections(dir);
+    let mut store = load_corrections(dir)?;
     let mut saved = 0usize;
     let base_ts = now_millis();
 
@@ -197,7 +215,13 @@ pub fn save_page_corrections(
     if extracted.len() == corrected_lines.len() {
         for (idx, (line, corr)) in extracted.iter().zip(corrected_lines.iter()).enumerate() {
             let orig = original_lines.get(idx).map(|s| s.as_str()).unwrap_or("");
-            if orig.trim() == corr.as_str() {
+            // The crop leaves the checkbox out, so its label must too.
+            let (orig, corr) = if line.checkbox.is_some() {
+                (split_checkbox(orig).1, split_checkbox(corr).1)
+            } else {
+                (orig, corr.as_str())
+            };
+            if corr.trim().is_empty() || orig.trim() == corr.trim() {
                 continue;
             }
             // Only save single-chunk lines so the image matches the full line label cleanly.
@@ -213,7 +237,7 @@ pub fn save_page_corrections(
                 dir,
                 &SampleRecord {
                     id,
-                    text: corr.clone(),
+                    text: corr.trim().to_string(),
                     predicted: Some(orig.to_string()),
                     source: "correction".to_string(),
                     created_at: base_ts / 1000,
@@ -243,18 +267,42 @@ fn split_word_punct(token: &str) -> (&str, &str, &str) {
     (&token[..start], &token[start..end], &token[end..])
 }
 
+/// How often the same fix must be made before it is applied automatically.
+const MIN_CONFIRMATIONS: u32 = 2;
+
+fn edit_distance(a: &str, b: &str) -> usize {
+    let b: Vec<char> = b.chars().collect();
+    let mut row: Vec<usize> = (0..=b.len()).collect();
+    for (i, ca) in a.chars().enumerate() {
+        let mut diagonal = row[0];
+        row[0] = i + 1;
+        for (j, cb) in b.iter().enumerate() {
+            let substitute = diagonal + usize::from(ca != *cb);
+            diagonal = row[j + 1];
+            row[j + 1] = substitute.min(row[j] + 1).min(diagonal + 1);
+        }
+    }
+    row[b.len()]
+}
+
+/// A misread word still resembles what was written; a reworded one does not.
+fn looks_like_misreading(predicted: &str, corrected: &str) -> bool {
+    let shorter = predicted.chars().count().min(corrected.chars().count());
+    edit_distance(predicted, corrected) <= (shorter / 2).max(1)
+}
+
 /// Extract clean 1-to-1 word substitutions when predicted and corrected lines
 /// have the same word count. Skips very short (<3 char) tokens to avoid noisy swaps.
 fn learn_word_pairs(store: &mut CorrectionStore, predicted: &str, corrected: &str) {
-    let p_words: Vec<&str> = predicted.split_whitespace().collect();
-    let c_words: Vec<&str> = corrected.split_whitespace().collect();
+    let p_words: Vec<&str> = split_checkbox(predicted).1.split_whitespace().collect();
+    let c_words: Vec<&str> = split_checkbox(corrected).1.split_whitespace().collect();
     if p_words.len() != c_words.len() {
         return;
     }
     for (pw, cw) in p_words.iter().zip(c_words.iter()) {
         let (_, p_core, _) = split_word_punct(pw);
         let (_, c_core, _) = split_word_punct(cw);
-        if p_core.len() < 3 || c_core.is_empty() {
+        if p_core.chars().count() < 3 || c_core.is_empty() {
             continue;
         }
         let p_key = p_core.to_lowercase();
@@ -262,11 +310,20 @@ fn learn_word_pairs(store: &mut CorrectionStore, predicted: &str, corrected: &st
         if p_key == c_low {
             continue;
         }
+        // Predictions already include learned words. Changing one back means the
+        // learned word was wrong, not that the opposite should be learned.
+        if store.words.get(&c_low).is_some_and(|e| e.replacement.to_lowercase() == p_key) {
+            store.words.remove(&c_low);
+            continue;
+        }
+        if !looks_like_misreading(&p_key, &c_low) {
+            continue;
+        }
         let entry = store.words.entry(p_key).or_insert(CorrectionEntry {
             replacement: c_core.to_string(),
             count: 0,
         });
-        if entry.replacement.eq_ignore_ascii_case(c_core) {
+        if entry.replacement.to_lowercase() == c_low {
             entry.count += 1;
         } else {
             entry.replacement = c_core.to_string();
@@ -275,41 +332,43 @@ fn learn_word_pairs(store: &mut CorrectionStore, predicted: &str, corrected: &st
     }
 }
 
-/// Apply learned personal word corrections to a recognized line, preserving
-/// surrounding punctuation and leading capitalization.
-pub fn apply_personal_corrections(dir: &Path, line: &str) -> String {
-    let store = load_corrections(dir);
-    if store.words.is_empty() {
-        return line.to_string();
+/// Learned word fixes, loaded once per page.
+pub struct PersonalCorrections(CorrectionStore);
+
+impl PersonalCorrections {
+    pub fn load(dir: &Path) -> Result<Self> {
+        Ok(Self(load_corrections(dir)?))
     }
-    line.split(' ')
-        .map(|tok| {
-            let (pre, core, post) = split_word_punct(tok);
-            if core.len() < 3 {
-                return tok.to_string();
-            }
-            let key = core.to_lowercase();
-            if let Some(entry) = store.words.get(&key) {
-                let mut repl = entry.replacement.clone();
-                // Preserve Title-case capitalization if the recognized word was Title-case
-                // (not ALL-CAPS like "CENSAS") and the learned replacement is lowercase.
-                let mut orig_chars = core.chars();
-                let first_orig_upper = orig_chars.next().is_some_and(|c| c.is_uppercase());
-                let has_orig_lower = orig_chars.any(|c| c.is_lowercase());
-                let first_repl_lower = repl.chars().next().is_some_and(|c| c.is_lowercase());
-                if first_orig_upper && has_orig_lower && first_repl_lower {
-                    let mut chars = repl.chars();
-                    if let Some(first) = chars.next() {
-                        repl = format!("{}{}", first.to_uppercase(), chars.as_str());
-                    }
-                }
-                format!("{pre}{repl}{post}")
-            } else {
-                tok.to_string()
-            }
-        })
-        .collect::<Vec<_>>()
-        .join(" ")
+
+    /// Fix the words of one recognized line, preserving surrounding
+    /// punctuation and leading capitalization.
+    pub fn apply(&self, line: &str) -> String {
+        let (checkbox, body) = split_checkbox(line);
+        let fixed: Vec<String> = body.split(' ').map(|token| self.fix_word(token)).collect();
+        format!("{checkbox}{}", fixed.join(" "))
+    }
+
+    fn fix_word(&self, token: &str) -> String {
+        let (pre, core, post) = split_word_punct(token);
+        let Some(entry) = self
+            .0
+            .words
+            .get(&core.to_lowercase())
+            .filter(|entry| entry.count >= MIN_CONFIRMATIONS)
+        else {
+            return token.to_string();
+        };
+        let mut replacement = entry.replacement.clone();
+        // Preserve Title-case capitalization if the recognized word was Title-case
+        // (not ALL-CAPS like "CENSAS") and the learned replacement is lowercase.
+        let mut original = core.chars();
+        let title_case = original.next().is_some_and(char::is_uppercase) && original.any(char::is_lowercase);
+        let mut chars = replacement.chars();
+        if let Some(first) = chars.next().filter(|c| title_case && c.is_lowercase()) {
+            replacement = format!("{}{}", first.to_uppercase(), chars.as_str());
+        }
+        format!("{pre}{replacement}{post}")
+    }
 }
 
 /// Read summary statistics for the graph's personal handwriting dataset.
@@ -327,12 +386,14 @@ pub fn stats(dir: &Path) -> TrainingStats {
             }
         }
     }
-    let store = load_corrections(dir);
+    let learned_words = load_corrections(dir).map_or(0, |store| {
+        store.words.values().filter(|entry| entry.count >= MIN_CONFIRMATIONS).count()
+    });
     TrainingStats {
         sample_count: calibration_count + correction_count,
         calibration_count,
         correction_count,
-        learned_words: store.words.len(),
+        learned_words,
         dataset_dir: dir.to_string_lossy().into_owned(),
     }
 }
@@ -364,23 +425,54 @@ mod tests {
         let _ = fs::remove_dir_all(&dir);
     }
 
-    #[test]
-    fn learns_and_applies_personal_word_corrections() {
-        let dir = temp_dir("cor");
+    fn learned(pairs: &[(&str, &str)]) -> PersonalCorrections {
         let mut store = CorrectionStore::default();
-        learn_word_pairs(&mut store, "on CENSAS trying to see", "on canvas trying to see");
-        learn_word_pairs(&mut store, "to thet fox!", "to that fox!");
-        save_corrections(&dir, &store).unwrap();
+        for (predicted, corrected) in pairs {
+            learn_word_pairs(&mut store, predicted, corrected);
+        }
+        PersonalCorrections(store)
+    }
 
-        assert_eq!(
-            apply_personal_corrections(&dir, "Writing on CENSAS to thet fox!"),
-            "Writing on canvas to that fox!"
-        );
-        // Preserves leading capitalization when appropriate.
-        assert_eq!(
-            apply_personal_corrections(&dir, "Thet works."),
-            "That works."
-        );
+    #[test]
+    fn applies_a_word_fix_once_it_was_made_twice() {
+        let canvas = ("on CENSAS trying to see", "on canvas trying to see");
+        let that = ("to thet fox!", "to that fox!");
+        assert_eq!(learned(&[that]).apply("Thet works."), "Thet works.");
+        let fixes = learned(&[canvas, that, canvas, that]);
+        assert_eq!(fixes.apply("Writing on CENSAS to thet fox!"), "Writing on canvas to that fox!");
+        assert_eq!(fixes.apply("Thet works."), "That works.");
+    }
+
+    #[test]
+    fn rewording_and_checkbox_changes_are_not_learned() {
+        let reworded = ("TODO good idea", "DONE great idea");
+        assert_eq!(learned(&[reworded, reworded]).apply("TODO good todo"), "TODO good todo");
+    }
+
+    #[test]
+    fn undoing_a_learned_word_forgets_it_without_learning_the_reverse() {
+        let that = ("thet", "that");
+        let fixes = learned(&[that, that, ("that", "thet"), ("that", "thet")]);
+        assert_eq!(fixes.apply("thet that"), "thet that");
+    }
+
+    #[test]
+    fn damaged_corrections_are_reported_and_never_overwritten() {
+        let dir = temp_dir("damaged");
+        let path = dir.join(CORRECTIONS_JSON);
+        fs::write(&path, "{\"words\":{\"thet").unwrap();
+        let png = GrayImage::new(60, 30, vec![255; 60 * 30]).to_png().unwrap();
+        assert!(save_page_corrections(&dir, &png, &["thet".into()], "that").is_err());
+        assert_eq!(fs::read_to_string(&path).unwrap(), "{\"words\":{\"thet");
+        let _ = fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn corrections_survive_a_reload() {
+        let dir = temp_dir("reload");
+        save_corrections(&dir, &learned(&[("thet", "that"), ("thet", "that")]).0).unwrap();
+        assert_eq!(PersonalCorrections::load(&dir).unwrap().apply("thet"), "that");
+        assert_eq!(stats(&dir).learned_words, 1);
         let _ = fs::remove_dir_all(&dir);
     }
 }

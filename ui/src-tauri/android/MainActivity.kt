@@ -135,7 +135,7 @@ class MainActivity : TauriActivity() {
         val result = path ?: uri.toString()
         webViewRef?.post {
           webViewRef?.evaluateJavascript(
-            "window.__FOLDER_PICKER_RESOLVE && window.__FOLDER_PICKER_RESOLVE('${result.replace("'", "\\'")}')",
+            "window.__FOLDER_PICKER_RESOLVE && window.__FOLDER_PICKER_RESOLVE(${org.json.JSONObject.quote(result)})",
             null
           )
         }

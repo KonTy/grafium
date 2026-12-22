@@ -1,8 +1,8 @@
 <script lang="ts">
-  import { onMount } from "svelte";
+  import { onDestroy, onMount } from "svelte";
   import { loadGameRecords, saveGameRecord, type GameRecords } from "../lib/games";
   import { GAME_REGISTRY, type GameDefinition } from "../lib/gameRegistry";
-  import { isGameSoundMuted, setGameSoundMuted, playStreakHit } from "../lib/gameAudio";
+  import { isGameSoundMuted, setGameSoundMuted, playStreakHit, suspendGameAudio } from "../lib/gameAudio";
   import LazyView from "./LazyView.svelte";
   import "./games/games.css";
 
@@ -19,7 +19,8 @@
   function toggleSound() {
     soundMuted = !soundMuted;
     setGameSoundMuted(soundMuted);
-    if (!soundMuted) playStreakHit(1);
+    if (soundMuted) suspendGameAudio();
+    else playStreakHit(1);
   }
 
   async function load() {
@@ -32,6 +33,7 @@
     } finally { loading = false; }
   }
   onMount(() => { void load(); });
+  onDestroy(suspendGameAudio);
 
   async function flushRecords() {
     if (saving) return;
@@ -64,6 +66,8 @@
   }
 </script>
 
+<svelte:document onvisibilitychange={() => { if (document.hidden) suspendGameAudio(); }} />
+
 <section class="games" data-help-context="games" aria-label="Games">
   <header class="arcade-header">
     <div><p class="eyebrow">YOUR OFFLINE ARCADE</p><h1>Games<span class="title-spark" aria-hidden="true">✦</span></h1></div>
@@ -74,7 +78,7 @@
         aria-label={soundMuted ? "Unmute game sounds" : "Mute game sounds"}
         onclick={toggleSound}
       >{soundMuted ? "🔇 Muted" : "🔊 Sound"}</button>
-      {#if selected}<button class="arcade-button subtle" onclick={() => { selected = null; }}>← All games</button>{/if}
+      {#if selected}<button class="arcade-button subtle" onclick={() => { selected = null; suspendGameAudio(); }}>← All games</button>{/if}
     </div>
   </header>
   {#if loadError}<div class="game-error" role="alert">{loadError} <button onclick={() => { void load(); }}>Retry loading</button></div>{/if}

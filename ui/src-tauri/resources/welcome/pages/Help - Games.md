@@ -11,29 +11,33 @@ downloads, external speech services, or copied commercial test questions.
 
 Choose **Adventure** for endless adaptive practice, or **Sprint** for a
 90-second run. Adventure starts gently and moves from addition and subtraction
-through multiplication, division, and three- or four-number sums. Its tier rises
+through multiplication, division, and three- or four-number sums. Its level rises
 faster after a strong correct streak and eases back after mistakes, so the work
 stays challenging without becoming a wall. Use **Finish** whenever you want to
 end an Adventure run.
 
-A missed Adventure calculation joins a spaced-review queue. It returns after a
-few intervening questions, then again at a longer gap if needed. A clean correct
-recall removes it from the queue. The Tier display and Reviews count show the
-current challenge and outstanding practice. Sprint keeps the original fixed
+A missed Adventure calculation joins a spaced-review queue. It returns after two
+other questions. Each time you recall it on the first try it moves to a longer
+gap, four and then eight questions, and after the third recall it leaves the
+queue. Missing it again restarts it at the shortest gap. The Level and Reviews
+counts show the current challenge and outstanding practice. Sprint keeps the original fixed
 progression: five correct answers unlock addition, subtraction, multiplication,
 division, then mixed arithmetic.
 
-Correct answers are accepted as soon as they are entered by default. Enable
+By default your answer is checked as soon as it has as many digits as the
+result, so a correct one advances immediately. Use **Backspace** before the last
+digit to fix a slip. Enable
 **Number Rush answer confirmation** in **Settings > Games** to require
-**Enter / Check** instead. The in-game keypad is the only touch input, so the
+**Enter / Check** instead. Use the in-game keypad or a physical keyboard; the
 Android system keyboard does not open over the game. A wrong answer clears the
 entry immediately without locking the same question. The first wrong try is
 free; the second and later wrong tries remove 5 points, never below zero.
 
-Each correct answer earns 10 points per current tier or level, plus twice the
+Each correct answer earns 10 points per current level, plus twice the
 streak (capped at a 20-point bonus). Mistakes reset the streak. Sprint's clock
 pauses when Grafium loses focus or becomes hidden; press **Resume** to continue.
 **Pause** or **F1** stops a Sprint clock, and F1 pauses Adventure too.
+Adventure and Sprint keep separate records.
 
 ## Block Bloom
 

@@ -47,6 +47,8 @@ beforeEach(() => {
       semantic: "ready", semanticReason: null, transcription: "ready", transcriptionReason: null, lastIndexedAt: null, errors: [],
     };
     if (command === "reader_rescan") return rescans.shift() ?? get(privateLibrary);
+    if (command.endsWith("voice_installed")) return [];
+    if (command.endsWith("voice_status")) return { installed: [], selection: null };
     if (command === "reader_snapshot") return get(privateLibrary);
     if (command === "reader_add_location") return {
       ...get(privateLibrary), locations: [...get(privateLibrary).locations!, { path: args.path, connected: true, items: 0 }],

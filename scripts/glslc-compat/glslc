@@ -1,0 +1,30 @@
+#!/usr/bin/env bash
+# glslc for whisper.cpp's bundled GGML, whose set_rows shaders include rte.glsl
+# twice. shaderc 2026.5 rejects the duplicate RoundingModeRTE; GGML's generator
+# only logs that, and the build fails much later with undefined set_rows_*_rte
+# symbols. Drop the repeated include and pass every other call straight through.
+# Remove this once whisper-rs-sys ships a fixed copy_to_quant.comp.
+set -euo pipefail
+
+here="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd -P)"
+real=""
+while IFS= read -r candidate; do
+  [[ "$(realpath -- "$candidate")" == "$here/glslc" ]] || { real="$candidate"; break; }
+done < <(type -aP glslc)
+[[ -n "$real" ]] || { echo "error: glslc is not installed" >&2; exit 127; }
+
+source_file="" set_rows=0 rte=0
+args=()
+for arg in "$@"; do
+  case "$arg" in
+    */copy_to_quant.comp) source_file="$arg"; continue ;;
+    -DSET_ROWS=1) set_rows=1 ;;
+    -DRTE16=1) rte=1 ;;
+  esac
+  args+=("$arg")
+done
+if [[ -z "$source_file" || $set_rows == 0 || $rte == 0 ]] ||
+  ! grep -q '^#include "generic_binary_head.glsl"' "$source_file"; then
+  exec "$real" "$@"
+fi
+sed '/^#include "rte.glsl"/d' "$source_file" | "$real" -I "$(dirname "$source_file")" "${args[@]}" -

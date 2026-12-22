@@ -6,6 +6,9 @@ set -e
 
 SCRIPT_DIR="$(cd "$(dirname "$0")" && pwd)"
 cd "$SCRIPT_DIR"
+CARGO_TARGET_DIR="$("$SCRIPT_DIR/scripts/cargo-target-dir.sh")"
+export CARGO_TARGET_DIR
+export PATH="$SCRIPT_DIR/scripts/glslc-compat:$PATH"
 
 echo "══════════════════════════════════════════════"
 echo "  Grafium - Build Pipeline"
@@ -61,5 +64,5 @@ echo "✓ Rust build complete."
 echo ""
 echo "══════════════════════════════════════════════"
 echo "  ✓ Build successful - v$NEW_VERSION"
-echo "  Binary: target/release/grafium"
+echo "  Binary: $CARGO_TARGET_DIR/release/grafium"
 echo "══════════════════════════════════════════════"

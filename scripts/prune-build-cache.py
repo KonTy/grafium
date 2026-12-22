@@ -395,7 +395,13 @@ def workspace(checkout: Path) -> tuple[Path, set[str]] | None:
     if result.returncode != 0:
         return None
     metadata = json.loads(result.stdout)
-    return (Path(metadata["target_directory"]),
+    target = Path(metadata["target_directory"])
+    # Cargo knows nothing of the per-checkout directory our build scripts export.
+    resolver = Path(__file__).resolve().parent / "cargo-target-dir.sh"
+    if not os.environ.get("CARGO_TARGET_DIR") and (checkout / "scripts" / resolver.name).is_file():
+        target = Path(subprocess.run([str(resolver), str(checkout)], check=True,
+                                     capture_output=True, text=True).stdout.strip())
+    return (target,
             {package["name"] for package in metadata["packages"]})
 
 
@@ -443,6 +449,7 @@ def main(argv: list[str] | None = None) -> int:
     now = time.time()
     for target, packages in targets.items():
         if not target.is_dir():
+            print(f"build cache {target}: nothing to prune")
             continue
         report = prune(target, packages, options, now)
         if report.skipped:

@@ -87,7 +87,7 @@ main:has(.games .game-stats) { overscroll-behavior: none; }
 .games .piece-slot { display: flex; flex-direction: column; align-items: center; justify-content: center; padding: 10px 5px 5px; border-radius: 14px; border: 2px solid transparent; background: #ffffff05; touch-action: none; user-select: none; transition: opacity .12s, transform .12s; }
 .games .piece-slot.selected { border-color: #a5b4fc; background: #818cf818; }
 .games .piece-slot.picked-up { opacity: .22; transform: scale(.92); }
-.games .floating-piece { position: fixed; z-index: 60; display: grid; gap: var(--gap); transform: translate(-50%, -50%) scale(1.04); pointer-events: none; filter: drop-shadow(0 14px 24px #00000080); will-change: left, top; }
+.games .floating-piece { position: fixed; left: 0; top: 0; z-index: 60; display: grid; gap: var(--gap); pointer-events: none; filter: drop-shadow(0 14px 24px #00000080); will-change: transform; }
 .games .floating-tile { width: var(--cell); height: var(--cell); border-radius: 5px; background: var(--tile); box-shadow: inset 0 3px 0 #ffffff48, inset 0 -3px 0 #0003; position: relative; }
 .games .floating-tile > span { display: block; position: absolute; inset: 5px; border: 1px solid #ffffff2e; border-radius: 2px; }
 .games .piece-mini { display: block; width: min(100%, 90px); height: 90px; pointer-events: none; }

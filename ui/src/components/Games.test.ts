@@ -23,18 +23,21 @@ async function open(game?: string) {
   }
 }
 function tick(ms: number) { vi.advanceTimersByTime(ms); flushSync(); }
-function answer(value: string) {
-  for (const digit of value) {
-    document.querySelector<HTMLButtonElement>(`button[aria-label="${digit}"]`)!.click(); flushSync();
-  }
-  document.querySelector("form")!.dispatchEvent(new Event("submit", { bubbles: true, cancelable: true })); flushSync();
+function tap(key: string) {
+  document.querySelector<HTMLButtonElement>(`.math-keypad button[aria-label="${key}"]`)!.click(); flushSync();
 }
-const silence = { setValueAtTime: vi.fn(), linearRampToValueAtTime: vi.fn() };
+// Leaves shuffles in order, so every dealt piece is the single square.
+async function openSingles() {
+  vi.mocked(Math.random).mockReturnValue(.999);
+  await open("Block Bloom");
+}
+const silence = { setValueAtTime: vi.fn(), linearRampToValueAtTime: vi.fn(), exponentialRampToValueAtTime: vi.fn() };
 class TestAudio {
   state = "running"; currentTime = 0; destination = {};
-  resume = vi.fn().mockResolvedValue(undefined);
-  close = vi.fn().mockResolvedValue(undefined);
-  createOscillator() { return { type: "sine", frequency: { value: 0 }, connect: vi.fn(), disconnect: vi.fn(), start: vi.fn(), stop: vi.fn(), onended: null }; }
+  async resume() {}
+  async suspend() {}
+  async close() {}
+  createOscillator() { return { type: "sine", frequency: { ...silence, value: 0 }, connect: vi.fn(), disconnect: vi.fn(), start: vi.fn(), stop: vi.fn(), onended: null }; }
   createGain() { return { gain: silence, connect: vi.fn(), disconnect: vi.fn() }; }
 }
 beforeEach(() => {
@@ -76,7 +79,7 @@ describe("Games catalog integrated flows", () => {
     vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout", "setInterval", "clearInterval", "performance"] });
     click("Sprint");
     click("Start 90-second");
-    for (let i = 0; i < 5; i++) answer("2");
+    for (let i = 0; i < 5; i++) tap("2");
     expect(document.querySelector(".level-caption")?.textContent).toContain("Subtraction");
     expect(document.body.textContent).toContain("Level 2 unlocked");
     tick(2000);
@@ -94,50 +97,97 @@ describe("Games catalog integrated flows", () => {
     await unmount(component!); component = undefined;
     vi.useRealTimers();
     await open("Number Rush");
+    click("Sprint");
     expect(document.querySelector(".best-badge")?.textContent).toContain("80");
   });
 
   it("advances Number Rush immediately when confirmation is off", async () => {
-    localStorage.setItem("grafium.games.numberRush.confirm", "off");
     await open("Number Rush");
     click("Sprint");
     click("Start 90-second");
-    document.querySelector<HTMLButtonElement>('[aria-label="2"]')!.click(); flushSync();
+    tap("2");
     expect(document.body.textContent).toContain("1 in a row");
     expect(document.querySelector<HTMLInputElement>("#math-answer")?.value).toBe("");
     expect(document.querySelector("form .auto-answer-hint")?.textContent).toBe("Auto-check on");
   });
 
-  it("keeps a wrong Number Rush answer editable and penalizes only the second try", async () => {
-    localStorage.setItem("grafium.games.numberRush.confirm", "on");
+  it("asks harder Sprint questions as the level rises", async () => {
     await open("Number Rush");
     click("Sprint");
     click("Start 90-second");
-    answer("9");
-    expect(document.querySelector<HTMLInputElement>("#math-answer")?.disabled).toBe(false);
-    expect(document.body.textContent).toContain("Not quite");
-    answer("9");
+    expect(document.querySelector(".equation")?.textContent).toContain("+");
+    for (let i = 0; i < 5; i++) tap("2");
+    expect(document.querySelector(".equation")?.textContent).toContain("−");
+  });
+
+  it("judges wrong keypad answers without confirmation and penalizes only from the second try", async () => {
+    await open("Number Rush");
+    click("Sprint");
+    click("Start 90-second");
+    tap("2");
+    const score = () => Number(document.querySelector(".game-stats strong")?.textContent);
+    expect(score()).toBe(12);
+    tap("9");
+    expect(document.body.textContent).toContain("Not quite 9");
+    expect(score()).toBe(12);
+    tap("9");
     expect(document.body.textContent).toContain("−5 points");
+    expect(score()).toBe(7);
     expect(document.querySelector(".game-stats")?.textContent).toContain("Mistakes2");
-    answer("2");
+    tap("2");
     expect(document.body.textContent).toContain("1 in a row");
   });
 
-  it("runs Number Rush Adventure endlessly and eases difficulty after mistakes", async () => {
-    vi.useFakeTimers({ toFake: ["performance"] });
+  it("waits for Check when confirmation is on", async () => {
+    localStorage.setItem("grafium.games.numberRush.confirm", "on");
+    await open("Number Rush");
+    click("Start Adventure");
+    tap("9");
+    expect(document.querySelector<HTMLInputElement>("#math-answer")?.value).toBe("9");
+    expect(document.body.textContent).not.toContain("Not quite");
+    click("Check");
+    expect(document.body.textContent).toContain("Not quite 9");
+  });
+
+  it("accepts a physical keyboard but ignores shortcuts and keys outside the game", async () => {
+    localStorage.setItem("grafium.games.numberRush.confirm", "on");
+    await open("Number Rush");
+    click("Start Adventure");
+    const input = document.querySelector<HTMLInputElement>("#math-answer")!;
+    const key = (key: string, options: KeyboardEventInit = {}, target: Element = input) => {
+      target.dispatchEvent(new KeyboardEvent("keydown", { key, bubbles: true, cancelable: true, ...options })); flushSync();
+    };
+    key("4"); key("1", { ctrlKey: true }); key("1", {}, document.querySelector(".sound-toggle")!);
+    expect(input.value).toBe("4");
+    key("5"); key("Backspace");
+    expect(input.value).toBe("4");
+    key("Enter");
+    expect(document.body.textContent).toContain("1 in a row");
+  });
+
+  it("runs Adventure endlessly, eases after mistakes and brings a missed question back after two others", async () => {
     await open("Number Rush");
     click("Start Adventure");
     expect(document.querySelector(".time-track")).toBeNull();
-    expect(document.body.textContent).toContain("Difficulty 1.0");
-    document.querySelector<HTMLButtonElement>('[aria-label="9"]')!.click(); flushSync();
-    document.querySelector<HTMLFormElement>("form")!.dispatchEvent(new Event("submit", { bubbles: true, cancelable: true })); flushSync();
-    expect(document.body.textContent).toContain("Not quite");
-    expect(document.body.textContent).toContain("Reviews1");
-    document.querySelector<HTMLButtonElement>('[aria-label="Backspace"]')!.click(); flushSync();
-    document.querySelector<HTMLButtonElement>('[aria-label="4"]')!.click(); flushSync();
-    expect(document.body.textContent).toContain("1 in a row");
-    tick(5000);
-    expect(document.body.textContent).not.toContain("RUN COMPLETE");
+    const equation = () => document.querySelector(".equation")?.textContent;
+    const missed = equation();
+    tap("9"); tap("9");
+    expect(document.querySelector(".game-stats")?.textContent).toContain("Reviews1");
+    vi.mocked(Math.random).mockReturnValue(.3);
+    tap("4");
+    expect(document.querySelector(".level-caption")?.textContent).toContain("Difficulty 1.1");
+    for (let i = 0; i < 2; i++) {
+      expect(equation()).not.toBe(missed);
+      for (const digit of String(equation()!.match(/\d+/g)!.reduce((sum, n) => sum + Number(n), 0))) tap(digit);
+    }
+    expect(equation()).toBe(missed);
+    expect(document.querySelector(".level-caption")?.textContent).toContain("Review");
+    tap("4");
+    expect(document.body.textContent).toContain("Review recalled");
+    click("Finish");
+    expect(document.body.textContent).toContain("RUN COMPLETE");
+    await vi.waitFor(() => expect(saved["arithmetic-adventure"]).toBeGreaterThan(0));
+    expect(saved.arithmetic).toBeUndefined();
   });
 
   it("keeps the Number Rush answer display from opening the OS keyboard", async () => {
@@ -150,7 +200,7 @@ describe("Games catalog integrated flows", () => {
   });
 
   it("keeps a failed record for explicit retry rather than pretending it was saved", async () => {
-    await open("Block Bloom");
+    await openSingles();
     vi.spyOn(console, "error").mockImplementation(() => {});
     api.invoke.mockRejectedValueOnce(new Error("disk full"));
     document.querySelector<HTMLButtonElement>('[data-cell-index="0"]')!.click(); flushSync();
@@ -162,7 +212,7 @@ describe("Games catalog integrated flows", () => {
   });
 
   it("places blocks with keyboard controls, replaces the tray only after three moves, and confirms restart", async () => {
-    await open("Block Bloom");
+    await openSingles();
     const first = document.querySelector<HTMLButtonElement>('[data-cell-index="0"]')!;
     first.focus();
     first.dispatchEvent(new KeyboardEvent("keydown", { key: "2", bubbles: true, cancelable: true })); flushSync();
@@ -182,7 +232,7 @@ describe("Games catalog integrated flows", () => {
   });
 
   it("coalesces records earned while an older save is in flight without losing the newest score", async () => {
-    await open("Block Bloom");
+    await openSingles();
     let finishFirst!: (records: GameRecords) => void;
     api.invoke.mockImplementationOnce(() => new Promise<GameRecords>(resolve => { finishFirst = resolve; }));
     for (const index of [0, 1, 2]) {
@@ -194,11 +244,10 @@ describe("Games catalog integrated flows", () => {
   });
 
   it("does not reselect the used tray slot after a pointer drag emits a click", async () => {
-    await open("Block Bloom");
+    await openSingles();
     const origin = document.querySelector<HTMLButtonElement>(".piece-slot")!;
-    const target = document.querySelector<HTMLButtonElement>('[data-cell-index="0"]')!;
-    vi.stubGlobal("PointerEvent", MouseEvent);
-    Object.defineProperty(document, "elementFromPoint", { configurable: true, value: () => target });
+    // An 8px-padded board with 40px cells and 4px gaps.
+    vi.spyOn(document.querySelector(".block-board")!, "getBoundingClientRect").mockReturnValue(new DOMRect(0, 0, 364, 364));
     origin.dispatchEvent(new MouseEvent("pointerdown", { clientX: 0, clientY: 0, bubbles: true }));
     window.dispatchEvent(new MouseEvent("pointermove", { clientX: 50, clientY: 50 }));
     window.dispatchEvent(new MouseEvent("pointerup", { clientX: 50, clientY: 50 })); flushSync();

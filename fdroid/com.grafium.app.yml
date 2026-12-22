@@ -38,6 +38,7 @@ Builds:
       - export GRAFIUM_GRADLE=gradle 
         GRAFIUM_TAURI_CLI="$HOME/tauri-cli/bin/cargo-tauri"
       - export NDK_HOME="$$NDK$$"
+      - export CARGO_TARGET_DIR="$PWD/target"
       - ./scripts/build-android-release.sh
     ndk: 27.0.12077973
 

@@ -528,15 +528,24 @@ npm --prefix ui ci
 # Run the native app in development.
 npm --prefix ui run tauri -- dev
 
-# Build the app and platform packages.
-npm --prefix ui run tauri -- build
+# Build the Linux packages (needs cargo-tauri).
+./scripts/build-release.sh linux
 
 # Or build the native executable without installers.
-npm --prefix ui run tauri -- build --no-bundle
+npm --prefix ui run build
+./scripts/cargo-isolated.sh cargo build --release -p grafium
 ```
 
-The native executable is under `target/release/`; installers are under
-`target/release/bundle/`. Desktop builds also require a verified private native dependency closure:
+Use `scripts/build-release.sh` for packages: a plain `tauri build` does not add the
+private llama/GGML libraries. On Windows, set `CARGO_TARGET_DIR` on the checkout's
+drive, run `python scripts/tauri-bundle-config.py override.json`, and pass
+`--config` with that file, as the release workflow does.
+
+Build output stays outside the checkout. `scripts/cargo-target-dir.sh` prints the
+directory: a per-checkout folder under `~/.cache/grafium/builds`, or
+`/mnt/development/builds/grafium` on the maintainer's machine. `GRAFIUM_BUILD_ROOT`
+or `CARGO_TARGET_DIR` overrides it. The executable is in `release/` there and the
+installers are in `release/bundle/`. Desktop builds also require a verified private native dependency closure:
 generated llama/GGML libraries and ABI-sensitive non-platform SONAMEs resolved by
 the linker, especially the JXL libraries when the build uses that ABI. Distribution
 platform libraries such as glibc, GTK/WebKit, Vulkan and Mesa remain system-owned.
@@ -548,7 +557,7 @@ Keep `custom-protocol` as a crate feature rather than enabling it directly on th
 
 ### Keeping build caches small
 
-Cargo never deletes anything from `target/`: every version bump, dependency
+Cargo never deletes anything from its target directory: every version bump, dependency
 update, or toolchain upgrade leaves the previous copies behind, and a busy
 checkout can grow past 80 GB. Prune it with:
 
@@ -668,8 +677,8 @@ NDK 27.0.12077973, Rust 1.100.0 with the `aarch64-linux-android` target, and
 The canonical, reproducible release APK is built from a clean checkout with:
 
 ```bash
-./scripts/build-android-release.sh      # -> target/android-release/*-unsigned.apk
-./scripts/sign-android-release.sh target/android-release/grafium-<version>-arm64-v8a-unsigned.apk
+./scripts/build-android-release.sh
+./scripts/sign-android-release.sh "$(./scripts/cargo-target-dir.sh)"/android-release/grafium-<version>-arm64-v8a-unsigned.apk
 ```
 
 The build pins every toolchain, takes timestamps from the commit
@@ -731,11 +740,9 @@ and UTC timestamp with the source/toolchain provenance instead of relying only
 on the audit process environment.
 
 `scripts/build-release.sh android` runs this audit automatically. The GitHub
-release workflow audits both unsigned and conditionally signed APKs before
-uploading them, and preserves the 16 KiB `.so` alignment while signing. The
-It also runs `:app:lintUniversalRelease` before signing; run the same task from
-`ui/src-tauri/gen/android` after local Android generation. The
-local Android build uses the repository's lockfile-pinned Tauri CLI from
+release workflow only builds the unsigned APK; audit and sign it locally. Run
+`:app:lintUniversalRelease` from `ui/src-tauri/gen/android` after local Android
+generation. The local Android build uses the repository's lockfile-pinned Tauri CLI from
 `ui/node_modules/.bin/tauri`, and the audit rejects a mismatched executable.
 
 The SilentPulse receiver requires Grafium and SilentPulse to have identical APK
