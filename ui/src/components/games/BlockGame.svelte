@@ -1,8 +1,15 @@
 <script lang="ts">
-  import { BLOCK_SHAPES, blocksOver, canPlace, newBlocks, placeBlock, placementCells, shapeBounds, snapBlockAnchor } from "../../lib/blockBloom";
+  import { BLOCK_SHAPES, blocksOver, boardFill, canPlace, newBlocks, placeBlock, placementCells, rescueBlocks, shapeBounds, snapBlockAnchor } from "../../lib/blockBloom";
   import { playBlockPickup, playBlockPlace, playLineClear, playRunComplete } from "../../lib/gameAudio";
   import { press } from "../../lib/pressAction";
-  let { previousBest, onScore }: { previousBest: number; onScore: (score: number) => void } = $props();
+  import { nextLevel, rememberLevel, startingLevel } from "../../lib/adventure";
+  import type { GameProps } from "../../lib/gameRegistry";
+  import GameModePicker from "./GameModePicker.svelte";
+  let { records, onScore }: GameProps = $props();
+  let adventure = $state(true);
+  let started = $state(false), finished = $state(false);
+  let level = $state(1);
+  let trayStreak = 0, trayCleared = false;
   let game = $state(newBlocks());
   let selected = $state<number | null>(0);
   let cursor = $state<number | null>(null);
@@ -10,10 +17,11 @@
   let message = $state("Pick up a piece and drag it onto the board, or tap to place.");
   let burst = $state(0);
   let confirmRestart = $state(false);
-  let runBest = $state<number | null>(null);
-  const best = $derived(runBest ?? previousBest);
+  let runBest = $state(0);
+  const recordId = $derived(adventure ? "blocks-adventure" : "blocks");
+  const best = $derived(started ? runBest : records[recordId] ?? 0);
   let boardElement: HTMLDivElement | undefined = $state();
-  let root: HTMLDivElement | undefined;
+  let root: HTMLDivElement | undefined = $state();
 
   interface BoardMetrics { left: number; top: number; stride: number; cellSize: number; gap: number }
   interface DragState {
@@ -31,7 +39,7 @@
   let metrics = $state<BoardMetrics | null>(null);
   let suppressClick = false;
   let clearTimer: ReturnType<typeof setTimeout> | undefined;
-  const over = $derived(blocksOver(game));
+  const over = $derived(finished || (!adventure && blocksOver(game)));
   const piece = $derived(selected !== null ? game.tray[selected] : null);
   const dragPiece = $derived(drag?.active ? game.tray[drag.slot] : null);
   const preview = $derived(piece && cursor !== null ? placementCells(piece, cursor) : []);
@@ -73,11 +81,25 @@
     return snapBlockAnchor(game.board, p, exactRow, exactCol);
   }
 
+  function adapt(success: boolean) {
+    trayStreak = success ? trayStreak + 1 : 0;
+    level = nextLevel("blocks", level, success, trayStreak);
+    rememberLevel("blocks", level);
+  }
+  /** Judges each finished tray: clearing lines is a success, filling up without any is not. */
+  function judgeTray(lines: number, trayDone: boolean) {
+    trayCleared ||= lines > 0;
+    if (!trayDone) return;
+    if (trayCleared) adapt(true);
+    else if (boardFill(game.board) >= 0.5) adapt(false);
+    trayCleared = false;
+  }
   function place(anchor: number, slot = selected) {
     if (slot === null || over) return;
-    const move = placeBlock(game, slot, anchor);
+    const move = placeBlock(game, slot, anchor, Math.random, adventure ? level : undefined);
     if (!move) { message = "That piece does not fit there. Try an empty space."; return; }
-    game = move.state; cleared = move.cleared; burst += 1;
+    const points = adventure ? Math.round(move.points * (1 + (level - 1) * 0.1)) : move.points;
+    game = { ...move.state, score: game.score + points }; cleared = move.cleared; burst += 1;
     if (move.lines > 0) {
       playLineClear(move.lines, game.combo);
     } else {
@@ -87,17 +109,32 @@
     clearTimer = setTimeout(() => { cleared = []; }, 550);
     selected = game.tray.findIndex(p => p !== null);
     cursor = null;
-    message = move.lines ? `${move.lines} line${move.lines === 1 ? "" : "s"} cleared! +${move.points}${game.combo > 1 ? ` · Combo ×${game.combo}` : ""}` : `+${move.points} · Keep making room.`;
-    onScore(game.score);
-    if (blocksOver(game)) {
+    message = move.lines ? `${move.lines} line${move.lines === 1 ? "" : "s"} cleared! +${points}${game.combo > 1 ? ` · Combo ×${game.combo}` : ""}` : `+${points} · Keep making room.`;
+    onScore(game.score, recordId);
+    if (adventure) {
+      judgeTray(move.lines, game.tray.every(Boolean));
+      if (blocksOver(game)) {
+        adapt(false);
+        trayCleared = false;
+        game = rescueBlocks(game, level);
+        selected = 0;
+        message = "Out of room — three rows cleared and easier pieces dealt. Keep going!";
+      }
+    } else if (blocksOver(game)) {
       message = "No remaining piece fits. Game over.";
       playRunComplete(game.score > best, game.score >= 50);
     }
   }
   function start() {
-    runBest = Math.max(best, game.score);
-    game = newBlocks(); selected = 0; cursor = null; cleared = []; drag = null;
+    runBest = records[recordId] ?? 0;
+    level = adventure ? startingLevel("blocks") : 1;
+    trayStreak = 0; trayCleared = false; started = true; finished = false;
+    game = newBlocks(Math.random, adventure ? level : undefined); selected = 0; cursor = null; cleared = []; drag = null;
     message = "Fresh board. Make some space!"; confirmRestart = false;
+  }
+  function finish() {
+    finished = true; drag = null; cursor = null; message = "Run finished.";
+    playRunComplete(game.score > best, game.score >= 50);
   }
   function pointerDown(event: PointerEvent, slot: number) {
     if (drag || event.button !== 0 || !game.tray[slot] || over) return;
@@ -188,7 +225,15 @@
 
 <div class="arcade-panel blocks-panel">
   <div class="game-heading"><div><p class="eyebrow">ONE PIECE AT A TIME</p><h2>Block Bloom</h2></div><div class="best-badge">Previous best <strong>{best}</strong></div></div>
-  <div class="game-stats"><div><span>Score</span><strong>{game.score}</strong></div><div><span>Clear streak</span><strong>×{game.combo}</strong></div><div><span>Best this visit</span><strong>{Math.max(best, game.score)}</strong></div></div>
+  {#if !started}
+    <div class="game-intro">
+      <div class="hero-symbol" aria-hidden="true">▦</div><h3>Make some space.</h3>
+      <GameModePicker bind:adventure />
+      <p>{adventure ? "Pieces get trickier as you clear lines and easier when the board fills up. A full board never ends the run." : "Place every piece you can. The run ends when nothing fits."}</p>
+      <button class="arcade-button primary" onclick={start}>{adventure ? "Start Adventure" : "Start classic"}</button>
+    </div>
+  {:else}
+  <div class="game-stats"><div><span>Score</span><strong>{game.score}</strong></div><div><span>Clear streak</span><strong>×{game.combo}</strong></div>{#if adventure}<div><span>Level</span><strong>{level.toFixed(1)}</strong></div>{:else}<div><span>Best this visit</span><strong>{Math.max(best, game.score)}</strong></div>{/if}</div>
   <div class="block-play-area" bind:this={root} role="group" aria-label="Block puzzle controls">
     <div class="block-board" bind:this={boardElement} role="group" aria-label="8 by 8 board">
       {#each game.board as color, i}
@@ -204,7 +249,7 @@
     </div>
     <p class="game-feedback" role="status" aria-live="polite">{message}</p>
     {#if over}
-      <div class="block-game-over"><h3>{game.score > best ? "New personal best!" : "Beautifully played."}</h3><p>Final score <strong>{game.score}</strong></p><button class="arcade-button primary" onclick={start}>Play again</button></div>
+      <div class="block-game-over"><h3>{game.score > best ? "New personal best!" : "Beautifully played."}</h3><p>Final score <strong>{game.score}</strong></p><button class="arcade-button primary" onclick={start}>Play again</button> <button class="arcade-button subtle" onclick={() => { started = false; }}>Change mode</button></div>
     {:else}
       <div class="piece-tray" role="group" aria-label="Choose a piece">
         {#each game.tray as trayPiece, slot}
@@ -235,9 +280,11 @@
         <div class="restart-confirm" role="group" aria-label="Restart confirmation"><span>Start over? This board will be lost; your high score stays.</span><button class="arcade-button" onclick={start}>Start over</button><button class="arcade-button subtle" onclick={() => { confirmRestart = false; }}>Keep playing</button></div>
       {:else}
         <button class="arcade-button subtle" onclick={() => { confirmRestart = true; }}>New board</button>
+        {#if adventure}<button class="arcade-button subtle" onclick={finish}>Finish</button>{/if}
       {/if}
     {/if}
   </div>
+  {/if}
 </div>
 
 {#if drag && drag.active && dragPiece}

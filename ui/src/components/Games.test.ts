@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { flushSync, mount, unmount } from "svelte";
 import Games from "./Games.svelte";
-import { nBackTrials, patternQuestion } from "../lib/memoryGames";
+import { adventurePattern, nBackTrials, patternQuestion } from "../lib/memoryGames";
 import type { GameRecords } from "../lib/games";
 
 const api = vi.hoisted(() => ({ invoke: vi.fn() }));
@@ -30,6 +30,7 @@ function tap(key: string) {
 async function openSingles() {
   vi.mocked(Math.random).mockReturnValue(.999);
   await open("Block Bloom");
+  click("Classic"); click("Start classic");
 }
 const silence = { setValueAtTime: vi.fn(), linearRampToValueAtTime: vi.fn(), exponentialRampToValueAtTime: vi.fn() };
 class TestAudio {
@@ -259,6 +260,7 @@ describe("Games catalog integrated flows", () => {
   it("completes both N-back channels, keeps a separate N record, and preserves results when N changes", async () => {
     vi.stubGlobal("AudioContext", TestAudio);
     await open("Dual N-back");
+    click("Classic");
     vi.useFakeTimers();
     click("Start block");
     await vi.waitFor(() => expect(document.querySelector(".nback-actions")).not.toBeNull());
@@ -288,6 +290,7 @@ describe("Games catalog integrated flows", () => {
 
   it("reports audio unavailable instead of silently turning N-back into another task", async () => {
     await open("Dual N-back");
+    click("Classic");
     vi.spyOn(console, "error").mockImplementation(() => {});
     vi.stubGlobal("AudioContext", class { constructor() { throw new Error("audio disabled"); } });
     click("Start block");
@@ -297,6 +300,7 @@ describe("Games catalog integrated flows", () => {
 
   it("presents a reverse span, accepts keyboard recall, saves the span and interrupts a later presentation", async () => {
     await open("Memory Trail");
+    click("Classic");
     const select = document.querySelector("select")!;
     select.value = "reverse"; select.dispatchEvent(new Event("change", { bubbles: true })); flushSync();
     vi.mocked(Math.random).mockReturnValueOnce(0).mockReturnValueOnce(.4).mockReturnValueOnce(.9);
@@ -317,6 +321,7 @@ describe("Games catalog integrated flows", () => {
 
   it("finishes ten original pattern puzzles, shows explanations only after answering, and saves the total", async () => {
     await open("Pattern Lab");
+    click("Classic");
     click("Open the lab");
     for (let round = 0; round < 10; round++) {
       const question = patternQuestion(round, () => 0);
@@ -334,5 +339,79 @@ describe("Games catalog integrated flows", () => {
     expect(document.querySelector(".best-badge")?.textContent).toContain("190");
     click("All games");
     expect(document.querySelectorAll(".game-cover")).toHaveLength(5);
+  });
+
+  it("adapts Pattern Lab endlessly and resumes near the last level", async () => {
+    await open("Pattern Lab");
+    click("Open the lab");
+    const level = () => Number(document.querySelectorAll(".game-stats strong")[2].textContent);
+    const pick = (right: boolean) => {
+      const { choices, answer } = adventurePattern(level(), () => 0);
+      const index = choices.findIndex(choice => (choice === answer) === right);
+      document.querySelectorAll<HTMLButtonElement>(".pattern-choice")[index].click(); flushSync();
+    };
+    for (let i = 0; i < 12; i++) { pick(i !== 2); if (i < 11) click("Next puzzle"); if (i === 1) expect(level()).toBeCloseTo(1.6); if (i === 2) expect(level()).toBeCloseTo(1); }
+    expect(document.body.textContent).not.toContain("SESSION COMPLETE");
+    const reached = level();
+    expect(reached).toBeGreaterThan(3);
+    click("Finish"); click("Try new puzzles");
+    expect(level()).toBeCloseTo(reached - 1);
+  });
+
+  it("raises and lowers Memory Trail without lives and keeps its own record", async () => {
+    await open("Memory Trail");
+    vi.useFakeTimers();
+    click("Start Run".replace("Run", "run")); tick(4000);
+    const root = document.querySelector<HTMLDivElement>('[aria-label="Memory Trail controls"]')!;
+    const keys = (value: string) => { for (const key of value) { root.dispatchEvent(new KeyboardEvent("keydown", { key, bubbles: true, cancelable: true })); flushSync(); } };
+    keys("121");
+    expect(document.querySelector(".game-stats")?.textContent).toContain("Level1.3");
+    for (let i = 0; i < 4; i++) { click("Next sequence"); tick(4000); keys("999"); }
+    expect(document.querySelector(".game-stats")?.textContent).toContain("Level1.0");
+    expect(document.body.textContent).not.toContain("RUN COMPLETE");
+    click("Finish");
+    await Promise.resolve(); flushSync();
+    expect(saved).toEqual({ "span-adventure": 32 });
+  });
+
+  it("moves Dual N-back up after a strong block and down after a weak one", async () => {
+    vi.stubGlobal("AudioContext", TestAudio);
+    await open("Dual N-back");
+    vi.useFakeTimers();
+    click("Start Adventure");
+    await vi.waitFor(() => expect(document.querySelector(".nback-actions")).not.toBeNull());
+    const trials = nBackTrials(1, () => 0, 12);
+    for (let i = 0; i < trials.length; i++) {
+      if (i >= 1 && trials[i].position === trials[i - 1].position) click("Position");
+      if (i >= 1 && trials[i].tone === trials[i - 1].tone) click("Tone");
+      tick(3000);
+    }
+    expect(document.body.textContent).toContain("Next: 1-back at 2.6 s");
+    click("Next block");
+    await vi.waitFor(() => expect(document.querySelector(".nback-actions")).not.toBeNull());
+    for (let i = 0; i < trials.length; i++) tick(2600);
+    expect(document.body.textContent).toContain("Next: 1-back at 3.0 s");
+    expect(saved["nback-adventure"]).toBe(50);
+  });
+
+  it("keeps Block Bloom Adventure going until Finish", async () => {
+    await open("Block Bloom");
+    click("Start Adventure");
+    expect(document.querySelector(".game-stats")?.textContent).toContain("Level1.0");
+    for (let move = 0; move < 120; move++) {
+      const before = document.querySelector(".game-stats strong")!.textContent;
+      outer: for (const slot of document.querySelectorAll<HTMLButtonElement>(".piece-slot:not(:disabled)")) {
+        slot.click(); flushSync();
+        for (const cell of document.querySelectorAll<HTMLButtonElement>(".block-cell:not(.filled)")) {
+          cell.click(); flushSync();
+          if (document.querySelector(".game-stats strong")!.textContent !== before) break outer;
+        }
+      }
+      expect(document.querySelector(".game-stats strong")!.textContent).not.toBe(before);
+    }
+    click("Finish");
+    expect(document.body.textContent).toContain("Final score");
+    await vi.waitFor(() => expect(saved["blocks-adventure"]).toBeGreaterThan(0));
+    expect(saved.blocks).toBeUndefined();
   });
 });

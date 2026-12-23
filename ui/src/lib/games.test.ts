@@ -1,7 +1,8 @@
 import { describe, expect, it } from "vitest";
-import { advanceReviews, adventureQuestion, arithmeticQuestion, completeReview, mathLevel, questionText, scheduleMissedReview, updateAdventureDifficulty } from "./numberRush";
-import { newBlocks, placeBlock, canPlace, blocksOver, BLOCK_SHAPES, dealBlocks, snapBlockAnchor, type BlockPiece, type BlockState } from "./blockBloom";
-import { nBackTrials, scoreNBack, spanSequence, expectedSpan, patternQuestion } from "./memoryGames";
+import { advanceReviews, adventureQuestion, arithmeticQuestion, completeReview, mathLevel, questionText, scheduleMissedReview } from "./numberRush";
+import { ADVENTURE_PACES, nextLevel, type AdventureGame } from "./adventure";
+import { boardFill, rescueBlocks, newBlocks, placeBlock, canPlace, blocksOver, BLOCK_SHAPES, dealBlocks, snapBlockAnchor, type BlockPiece, type BlockState } from "./blockBloom";
+import { ADVENTURE_CUES, adventurePattern, nBackLevel, nBackOutcome, nBackTrials, scoreNBack, spanLevel, spanSequence, expectedSpan, patternQuestion } from "./memoryGames";
 
 function randomSeed(seed: number) {
   return () => { seed = (seed * 1664525 + 1013904223) >>> 0; return seed / 0x100000000; };
@@ -23,10 +24,7 @@ describe("arithmetic progression", () => {
       }
     }
   });
-  it("adapts endlessly, produces exact integer answers, and grows into multi-term sums", () => {
-    expect(updateAdventureDifficulty(4, true, 1)).toBeGreaterThan(4);
-    expect(updateAdventureDifficulty(4, true, 4)).toBeGreaterThan(updateAdventureDifficulty(4, true, 1));
-    expect(updateAdventureDifficulty(2, false, 0)).toBe(1.2);
+  it("produces exact integer answers, and grows into multi-term sums", () => {
     const random = randomSeed(77);
     let sawLongSum = false;
     for (const difficulty of [1, 4, 8, 12]) {
@@ -205,6 +203,63 @@ describe("memory and reasoning engines", () => {
           }
         }
       }
+    }
+  });
+});
+
+describe("adventure difficulty", () => {
+  const games = Object.keys(ADVENTURE_PACES) as AdventureGame[];
+  it.each(games)("%s rises on success, faster in a streak, eases on failure and stays in range", game => {
+    const { max } = ADVENTURE_PACES[game];
+    expect(nextLevel(game, 5, true, 1)).toBeGreaterThan(5);
+    expect(nextLevel(game, 5, true, 3)).toBeGreaterThanOrEqual(nextLevel(game, 5, true, 1));
+    expect(nextLevel(game, 5, false, 0)).toBeLessThan(5);
+    expect(nextLevel(game, 5, false, 0)).toBeGreaterThanOrEqual(4);
+    expect(nextLevel(game, max, true, 9)).toBe(max);
+    expect(nextLevel(game, 1, false, 0)).toBe(1);
+  });
+  it.each(games)("%s settles near a player's ability instead of running away", game => {
+    const random = randomSeed(9), ability = 5;
+    let level = 1, streak = 0, total = 0;
+    for (let i = 0; i < 3000; i++) {
+      const success = random() < 1 / (1 + Math.exp((level - ability) * 1.5));
+      streak = success ? streak + 1 : 0;
+      level = nextLevel(game, level, success, streak);
+      if (i >= 1000) total += level;
+    }
+    expect(Math.abs(total / 2000 - ability)).toBeLessThan(1.5);
+  });
+  it("deals larger blocks at higher levels and always recovers a stuck board", () => {
+    const random = randomSeed(3), empty = Array<number>(64).fill(0);
+    const size = (level: number) => {
+      let cells = 0;
+      for (let i = 0; i < 200; i++) for (const p of dealBlocks(empty, random, level)) cells += BLOCK_SHAPES[p.shape].cells.length;
+      return cells / 600;
+    };
+    expect(size(10)).toBeGreaterThan(size(1) + 1.5);
+    const stuck: BlockState = { board: Array(64).fill(1), tray: [{ shape: 10, color: 1 }, null, null], score: 90, combo: 2 };
+    const saved = rescueBlocks(stuck, 4, random);
+    expect(blocksOver(saved)).toBe(false);
+    expect(saved.score).toBe(90);
+    expect(boardFill(saved.board)).toBe(40 / 64);
+  });
+  it("maps levels to steadily harder memory rounds", () => {
+    expect(nBackLevel(1)).toEqual({ n: 1, cueMs: 3000 });
+    expect(nBackLevel(3)).toEqual({ n: 1, cueMs: 2200 });
+    expect(nBackLevel(4)).toEqual({ n: 2, cueMs: 3000 });
+    expect([95, 70, 50].map(nBackOutcome)).toEqual([true, null, false]);
+    expect(nBackTrials(2, randomSeed(1), ADVENTURE_CUES)).toHaveLength(14);
+    expect(spanLevel(1, () => .99)).toEqual({ length: 3, cueMs: 600, mode: "spatial" });
+    expect(spanLevel(20, () => .99)).toEqual({ length: 12, cueMs: 420, mode: "reverse" });
+  });
+  it("generates valid patterns at every level", () => {
+    const random = randomSeed(5);
+    for (let level = 1; level <= 12; level += .5) for (let i = 0; i < 60; i++) {
+      const q = adventurePattern(level, random);
+      expect(new Set(q.choices).size).toBe(4);
+      expect(q.choices).toContain(q.answer);
+      if (level < 2) expect(q.explanation).toMatch(/^Add/);
+      if (q.kind === "numbers") expect(q.answer).toBeGreaterThan(q.sequence.at(-1)!);
     }
   });
 });

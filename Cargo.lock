@@ -2462,7 +2462,7 @@ dependencies = [
 
 [[package]]
 name = "grafium"
-version = "0.0.265"
+version = "0.0.266"
 dependencies = [
  "arboard",
  "base64 0.22.1",
@@ -2502,7 +2502,7 @@ dependencies = [
 
 [[package]]
 name = "grafium-core"
-version = "0.0.265"
+version = "0.0.266"
 dependencies = [
  "chrono",
  "flate2",
@@ -2541,7 +2541,7 @@ dependencies = [
 
 [[package]]
 name = "grafium-handwriting"
-version = "0.0.265"
+version = "0.0.266"
 dependencies = [
  "candle-core",
  "candle-nn",
@@ -2554,7 +2554,7 @@ dependencies = [
 
 [[package]]
 name = "grafium-tui"
-version = "0.0.265"
+version = "0.0.266"
 dependencies = [
  "anyhow",
  "crossterm",
@@ -3728,7 +3728,7 @@ dependencies = [
 
 [[package]]
 name = "model-runtime"
-version = "0.0.265"
+version = "0.0.266"
 dependencies = [
  "encoding_rs",
  "fs2",

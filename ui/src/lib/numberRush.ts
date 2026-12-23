@@ -71,11 +71,6 @@ export function adventureQuestion(difficulty: number, random = Math.random): Ari
   };
 }
 
-export function updateAdventureDifficulty(difficulty: number, correct: boolean, streak: number): number {
-  if (correct) return Math.min(12, difficulty + (streak >= 4 ? 0.35 : 0.14));
-  return Math.max(1, difficulty - 0.8);
-}
-
 export interface AdventureReview {
   question: ArithmeticQuestion;
   dueIn: number;

@@ -1,17 +1,18 @@
 <script lang="ts">
   import {
     adventureQuestion, advanceReviews, arithmeticQuestion, completeReview, levelLabel, mathLevel,
-    questionText, scheduleMissedReview, updateAdventureDifficulty, type AdventureReview, type ArithmeticQuestion,
+    questionText, scheduleMissedReview, type AdventureReview, type ArithmeticQuestion,
   } from "../../lib/numberRush";
   import { isNumberRushConfirmEnabled } from "../../lib/gamePreferences";
   import type { GameProps } from "../../lib/gameRegistry";
+  import { nextLevel, rememberLevel, startingLevel } from "../../lib/adventure";
+  import GameModePicker from "./GameModePicker.svelte";
   import { press } from "../../lib/pressAction";
   import { playLevelUp, playMiss, playRunComplete, playStreakHit } from "../../lib/gameAudio";
   let { records, onScore }: GameProps = $props();
-  type Mode = "sprint" | "adventure";
   const RUN_MS = 90_000, MAX_DIGITS = 6, RETRY_PENALTY = 5;
   const confirmAnswer = isNumberRushConfirmEnabled();
-  let mode = $state<Mode>("adventure");
+  let adventure = $state(true);
   let phase = $state<"ready" | "playing" | "paused" | "over">("ready");
   let score = $state(0), correct = $state(0), mistakes = $state(0), streak = $state(0);
   let remaining = $state(RUN_MS);
@@ -27,7 +28,6 @@
   let input: HTMLInputElement | undefined = $state();
   let lastTick = 0;
   let runBest = $state(0);
-  const adventure = $derived(mode === "adventure");
   const recordId = $derived(adventure ? "arithmetic-adventure" : "arithmetic");
   const best = $derived(phase === "ready" ? records[recordId] ?? 0 : runBest);
   const level = $derived(adventure ? Math.round(difficulty) : mathLevel(correct));
@@ -62,7 +62,7 @@
   function start() {
     runBest = records[recordId] ?? 0;
     score = 0; correct = 0; mistakes = 0; streak = 0; remaining = RUN_MS;
-    difficulty = 1; reviews = []; feedback = "";
+    difficulty = adventure ? startingLevel("arithmetic") : 1; reviews = []; feedback = "";
     nextQuestion();
     phase = "playing";
   }
@@ -71,13 +71,17 @@
     advanceClock();
     if (phase === "playing") phase = "paused";
   }
+  function adapt(success: boolean) {
+    difficulty = nextLevel("arithmetic", difficulty, success, streak);
+    rememberLevel("arithmetic", difficulty);
+  }
   function acceptAnswer() {
     const points = level * 10 + Math.min(streak + 1, 10) * 2;
     correct += 1; streak += 1; score += points;
     onScore(score, recordId);
     feedback = `+${points} · ${streak} in a row`;
     if (adventure) {
-      difficulty = updateAdventureDifficulty(difficulty, true, streak);
+      adapt(true);
       if (isReview && questionMistakes === 0) {
         reviews = completeReview(reviews, question);
         feedback = `Review recalled · +${points}`;
@@ -95,7 +99,7 @@
   function rejectAnswer() {
     mistakes += 1; questionMistakes += 1; streak = 0; wrong = true;
     if (adventure) {
-      difficulty = updateAdventureDifficulty(difficulty, false, 0);
+      adapt(false);
       if (questionMistakes === 1) reviews = scheduleMissedReview(reviews, question);
     }
     const penalty = questionMistakes > 1 ? RETRY_PENALTY : 0;
@@ -139,10 +143,7 @@
   {#if phase === "ready"}
     <div class="game-intro">
       <div class="hero-symbol" aria-hidden="true">×</div><h3>Find your next gear.</h3>
-      <div class="math-mode-picker" aria-label="Number Rush mode">
-        <button class:active={mode === "adventure"} class="arcade-button subtle" aria-pressed={mode === "adventure"} onclick={() => mode = "adventure"}>Adventure · endless</button>
-        <button class:active={mode === "sprint"} class="arcade-button subtle" aria-pressed={mode === "sprint"} onclick={() => mode = "sprint"}>Sprint · 90 seconds</button>
-      </div>
+      <GameModePicker bind:adventure classicLabel="Sprint · 90 seconds" />
       <p>{adventure ? "Difficulty follows your accuracy. Missed calculations return later for review." : "Five correct answers unlock each level before the clock runs out."}</p>
       <button class="arcade-button primary" onclick={start}>{adventure ? "Start Adventure" : "Start 90-second run"}</button>
     </div>

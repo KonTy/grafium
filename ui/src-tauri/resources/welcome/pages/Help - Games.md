@@ -7,10 +7,22 @@ effects (accelerating line-clear cascades, escalating combo chimes, and level-up
 fanfares). All games run offline. There are no accounts, ads, social scores,
 downloads, external speech services, or copied commercial test questions.
 
+## Adventure mode
+
+Every game opens in **Adventure**, an endless mode that follows your ability.
+Each success raises the level a little, and three or more in a row raise it
+faster. A failure eases it back straight away, so the challenge settles near the
+edge of what you can do. There are no lives; choose **Finish** to stop.
+
+Your level is remembered on this device. The next run starts one level lower as
+a warm-up. Adventure records are separate from the fixed **Classic** and
+**Sprint** modes, whose rules never adapt.
+
 ## Number Rush
 
+
 Choose **Adventure** for endless adaptive practice, or **Sprint** for a
-90-second run. Adventure starts gently and moves from addition and subtraction
+90-second run. Adventure moves from addition and subtraction
 through multiplication, division, and three- or four-number sums. Its level rises
 faster after a strong correct streak and eases back after mistakes, so the work
 stays challenging without becoming a wall. Use **Finish** whenever you want to
@@ -58,7 +70,20 @@ A move earns one point per placed square, plus 10 times the square of the
 number of lines cleared. Consecutive clearing moves add a 5-point bonus per
 extra move in the clear streak; a move without a clear resets it.
 
+In **Adventure**, higher levels deal larger, more awkward pieces and multiply
+points. Each tray of three counts as a success if you cleared a line with it, and
+as a failure if you cleared none while the board is at least half full. When
+nothing fits, the level drops, the three fullest adjacent rows are cleared and a
+new tray is dealt, so the run continues. **Classic** ends when nothing fits.
+
 ## Dual N-back
+
+**Adventure** plays short blocks of 12 scored cues. Scoring 80% or more moves up
+a level, below 65% moves down, and anything between repeats it. Each level first
+shortens the time per cue (3.0, 2.6, then 2.2 seconds), then goes one step
+deeper, up to 6-back. Points are the percentage above 50, which is what guessing
+scores, times the level. **Classic** works as follows.
+
 
 Choose **1-back** through **4-back**. A square and an independently chosen
 tone appear every three seconds. Compare each to the cue **N steps ago**,
@@ -90,6 +115,12 @@ incomplete block has no score.
 
 ## Memory Trail
 
+**Adventure** mixes the three recall types below; digits join at level 3 and
+reverse paths at level 5, and each round says which one it is. Levels alternate
+between a faster presentation and a longer sequence, up to 12 items. A miss eases
+the level back and costs no life. Each recall earns 10 points per item plus a
+streak bonus. **Classic** lets you choose one type.
+
 Three modes have separate records:
 
 - **Forward path**: replay the highlighted positions in order.
@@ -111,7 +142,12 @@ standardized Corsi or clinical digit-span administration.
 
 ## Pattern Lab
 
-Ten untimed, original generated puzzles alternate number series with dot
+**Adventure** is endless. New rules unlock with the level: adding, overlaid dots,
+alternating steps, growing gaps, disappearing dots, doubling, sums of the two
+previous numbers, and tripling. Numbers also grow, and older rules drop out. Each
+correct answer earns 10 points per level plus a streak bonus.
+
+In **Classic**, ten untimed, original generated puzzles alternate number series with dot
 matrices. Choose one answer; the intended rule is then explained. Later
 number series use alternating steps, growing gaps, or doubling plus a constant.
 For matrices, read each row left-to-right: the third tile combines the first
