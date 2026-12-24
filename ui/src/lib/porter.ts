@@ -1,9 +1,8 @@
-import { shuffled } from "./shuffle";
+import levels from "./porterLevels.txt?raw";
 
-/** Chest-pushing rooms for Tbilisi Porter. Every room is searched backwards from its solved state. */
+/** Chest-pushing rooms for Tbilisi Porter, read from a ladder of rated Sokoban maps. */
 export type Direction = "up" | "right" | "down" | "left";
 export const DIRECTIONS: readonly Direction[] = ["up", "right", "down", "left"];
-const OPPOSITE: Record<Direction, Direction> = { up: "down", down: "up", left: "right", right: "left" };
 
 interface Push { chest: number; direction: Direction }
 export interface PorterRoom {
@@ -14,7 +13,7 @@ export interface PorterRoom {
   chests: readonly number[];
   player: number;
   food: number | null;
-  /** A complete solution; not always the shortest one. */
+  /** A complete solution using the fewest pushes. */
   solution: readonly Direction[];
   pushes: number;
   energy: number;
@@ -24,19 +23,6 @@ export interface PorterState {
   player: number;
   food: number | null;
   energy: number;
-}
-
-/** Keeping a sample at each depth reaches long solutions quickly, even with five chests. */
-const STATES_PER_DEPTH = 80;
-const ATTEMPTS = 5, MAX_FAILURES = 50;
-
-export function seededRandom(seed: number): () => number {
-  return () => {
-    seed = (seed + 0x6d2b79f5) | 0;
-    let t = Math.imul(seed ^ (seed >>> 15), 1 | seed);
-    t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
-    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
-  };
 }
 
 type Grid = Pick<PorterRoom, "cols" | "rows" | "floor">;
@@ -74,71 +60,6 @@ export function walkTo(grid: Grid, chests: readonly number[], from: number, to: 
   return path;
 }
 
-function carve(level: number, random: () => number): Grid {
-  const integer = (min: number, max: number) => min + Math.floor(random() * (max - min + 1));
-  const cols = Math.min(13, 9 + Math.floor(level / 2)), rows = Math.min(10, 8 + Math.floor(level / 4));
-  const floor = Array<boolean>(cols * rows).fill(false);
-  const target = 14 + level * 2.5;
-  let count = 0;
-  for (let tries = 0; count < target && tries < 60; tries++) {
-    const corridor = random() < 0.35;
-    const width = corridor ? integer(1, 4) : integer(2, 4), height = corridor && width > 1 ? 1 : integer(2, 3);
-    const left = integer(1, cols - 1 - width), top = integer(1, rows - 1 - height);
-    const cells: number[] = [];
-    for (let y = top; y < top + height; y++) for (let x = left; x < left + width; x++) cells.push(y * cols + x);
-    if (count && !cells.some(cell => floor[cell])) continue;
-    for (const cell of cells) if (!floor[cell]) { floor[cell] = true; count++; }
-  }
-  return { cols, rows, floor };
-}
-
-interface Node { chests: number[]; reach: Int16Array; player: number; parent?: Node; push?: Push }
-
-/** Pulls chests away from the goals, one push deeper per pass, and returns the deepest pass. */
-function explore(grid: Grid, goals: number[], limit: number, random: () => number): { nodes: Node[]; depth: number } {
-  const known = new Set<string>();
-  const add = (into: Node[], node: Omit<Node, "reach">) => {
-    const reach = distances(grid, node.chests, node.player);
-    const key = `${node.chests.join()}|${reach.findIndex(step => step >= 0)}`;
-    if (known.has(key)) return;
-    known.add(key);
-    into.push({ ...node, reach });
-  };
-  let nodes: Node[] = [], depth = 0;
-  grid.floor.forEach((open, cell) => {
-    if (open && !goals.includes(cell)) add(nodes, { chests: goals, player: cell });
-  });
-  while (depth < limit) {
-    const pulls: Omit<Node, "reach">[] = [], deeper: Node[] = [];
-    for (const node of nodes) for (const chest of node.chests) for (const direction of DIRECTIONS) {
-      const step = offset(grid.cols, direction), stand = chest + step, back = stand + step;
-      if (node.reach[stand] < 0 || !grid.floor[back] || node.chests.includes(back)) continue;
-      pulls.push({
-        chests: node.chests.map(cell => cell === chest ? stand : cell).sort((a, b) => a - b),
-        player: back, parent: node, push: { chest: stand, direction: OPPOSITE[direction] },
-      });
-    }
-    for (const pull of shuffled(pulls, random)) {
-      if (deeper.length === STATES_PER_DEPTH) break;
-      add(deeper, pull);
-    }
-    if (!deeper.length) break;
-    nodes = deeper;
-    depth++;
-  }
-  return { nodes, depth };
-}
-
-function pushesFrom(node: Node): Push[] {
-  const pushes: Push[] = [];
-  for (let at: Node | undefined = node; at?.push; at = at.parent) pushes.push(at.push);
-  return pushes;
-}
-/** Switching chest or direction is what makes a room a puzzle rather than a long shove. */
-const turns = (pushes: Push[], cols: number) => pushes.filter((push, i) =>
-  i > 0 && (push.direction !== pushes[i - 1].direction
-    || push.chest !== pushes[i - 1].chest + offset(cols, push.direction))).length;
-
 function toMoves(grid: Grid, chests: readonly number[], player: number, pushes: Push[]): Direction[] {
   const moves: Direction[] = [];
   for (const { chest, direction } of pushes) {
@@ -150,36 +71,46 @@ function toMoves(grid: Grid, chests: readonly number[], player: number, pushes: 
   return moves;
 }
 
-export function porterRoom(level: number, random = Math.random): PorterRoom {
-  const pick = <T>(items: readonly T[]) => items[Math.floor(random() * items.length)];
-  const chestCount = Math.min(5, 1 + Math.floor((level + 1) / 2.5));
-  const targetPushes = Math.round(2 + level * 2.2);
-  let best: { grid: Grid; goals: number[]; node: Node; pushes: Push[]; quality: number } | undefined;
-  for (let attempt = 0; attempt < ATTEMPTS || !best; attempt++) {
-    // A stuck random source would otherwise carve the same unusable room forever.
-    if (attempt === MAX_FAILURES) random = seededRandom(level);
-    const grid = carve(level, random);
-    const cells = grid.floor.flatMap((open, cell) => open ? [cell] : []);
-    const near = distances(grid, [], pick(cells));
-    const goals = cells.sort((a, b) => near[a] - near[b]).slice(0, chestCount).sort((a, b) => a - b);
-    const { nodes, depth } = explore(grid, goals, targetPushes, random);
-    if (depth === 0) continue;
-    for (let i = 0; i < 25; i++) {
-      const node = pick(nodes), pushes = pushesFrom(node);
-      const solved = node.chests.filter(cell => goals.includes(cell)).length;
-      const quality = depth + turns(pushes, grid.cols) - solved * 4;
-      if (!best || quality > best.quality) best = { grid, goals, node, pushes, quality };
-    }
-  }
-  const { grid, goals, node, pushes } = best;
-  const reach = distances(grid, node.chests, node.player);
-  const reachable = grid.floor.flatMap((_, cell) => reach[cell] >= 0 ? [cell] : []);
-  const player = pick(reachable);
-  const solution = toMoves(grid, node.chests, player, pushes);
-  const spots = reachable.filter(cell => cell !== player && !goals.includes(cell));
+export interface PorterMap { id: string; level: number; cols: number; map: string; solution: string }
+export const PORTER_MAPS: readonly PorterMap[] = levels.split("\n").filter(line => line && !line.startsWith("#")).map(line => {
+  const [id, level, cols, map, solution] = line.split(" ");
+  return { id, level: Number(level), cols: Number(cols), map, solution };
+});
+/** David W. Skinner's first set in its own order, which introduces one idea at a time. */
+export const MICROBAN: readonly PorterMap[] = PORTER_MAPS.filter(map => map.id.startsWith("m1-"))
+  .sort((a, b) => Number(a.id.slice(3)) - Number(b.id.slice(3)));
+
+const SETS: Record<string, string> = { m: "Microban", s: "Sasquatch", h: "Boxoban", d: "Boxoban" };
+export function mapCredit({ id }: PorterMap): string {
+  const [set, number] = id.split("-");
+  return number ? `${SETS[id[0]]} ${set.slice(1)} #${number} by David W. Skinner` : `Boxoban ${id[0] === "h" ? "hard" : "medium"} #${id.slice(1)} by DeepMind`;
+}
+
+/** A random map from the nearest level that still has unplayed ones; everything reopens once all are played. */
+export function chooseMap(level: number, played: ReadonlySet<string>, random = Math.random): PorterMap {
+  const fresh = PORTER_MAPS.filter(map => !played.has(map.id)), pool = fresh.length ? fresh : PORTER_MAPS;
+  const gap = (map: PorterMap) => Math.abs(map.level - Math.round(level));
+  const nearest = pool.reduce((least, map) => Math.min(least, gap(map)), Infinity);
+  const candidates = pool.filter(map => gap(map) === nearest);
+  return candidates[Math.floor(random() * candidates.length)];
+}
+
+const PUSH_DIRECTIONS: Record<string, Direction> = { u: "up", r: "right", d: "down", l: "left" };
+export function porterRoom({ level, cols, map, solution: packed }: PorterMap, random = Math.random): PorterRoom {
+  const cells = [...map.replace(/(\d+)(\D)/g, (_, count: string, cell: string) => cell.repeat(Number(count)))];
+  const having = (kinds: string) => cells.flatMap((cell, i) => kinds.includes(cell) ? [i] : []);
+  const grid = { cols, rows: cells.length / cols, floor: cells.map(cell => cell !== "#") };
+  const chests = having("$*"), goals = having(".*+"), [player] = having("@+");
+  const pushes = packed.match(/..[urdl]./g)!.flatMap(run => {
+    const direction = PUSH_DIRECTIONS[run[2]], first = parseInt(run.slice(0, 2), 36);
+    return Array.from({ length: parseInt(run[3], 36) }, (_, i) => ({ chest: first + i * offset(cols, direction), direction }));
+  });
+  const solution = toMoves(grid, chests, player, pushes);
+  const reach = distances(grid, chests, player);
+  const spots = cells.flatMap((_, cell) => reach[cell] > 0 && !goals.includes(cell) ? [cell] : []);
   return {
-    ...grid, goals, chests: node.chests, player, solution, pushes: pushes.length,
-    food: level >= 3 && spots.length ? pick(spots) : null,
+    ...grid, goals, chests, player, solution, pushes: pushes.length,
+    food: level >= 3 && spots.length ? spots[Math.floor(random() * spots.length)] : null,
     energy: 60 + solution.length * 3,
   };
 }

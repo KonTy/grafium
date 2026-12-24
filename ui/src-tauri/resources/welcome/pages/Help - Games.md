@@ -142,29 +142,37 @@ standardized Corsi or clinical digit-span administration.
 
 ## Tbilisi Porter
 
-A tribute to **Kurtan** by TbiliSoft, made in Tbilisi in 1990. The rooms and
-artwork are new; no original files are used.
+A tribute to **Kurtan** by TbiliSoft, made in Tbilisi in 1990, with new artwork.
 
-Push every chest onto a green mark, where it turns green. The porter pushes one chest at a time and can
-never pull, so keep chests out of corners. Move with the arrow keys, W A S D or
-the on-screen arrows, or tap a floor cell to walk there. **Backspace**, **U** or
-**Undo** takes back a move, and **Reset** puts the chests back.
+Push every chest onto a green mark, where it turns green. The porter pushes one
+chest at a time and can never pull, so keep chests out of corners. Move with the
+arrow keys, W A S D or the on-screen arrows, or tap a floor cell to walk there.
+**Backspace**, **U** or **Undo** takes back a move with its energy, and **Reset**
+starts the room afresh. Experimenting is free.
 
-Walking costs one energy and pushing costs two; undoing does not return it.
-Khachapuri restores a third. When energy runs out, try the room again.
-
-Putting a chest in place makes a bonus fruit appear, unless it was the last one.
-Reach it within 20 steps for a tenth of your energy and extra points: grapes 30,
-persimmon 40 or pomegranate 50. It blinks before it goes, and a chest pushed onto
-it squashes it. Taking a chest off its mark and back again earns nothing more.
+Walking costs one energy and pushing costs two. Khachapuri restores a third. When
+energy runs out, try the room again. Putting a chest in place makes a bonus fruit
+appear, unless it was the last one. Reach it within 20 steps for a tenth of your
+energy and extra points: grapes 30, persimmon 40 or pomegranate 50.
 
 **Help** costs 25$, restarts the room and shows the first push of a solution,
 then one push more each time. Clearing a room without help earns 25$, 10 points
-per push in the prepared solution, and your remaining energy percentage.
+per push in the shortest solution, and your remaining energy percentage.
 
-In **Adventure**, clearing a room without help raises the level. Running out of
-energy or skipping lowers it, once per room. Higher levels add chests, up to five,
-and longer solutions. **Classic** has the same twelve rooms every time.
+**Adventure** draws from 2,479 maps in 24 levels. A computer solved every map; the
+level reflects how much searching that took, how often the solution switches
+chests, and how many pushes lead away from the marks. Each room cleared raises the
+level by 1, or 1.5 from the third in a row. Running out of energy or skipping
+lowers it by 1. Using help, or needing more than two resets, keeps it where it is.
+**Too easy** jumps three levels. Solved rooms do not return until all are solved.
+
+**Microban** plays David W. Skinner's first set in his own order and continues
+where you stopped.
+
+Maps: Microban and Sasquatch, copyright David W. Skinner, freely distributable with
+credit. Boxoban levels, copyright DeepMind, under the Apache License 2.0; see
+**licenses/boxoban-APACHE-2.0.txt** in the app's files and
+github.com/google-deepmind/boxoban-levels.
 
 ## Pattern Lab
 

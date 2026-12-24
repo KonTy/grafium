@@ -147,7 +147,7 @@ main:has(.games .game-stats) { overscroll-behavior: none; }
 .games .porter-hero { width: min(80%, 216px); image-rendering: pixelated; }
 .games .porter-panel { background: #000; border-color: #a0a0a040; }
 .games .porter-panel svg { shape-rendering: crispEdges; }
-.games .porter-board { display: block; width: min(100%, (100dvh - 420px) * var(--ratio)); min-width: min(100%, 240px); margin: auto; touch-action: none; user-select: none; cursor: pointer; }
+.games .porter-board { display: block; width: min(100%, (100dvh - 440px) * var(--ratio)); margin: auto; touch-action: none; user-select: none; cursor: pointer; }
 .games .porter-energy { display: flex; align-items: center; gap: 10px; margin-top: 10px; font-size: 12px; font-weight: 700; color: #ffee33; }
 .games .porter-energy > div { flex: 1; height: 12px; background: #ffffff14; }
 .games .porter-energy i { display: block; height: 100%; background: #55ffff; }

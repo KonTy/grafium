@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { flushSync, mount, unmount } from "svelte";
 import Games from "./Games.svelte";
-import { enterRoom, porterRoom, seededRandom, stepPorter, walkTo } from "../lib/porter";
+import { enterRoom, MICROBAN, PORTER_MAPS, porterRoom, stepPorter, walkTo } from "../lib/porter";
 import { adventurePattern, nBackTrials, patternQuestion } from "../lib/memoryGames";
 import type { GameRecords } from "../lib/games";
 
@@ -418,10 +418,10 @@ describe("Games catalog integrated flows", () => {
 
   it("solves a Tbilisi Porter room, undoes moves and keeps separate records", async () => {
     await open("Tbilisi Porter");
-    click("Classic · 12 rooms"); click("Start classic");
+    click("Microban · in order"); click("Start Microban");
     const root = document.querySelector<HTMLDivElement>('[aria-label="Tbilisi Porter controls"]')!;
     const key = (value: string) => { root.dispatchEvent(new KeyboardEvent("keydown", { key: value, bubbles: true, cancelable: true })); flushSync(); };
-    const room = porterRoom(1, seededRandom(1991));
+    const room = porterRoom(MICROBAN[0]);
     const arrow = (direction: string) => `Arrow${direction[0].toUpperCase()}${direction.slice(1)}`;
     const place = () => document.querySelector(".porter-man")!.getAttribute("style");
     const before = place();
@@ -430,30 +430,44 @@ describe("Games catalog integrated flows", () => {
     for (const direction of room.solution) key(arrow(direction));
     expect(document.body.textContent).toContain("Room cleared!");
     click("Next room");
-    expect(document.querySelector(".game-stats")?.textContent).toContain("Room2 / 12");
-    await vi.waitFor(() => expect(saved.porter).toBeGreaterThan(room.pushes * 10));
+    expect(document.querySelector(".game-stats")?.textContent).toContain("Room2 / 155");
+    await vi.waitFor(() => expect(saved["porter-microban"]).toBeGreaterThan(room.pushes * 10));
     expect(saved["porter-adventure"]).toBeUndefined();
   });
 
   it("lowers Tbilisi Porter once per abandoned room and shows a paid hint", async () => {
-    vi.mocked(Math.random).mockImplementation(seededRandom(3));
     localStorage.setItem("grafium.games.adventure.porter", "6");
     await open("Tbilisi Porter");
     click("Start Adventure");
     const stats = () => document.querySelector(".game-stats")!.textContent!;
     expect(stats()).toContain("Level5.0");
     click("Skip");
-    expect(stats()).toContain("Level4.4");
+    expect(stats()).toContain("Level4.0");
     vi.useFakeTimers();
     click("Help 25$"); tick(8000);
     expect(stats()).toContain("75$");
     expect(document.body.textContent).toContain("The first push of a solution");
   });
 
-  it("grows one bonus fruit per chest put in place in Tbilisi Porter and pays for it once", async () => {
-    vi.mocked(Math.random).mockImplementation(seededRandom(3));
+  it("moves Tbilisi Porter up after a clear, leaps on request and does not repeat solved rooms", async () => {
     await open("Tbilisi Porter");
-    click("Classic · 12 rooms"); click("Start classic");
+    click("Start Adventure");
+    const root = document.querySelector<HTMLDivElement>('[aria-label="Tbilisi Porter controls"]')!;
+    const stats = () => document.querySelector(".game-stats")!.textContent!;
+    const first = PORTER_MAPS.find(map => map.level === 1)!;
+    for (const direction of porterRoom(first).solution) {
+      root.dispatchEvent(new KeyboardEvent("keydown", { key: `Arrow${direction[0].toUpperCase()}${direction.slice(1)}`, bubbles: true, cancelable: true })); flushSync();
+    }
+    expect(document.body.textContent).toContain("Room cleared!");
+    expect(stats()).toContain("Level2.0");
+    click("Too easy, +3 levels");
+    expect(stats()).toContain("Level5.0");
+    expect(JSON.parse(localStorage.getItem("grafium.games.porter.solved")!)).toEqual([first.id]);
+  });
+
+  it("grows one bonus fruit per chest put in place in Tbilisi Porter and pays for it once", async () => {
+    await open("Tbilisi Porter");
+    click("Microban · in order"); click("Start Microban");
     const root = document.querySelector<HTMLDivElement>('[aria-label="Tbilisi Porter controls"]')!;
     const play = (direction: string) => {
       const key = direction === "undo" ? "u" : `Arrow${direction[0].toUpperCase()}${direction.slice(1)}`;
@@ -464,8 +478,8 @@ describe("Games catalog integrated flows", () => {
       return y / 17 * cols + x / 20;
     };
     const score = () => Number(document.querySelectorAll(".game-stats strong")[1].textContent);
-    for (let number = 1; number <= 12; number++) {
-      const room = porterRoom(number, seededRandom(1990 + number));
+    for (const map of MICROBAN) {
+      const room = porterRoom(map);
       let state = enterRoom(room);
       for (const direction of room.solution) {
         play(direction); state = stepPorter(room, state, direction)!;

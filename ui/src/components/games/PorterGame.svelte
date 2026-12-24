@@ -1,17 +1,19 @@
 <script lang="ts">
   import { onDestroy } from "svelte";
   import {
-    directionTo, enterRoom, porterRoom, roomSolved, seededRandom, stepPorter, walkTo,
-    type Direction, type PorterRoom, type PorterState,
+    chooseMap, directionTo, enterRoom, mapCredit, MICROBAN, porterRoom, roomSolved, stepPorter, walkTo,
+    type Direction, type PorterMap, type PorterRoom, type PorterState,
   } from "../../lib/porter";
   import type { GameProps } from "../../lib/gameRegistry";
-  import { nextLevel, rememberLevel, startingLevel } from "../../lib/adventure";
+  import { ADVENTURE_PACES, nextLevel, rememberLevel, startingLevel } from "../../lib/adventure";
   import { playBlockPlace, playLevelUp, playMiss, playRunComplete, playStreakHit } from "../../lib/gameAudio";
   import { press } from "../../lib/pressAction";
   import GameModePicker from "./GameModePicker.svelte";
   import { PORTER_SPRITES, RUN_CYCLE, TILE_HEIGHT, TILE_WIDTH } from "./porterSprites";
   let { records, onScore }: GameProps = $props();
-  const STEP_MS = 110, CLASSIC_ROOMS = 12, HELP_COST = 25, ROOM_PAY = 25, START_MONEY = 100;
+  const STEP_MS = 110, HELP_COST = 25, ROOM_PAY = 25, START_MONEY = 100;
+  const EASY_RESETS = 2, LEAP = 3;
+  const SOLVED_KEY = "grafium.games.porter.solved";
   const FRUITS = [
     { name: "grapes", label: "Grapes", points: 30 },
     { name: "persimmon", label: "Persimmon", points: 40 },
@@ -26,8 +28,11 @@
   let adventure = $state(true);
   let phase = $state<"ready" | "playing" | "cleared" | "tired" | "over">("ready");
   let level = $state(1), roomNumber = $state(1), score = $state(0), money = $state(START_MONEY);
-  let room = $state.raw<PorterRoom>(porterRoom(1, seededRandom(1)));
-  let current = $state.raw<PorterState>(enterRoom(porterRoom(1, seededRandom(1))));
+  let map: PorterMap = $state.raw(MICROBAN[0]);
+  let room = $state.raw<PorterRoom>(porterRoom(MICROBAN[0]));
+  let current = $state.raw<PorterState>(enterRoom(porterRoom(MICROBAN[0])));
+  const solved = new Set<string>(loadSolved());
+  let skipped: string[] = [];
   let history = $state.raw<PorterState[]>([]);
   let facing = $state<Direction>("right"), pushing = $state(false), frame = $state(0);
   let message = $state("");
@@ -35,10 +40,10 @@
   // Kept out of the undo history so a fruit can only be eaten once.
   let fruit = $state.raw<(typeof FRUITS)[number] & { cell: number; steps: number } | null>(null);
   let mostStored = 0;
-  let streak = 0, helpPushes = 0, failed = false;
+  let streak = 0, helpPushes = 0, resets = 0, failed = false;
   let walking: ReturnType<typeof setTimeout> | undefined, settling: ReturnType<typeof setTimeout> | undefined;
   let root: HTMLDivElement | undefined = $state();
-  const recordId = $derived(adventure ? "porter-adventure" : "porter");
+  const recordId = $derived(adventure ? "porter-adventure" : "porter-microban");
   const best = $derived(phase === "ready" ? records[recordId] ?? 0 : runBest);
   const energy = $derived(Math.round(current.energy / room.energy * 100));
 
@@ -56,23 +61,38 @@
     return false;
   };
 
+  function loadSolved(): string[] {
+    try {
+      const saved: unknown = JSON.parse(localStorage.getItem(SOLVED_KEY) ?? "[]");
+      return Array.isArray(saved) ? saved.filter(id => typeof id === "string") : [];
+    } catch {
+      return [];
+    }
+  }
+  function rememberSolved() {
+    solved.add(map.id);
+    try { localStorage.setItem(SOLVED_KEY, JSON.stringify([...solved])); }
+    catch { /* The run continues; this room may simply come up again. */ }
+  }
   function halt() { clearTimeout(walking); walking = undefined; }
   onDestroy(() => { halt(); clearTimeout(settling); });
   function enter() {
     halt();
     current = enterRoom(room); history = []; frame = 0; pushing = false; helpPushes = 0; fruit = null; phase = "playing";
-    message = "Push every chest onto a green mark.";
+    message = mapCredit(map);
     root?.focus();
   }
   function newRoom() {
-    room = adventure ? porterRoom(level) : porterRoom(roomNumber, seededRandom(1990 + roomNumber));
-    failed = false; mostStored = 0;
+    const unplayed = (candidate: PorterMap) => !solved.has(candidate.id) && !skipped.includes(candidate.id);
+    map = adventure ? chooseMap(level, new Set([...solved, ...skipped])) : MICROBAN.find(unplayed) ?? MICROBAN[(roomNumber - 1) % MICROBAN.length];
+    room = porterRoom(map);
+    failed = false; mostStored = 0; resets = 0;
     enter();
   }
   function start() {
     runBest = records[recordId] ?? 0;
     level = adventure ? startingLevel("porter") : 1;
-    roomNumber = 1; score = 0; money = START_MONEY; streak = 0;
+    roomNumber = 1; skipped = []; score = 0; money = START_MONEY; streak = 0;
     newRoom();
   }
   function adapt(success: boolean) {
@@ -93,9 +113,10 @@
     const points = helped ? 0 : room.pushes * 10 + energy;
     score += points; money += helped ? 0 : ROOM_PAY;
     if (points) onScore(score, recordId);
-    if (!helped && !failed) adapt(true);
+    // A room that took help or many restarts is hard enough: stay at this level.
+    if (!helped && !failed && resets <= EASY_RESETS) adapt(true);
+    if (!helped) rememberSolved(); else skipped.push(map.id);
     message = helped ? "Room cleared with help." : `Room cleared! +${points} · +${ROOM_PAY}$`;
-    if (!adventure && roomNumber === CLASSIC_ROOMS) { finish(); return; }
     playLevelUp(Math.floor(level));
   }
   const storedCount = (state: PorterState) => state.chests.filter(cell => room.goals.includes(cell)).length;
@@ -157,14 +178,14 @@
     const previous = history.at(-1);
     if (!previous || phase !== "playing") return;
     history = history.slice(0, -1);
-    // Spent energy stays spent; an eaten meal goes back on the floor with its energy.
-    current = { ...previous, energy: Math.min(previous.energy, current.energy) };
+    current = previous;
   }
   function resetRoom() {
     halt();
-    current = { ...enterRoom(room), food: current.food, energy: current.energy };
+    current = enterRoom(room);
     history = []; fruit = null; message = "Chests are back where they started.";
   }
+  function restart() { resets++; resetRoom(); }
   /** Restarts the room and shows the solution one push further each time. */
   function help() {
     if (money < HELP_COST || phase !== "playing") return;
@@ -180,7 +201,12 @@
     follow(room.solution.slice(0, length), true);
   }
   function next() { roomNumber++; newRoom(); }
-  function skip() { fail(); newRoom(); }
+  function skip() { fail(); skipped.push(map.id); newRoom(); }
+  function leap() {
+    level = Math.min(ADVENTURE_PACES.porter.max, level + LEAP);
+    rememberLevel("porter", level);
+    next();
+  }
   function finish() {
     halt(); phase = "over";
     playRunComplete(score > runBest, score > 0);
@@ -225,10 +251,10 @@
     <div class="game-intro">
       <svg class="porter-hero" viewBox="0 0 40 17" aria-hidden="true"><use href="#porter-push-0" width={TILE_WIDTH} height={TILE_HEIGHT} /><use href="#porter-chest" x="19" width={TILE_WIDTH} height={TILE_HEIGHT} /></svg>
       <h3>Put your back into it.</h3>
-      <GameModePicker bind:adventure classicLabel={`Classic · ${CLASSIC_ROOMS} rooms`} />
-      <p>{adventure ? "Endless rooms. More chests and longer solutions as you clear them, easier ones when you get stuck." : "The same twelve rooms every time, from a warm-up to a real headache."}<br />Push every chest onto a green mark. You can push, never pull.</p>
-      <button class="arcade-button primary" onclick={start}>{adventure ? "Start Adventure" : "Start classic"}</button>
-      <p class="control-hint">In honour of <strong>Kurtan</strong> by TbiliSoft, Tbilisi, 1990. New rooms and artwork.</p>
+      <GameModePicker bind:adventure classicLabel="Microban · in order" />
+      <p>{adventure ? "Thousands of real Sokoban maps in 24 levels. Clear them and they get trickier; get stuck and they ease off." : `David W. Skinner's classic course, one idea at a time. ${MICROBAN.filter(({ id }) => solved.has(id)).length} of ${MICROBAN.length} solved.`}<br />Push every chest onto a green mark. You can push, never pull.</p>
+      <button class="arcade-button primary" onclick={start}>{adventure ? "Start Adventure" : "Start Microban"}</button>
+      <p class="control-hint">In honour of <strong>Kurtan</strong> by TbiliSoft, Tbilisi, 1990. New artwork.<br />Maps by David W. Skinner (Microban, Sasquatch) and DeepMind (Boxoban).</p>
     </div>
   {:else if phase === "over"}
     <div class="game-intro"><span class="game-tag">RUN COMPLETE</span><div class="final-score">{score}</div><h3>{score > runBest ? "New personal best!" : "Time for a rest."}</h3>
@@ -247,23 +273,23 @@
       <g class="porter-man porter-glide" style={at(current.player)}><use href={sprite} transform={facing === "left" ? `translate(${TILE_WIDTH} 0) scale(-1 1)` : undefined} width={TILE_WIDTH} height={TILE_HEIGHT} /></g>
     </svg>
     <div class="porter-energy" role="meter" aria-label="Energy" aria-valuemin="0" aria-valuemax="100" aria-valuenow={energy}><span>Energy</span><div><i class:low={energy < 25} style={`width:${energy}%`}></i></div></div>
-    <div class="game-stats"><div><span>Room</span><strong>{adventure ? roomNumber : `${roomNumber} / ${CLASSIC_ROOMS}`}</strong></div>{#if adventure}<div><span>Level</span><strong>{level.toFixed(1)}</strong></div>{/if}<div><span>Score</span><strong>{score}</strong></div><div class="porter-money"><svg viewBox={`0 0 ${TILE_WIDTH} 14`} role="img" aria-label="Money"><use href="#porter-money" width={TILE_WIDTH} height={TILE_HEIGHT} /></svg><strong>{money}$</strong></div></div>
+    <div class="game-stats"><div><span>Room</span><strong>{adventure ? roomNumber : `${map.id.slice(3)} / 155`}</strong></div>{#if adventure}<div><span>Level</span><strong>{level.toFixed(1)}</strong></div>{/if}<div><span>Score</span><strong>{score}</strong></div><div class="porter-money"><svg viewBox={`0 0 ${TILE_WIDTH} 14`} role="img" aria-label="Money"><use href="#porter-money" width={TILE_WIDTH} height={TILE_HEIGHT} /></svg><strong>{money}$</strong></div></div>
     <p class="game-feedback" role="status" aria-live="polite">{phase === "tired" ? "Out of energy. The porter needs a rest." : message}</p>
     {#if phase === "playing"}
       <div class="porter-controls">
         <div class="porter-pad">{#each PAD as [direction, arrow]}<button class={`arcade-button pad-${direction}`} aria-label={`Move ${direction}`} use:press={() => steer(direction)}>{arrow}</button>{/each}</div>
         <div class="porter-actions">
           <button class="arcade-button subtle" disabled={!history.length} onclick={undo}>Undo</button>
-          <button class="arcade-button subtle" onclick={resetRoom}>Reset</button>
+          <button class="arcade-button subtle" onclick={restart}>Reset</button>
           <button class="arcade-button subtle" disabled={money < HELP_COST} onclick={help}>Help {HELP_COST}$</button>
-          {#if adventure}<button class="arcade-button subtle" onclick={skip}>Skip</button>{/if}
+          <button class="arcade-button subtle" onclick={skip}>Skip</button>
           <button class="arcade-button subtle" onclick={finish}>Finish</button>
         </div>
       </div>
     {:else}
       <div class="porter-actions">
-        {#if phase === "cleared"}<button class="arcade-button primary" onclick={next}>Next room</button>
-        {:else}<button class="arcade-button primary" onclick={enter}>Try again</button>{#if adventure}<button class="arcade-button" onclick={newRoom}>Easier room</button>{/if}{/if}
+        {#if phase === "cleared"}<button class="arcade-button primary" onclick={next}>Next room</button>{#if adventure && level < ADVENTURE_PACES.porter.max}<button class="arcade-button" onclick={leap}>Too easy, +{LEAP} levels</button>{/if}
+        {:else}<button class="arcade-button primary" onclick={enter}>Try again</button>{#if adventure}<button class="arcade-button" onclick={skip}>Easier room</button>{/if}{/if}
         <button class="arcade-button subtle" onclick={finish}>Finish</button>
       </div>
     {/if}

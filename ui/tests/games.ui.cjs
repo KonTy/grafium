@@ -129,7 +129,7 @@ const { openEditor } = require("./keyboardSelection.ui.cjs");
     if (process.env.GAMES_SCREENSHOT_DIR) await page.screenshot({ path: join(process.env.GAMES_SCREENSHOT_DIR, "games-mobile.png") });
     await catalog();
     await open("Tbilisi Porter");
-    await page.evaluate(() => localStorage.setItem("grafium.games.adventure.porter", "12"));
+    await page.evaluate(() => localStorage.setItem("grafium.games.adventure.porter", "24"));
     await page.getByRole("button", { name: "Start Adventure", exact: true }).click();
     await fits();
     assert.ok(await page.locator(".games").evaluate(element => {

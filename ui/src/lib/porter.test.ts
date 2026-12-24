@@ -1,39 +1,33 @@
 import { describe, expect, it } from "vitest";
-import { directionTo, enterRoom, porterRoom, roomSolved, seededRandom, stepPorter, walkTo } from "./porter";
+import { chooseMap, directionTo, enterRoom, mapCredit, MICROBAN, PORTER_MAPS, porterRoom, roomSolved, stepPorter, walkTo } from "./porter";
 
 describe("Tbilisi Porter rooms", () => {
-  it("generates solvable, bordered rooms with enough energy at every level", () => {
-    const random = seededRandom(1);
-    for (let level = 1; level <= 12; level++) for (let i = 0; i < 4; i++) {
-      const room = porterRoom(level, random);
-      let state = enterRoom(room);
-      expect(roomSolved(room, state)).toBe(false);
-      expect(new Set(room.chests).size).toBe(room.goals.length);
-      room.floor.forEach((open, cell) => {
+  it("solves every bundled map inside a solid border with energy to spare", () => {
+    expect(PORTER_MAPS).toHaveLength(2479);
+    expect(new Set(PORTER_MAPS.map(map => map.id)).size).toBe(PORTER_MAPS.length);
+    for (const map of PORTER_MAPS) {
+      const room = porterRoom(map);
+      let state: ReturnType<typeof stepPorter> = enterRoom(room);
+      const bordered = room.floor.every((open, cell) => {
         const x = cell % room.cols, y = Math.floor(cell / room.cols);
-        if (x === 0 || y === 0 || x === room.cols - 1 || y === room.rows - 1) expect(open).toBe(false);
+        return !open || (x > 0 && y > 0 && x < room.cols - 1 && y < room.rows - 1);
       });
-      for (const direction of room.solution) state = stepPorter(room, state, direction)!;
-      expect(roomSolved(room, state)).toBe(true);
-      expect(state.energy).toBeGreaterThan(room.energy / 3);
+      for (const direction of room.solution) state = state && stepPorter(room, state, direction);
+      const fine = bordered && room.chests.length === room.goals.length && !roomSolved(room, enterRoom(room))
+        && !!state && roomSolved(room, state) && state.energy > room.energy / 4;
+      if (!fine) throw new Error(`Map ${map.id} is broken`);
     }
   });
-  it("needs more pushes and chests as the level rises", () => {
-    const random = seededRandom(2);
-    const average = (level: number) => {
-      const rooms = Array.from({ length: 10 }, () => porterRoom(level, random));
-      return [rooms.reduce((n, r) => n + r.pushes, 0) / 10, rooms[0].chests.length];
-    };
-    const [easy, middle, hard] = [1, 5, 11].map(average);
-    expect(middle[0]).toBeGreaterThan(easy[0] + 3);
-    expect(hard[0]).toBeGreaterThan(middle[0]);
-    expect([easy[1], middle[1], hard[1]]).toEqual([1, 3, 5]);
+  it("offers unplayed maps at the level, then the nearest one, and never runs out", () => {
+    for (let level = 1; level <= 24; level++) expect(chooseMap(level, new Set()).level).toBe(level);
+    const top = new Set(PORTER_MAPS.filter(map => map.level === 24).map(map => map.id));
+    expect(chooseMap(24, top).level).toBe(23);
+    expect(chooseMap(3, new Set(PORTER_MAPS.map(map => map.id))).level).toBe(3);
   });
-  it("repeats a room for the same seed", () => {
-    expect(porterRoom(4, seededRandom(7))).toEqual(porterRoom(4, seededRandom(7)));
-  });
-  it("still finds a room when the random source is stuck", () => {
-    for (const value of [0, 0.5, 0.999]) for (const level of [1, 5, 12]) expect(porterRoom(level, () => value).pushes).toBeGreaterThan(0);
+  it("keeps Microban in order and credits every author", () => {
+    expect(MICROBAN.slice(0, 3).map(map => map.id)).toEqual(["m1-1", "m1-2", "m1-3"]);
+    expect(mapCredit(MICROBAN[0])).toBe("Microban 1 #1 by David W. Skinner");
+    expect(mapCredit(PORTER_MAPS.find(map => map.id.startsWith("h"))!)).toMatch(/^Boxoban hard #\d+ by DeepMind$/);
   });
   it("blocks walls and double pushes, charges energy and eats food", () => {
     const row = "#.......#";
