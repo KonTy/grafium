@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { flushSync, mount, unmount } from "svelte";
 import Games from "./Games.svelte";
-import { porterRoom, seededRandom } from "../lib/porter";
+import { enterRoom, porterRoom, seededRandom, stepPorter, walkTo } from "../lib/porter";
 import { adventurePattern, nBackTrials, patternQuestion } from "../lib/memoryGames";
 import type { GameRecords } from "../lib/games";
 
@@ -446,7 +446,42 @@ describe("Games catalog integrated flows", () => {
     expect(stats()).toContain("Level4.4");
     vi.useFakeTimers();
     click("Help 25$"); tick(8000);
-    expect(stats()).toContain("Money75$");
+    expect(stats()).toContain("75$");
     expect(document.body.textContent).toContain("The first push of a solution");
+  });
+
+  it("grows one bonus fruit per chest put in place in Tbilisi Porter and pays for it once", async () => {
+    vi.mocked(Math.random).mockImplementation(seededRandom(3));
+    await open("Tbilisi Porter");
+    click("Classic · 12 rooms"); click("Start classic");
+    const root = document.querySelector<HTMLDivElement>('[aria-label="Tbilisi Porter controls"]')!;
+    const play = (direction: string) => {
+      const key = direction === "undo" ? "u" : `Arrow${direction[0].toUpperCase()}${direction.slice(1)}`;
+      root.dispatchEvent(new KeyboardEvent("keydown", { key, bubbles: true, cancelable: true })); flushSync();
+    };
+    const cellOf = (selector: string, cols: number) => {
+      const [x, y] = document.querySelector(selector)!.getAttribute("style")!.match(/\d+/g)!.map(Number);
+      return y / 17 * cols + x / 20;
+    };
+    const score = () => Number(document.querySelectorAll(".game-stats strong")[1].textContent);
+    for (let number = 1; number <= 12; number++) {
+      const room = porterRoom(number, seededRandom(1990 + number));
+      let state = enterRoom(room);
+      for (const direction of room.solution) {
+        play(direction); state = stepPorter(room, state, direction)!;
+        if (!document.querySelector(".porter-fruit")) continue;
+        const before = score();
+        const path = walkTo(room, state.chests, state.player, cellOf(".porter-fruit", room.cols))!;
+        path.forEach(play);
+        expect([30, 40, 50]).toContain(score() - before);
+        const after = score();
+        play("undo"); play(path.at(-1)!);
+        expect(score()).toBe(after);
+        expect(document.querySelector(".porter-fruit")).toBeNull();
+        return;
+      }
+      click("Next room");
+    }
+    throw new Error("No fruit appeared");
   });
 });

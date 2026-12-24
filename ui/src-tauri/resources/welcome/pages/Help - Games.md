@@ -145,13 +145,18 @@ standardized Corsi or clinical digit-span administration.
 A tribute to **Kurtan** by TbiliSoft, made in Tbilisi in 1990. The rooms and
 artwork are new; no original files are used.
 
-Push every chest onto a green mark. The porter pushes one chest at a time and can
+Push every chest onto a green mark, where it turns green. The porter pushes one chest at a time and can
 never pull, so keep chests out of corners. Move with the arrow keys, W A S D or
 the on-screen arrows, or tap a floor cell to walk there. **Backspace**, **U** or
 **Undo** takes back a move, and **Reset** puts the chests back.
 
 Walking costs one energy and pushing costs two; undoing does not return it.
 Khachapuri restores a third. When energy runs out, try the room again.
+
+Putting a chest in place makes a bonus fruit appear, unless it was the last one.
+Reach it within 20 steps for a tenth of your energy and extra points: grapes 30,
+persimmon 40 or pomegranate 50. It blinks before it goes, and a chest pushed onto
+it squashes it. Taking a chest off its mark and back again earns nothing more.
 
 **Help** costs 25$, restarts the room and shows the first push of a solution,
 then one push more each time. Clearing a room without help earns 25$, 10 points

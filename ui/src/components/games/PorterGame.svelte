@@ -6,12 +6,18 @@
   } from "../../lib/porter";
   import type { GameProps } from "../../lib/gameRegistry";
   import { nextLevel, rememberLevel, startingLevel } from "../../lib/adventure";
-  import { playBlockPlace, playLevelUp, playMiss, playRunComplete } from "../../lib/gameAudio";
+  import { playBlockPlace, playLevelUp, playMiss, playRunComplete, playStreakHit } from "../../lib/gameAudio";
   import { press } from "../../lib/pressAction";
   import GameModePicker from "./GameModePicker.svelte";
   import { PORTER_SPRITES, RUN_CYCLE, TILE_HEIGHT, TILE_WIDTH } from "./porterSprites";
   let { records, onScore }: GameProps = $props();
   const STEP_MS = 110, CLASSIC_ROOMS = 12, HELP_COST = 25, ROOM_PAY = 25, START_MONEY = 100;
+  const FRUITS = [
+    { name: "grapes", label: "Grapes", points: 30 },
+    { name: "persimmon", label: "Persimmon", points: 40 },
+    { name: "pomegranate", label: "Pomegranate", points: 50 },
+  ] as const;
+  const FRUIT_STEPS = 20, FRUIT_ENERGY = 0.1;
   const KEYS: Record<string, Direction> = {
     ArrowUp: "up", ArrowDown: "down", ArrowLeft: "left", ArrowRight: "right", w: "up", s: "down", a: "left", d: "right",
   };
@@ -26,6 +32,9 @@
   let facing = $state<Direction>("right"), pushing = $state(false), frame = $state(0);
   let message = $state("");
   let runBest = $state(0);
+  // Kept out of the undo history so a fruit can only be eaten once.
+  let fruit = $state.raw<(typeof FRUITS)[number] & { cell: number; steps: number } | null>(null);
+  let mostStored = 0;
   let streak = 0, helpPushes = 0, failed = false;
   let walking: ReturnType<typeof setTimeout> | undefined, settling: ReturnType<typeof setTimeout> | undefined;
   let root: HTMLDivElement | undefined = $state();
@@ -51,13 +60,13 @@
   onDestroy(() => { halt(); clearTimeout(settling); });
   function enter() {
     halt();
-    current = enterRoom(room); history = []; frame = 0; pushing = false; helpPushes = 0; phase = "playing";
+    current = enterRoom(room); history = []; frame = 0; pushing = false; helpPushes = 0; fruit = null; phase = "playing";
     message = "Push every chest onto a green mark.";
     root?.focus();
   }
   function newRoom() {
     room = adventure ? porterRoom(level) : porterRoom(roomNumber, seededRandom(1990 + roomNumber));
-    failed = false;
+    failed = false; mostStored = 0;
     enter();
   }
   function start() {
@@ -89,13 +98,39 @@
     if (!adventure && roomNumber === CLASSIC_ROOMS) { finish(); return; }
     playLevelUp(Math.floor(level));
   }
+  const storedCount = (state: PorterState) => state.chests.filter(cell => room.goals.includes(cell)).length;
+  function updateFruit() {
+    if (!fruit) return;
+    if (current.player === fruit.cell) {
+      score += fruit.points; onScore(score, recordId);
+      current = { ...current, energy: Math.min(room.energy, current.energy + Math.round(room.energy * FRUIT_ENERGY)) };
+      message = `${fruit.label}! +${fruit.points}`;
+      fruit = null; playStreakHit(3);
+    } else {
+      fruit = fruit.steps > 1 && !current.chests.includes(fruit.cell) ? { ...fruit, steps: fruit.steps - 1 } : null;
+    }
+  }
+  /** Each new chest in place earns one fruit per room, close enough to reach in time. */
+  function growFruit() {
+    const stored = storedCount(current);
+    if (stored <= mostStored) return;
+    mostStored = stored;
+    const spots = room.floor.flatMap((open, cell) => {
+      if (!open || cell === current.food || room.goals.includes(cell)) return [];
+      const steps = walkTo(room, current.chests, current.player, cell)?.length ?? 0;
+      return steps >= 2 && steps < FRUIT_STEPS ? [cell] : [];
+    });
+    if (!spots.length) return;
+    const pick = <T,>(items: readonly T[]) => items[Math.floor(Math.random() * items.length)];
+    fruit = { ...pick(FRUITS), cell: pick(spots), steps: FRUIT_STEPS };
+    message = `${fruit.label}! Grab it before it goes.`;
+  }
   function move(direction: Direction, helping = false): boolean {
     if (phase !== "playing") return false;
     facing = direction;
     const next = stepPorter(room, current, direction);
     if (!next) return false;
-    const stored = (state: PorterState) => state.chests.filter(cell => room.goals.includes(cell)).length;
-    if (stored(next) > stored(current)) playBlockPlace();
+    if (storedCount(next) > storedCount(current)) playBlockPlace();
     if (!helping && current.food !== null && next.food === null) message = "Khachapuri! Energy restored.";
     pushing = next.chests !== current.chests;
     frame = (frame + 1) % RUN_CYCLE.length;
@@ -103,10 +138,11 @@
     settling = setTimeout(() => { frame = 0; pushing = false; }, STEP_MS * 2);
     history = [...history, current];
     current = helping ? { ...next, energy: current.energy } : next;
+    if (!helping) updateFruit();
     if (roomSolved(room, current)) clearRoom();
     else if (current.energy === 0) {
       halt(); fail(); phase = "tired"; message = ""; playMiss();
-    }
+    } else if (!helping) growFruit();
     return true;
   }
   function follow(path: readonly Direction[], helping = false) {
@@ -127,7 +163,7 @@
   function resetRoom() {
     halt();
     current = { ...enterRoom(room), food: current.food, energy: current.energy };
-    history = []; message = "Chests are back where they started.";
+    history = []; fruit = null; message = "Chests are back where they started.";
   }
   /** Restarts the room and shows the solution one push further each time. */
   function help() {
@@ -200,12 +236,13 @@
   {:else}
     <!-- Keyboard play uses the arrow keys and the direction buttons below. -->
     <!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_noninteractive_element_interactions -->
-    <svg class="porter-board" style={`--ratio:${room.cols * TILE_WIDTH / (room.rows * TILE_HEIGHT)}`} viewBox={`0 0 ${room.cols * TILE_WIDTH} ${room.rows * TILE_HEIGHT}`} role="img" aria-label={`Room with ${room.goals.length} chests, ${current.chests.filter(cell => room.goals.includes(cell)).length} in place`} onclick={tap}>
+    <svg class="porter-board" style={`--ratio:${room.cols * TILE_WIDTH / (room.rows * TILE_HEIGHT)}`} viewBox={`0 0 ${room.cols * TILE_WIDTH} ${room.rows * TILE_HEIGHT}`} role="img" aria-label={`Room with ${room.goals.length} chests, ${storedCount(current)} in place`} onclick={tap}>
       {#each room.floor as open, cell}
         <rect x={left(cell)} y={top(cell)} width={TILE_WIDTH} height={TILE_HEIGHT} fill={open ? "#000" : isBrick(cell) ? "url(#porter-brick)" : "url(#porter-rock)"} />
       {/each}
       {#each room.goals as goal}<path style={at(goal)} fill="#00c850" d="M8 7h4v3H8z" />{/each}
       {#if current.food !== null}<use href="#porter-food" style={at(current.food)} width={TILE_WIDTH} height={TILE_HEIGHT} />{/if}
+      {#if fruit}<use class="porter-fruit" class:leaving={fruit.steps <= 7} href={`#porter-${fruit.name}`} style={at(fruit.cell)} width={TILE_WIDTH} height={TILE_HEIGHT} />{/if}
       {#each current.chests as chest, i (`${roomNumber}-${i}`)}<use class="porter-glide" href={room.goals.includes(chest) ? "#porter-stored" : "#porter-chest"} style={at(chest)} width={TILE_WIDTH} height={TILE_HEIGHT} />{/each}
       <g class="porter-man porter-glide" style={at(current.player)}><use href={sprite} transform={facing === "left" ? `translate(${TILE_WIDTH} 0) scale(-1 1)` : undefined} width={TILE_WIDTH} height={TILE_HEIGHT} /></g>
     </svg>

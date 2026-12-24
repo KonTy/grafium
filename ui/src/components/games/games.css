@@ -132,6 +132,7 @@ main:has(.games .game-stats) { overscroll-behavior: none; }
 .games .pattern-choice.incorrect { border-color: #fb7185; background: #fb718518; opacity: 1; }
 .games .pattern-explanation { background: #ffffff06; border: 1px solid #ffffff16; border-radius: 12px; padding: 18px; margin-top: 20px; color: #c7d2fe; font-size: 14px; line-height: 1.6; }
 .games .sr-only { position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px; overflow: hidden; clip: rect(0,0,0,0); white-space: nowrap; border: 0; }
+@keyframes porter-blink { from { opacity: 1; } to { opacity: .2; } }
 @keyframes bloom-clear { from { opacity: 1; transform: scale(1); } to { opacity: 0; transform: scale(.2) rotate(25deg); } }
 @media (max-width: 600px) {
   .games .game-catalog { grid-template-columns: 1fr; gap: 18px; }
@@ -152,6 +153,7 @@ main:has(.games .game-stats) { overscroll-behavior: none; }
 .games .porter-energy i { display: block; height: 100%; background: #55ffff; }
 .games .porter-energy i.low { background: #ff5555; }
 .games .porter-glide { transition: transform .11s linear; }
+.games .porter-fruit.leaving { animation: porter-blink .3s steps(2, jump-none) infinite; }
 .games .porter-panel .game-stats { align-items: center; margin: 6px 0 0; }
 .games .porter-panel .game-stats > div { display: flex; align-items: center; gap: 8px; }
 .games .porter-panel .game-stats span { color: #ffff30; font-size: 12px; font-weight: 700; }
