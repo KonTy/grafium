@@ -51,6 +51,18 @@ if [[ -d "$dist_dir" ]]; then
   fi
 fi
 
+# After a fresh build the unversioned libllama.so beside the binary dangles:
+# llama-cpp-sys-2 hard-links it there without the versioned file it points to.
+# The link shares its inode with the original, which identifies the output
+# directory of exactly this build.
+library_dirs=("$build_dir" "$build_dir/bundled-libs")
+if [[ -L "$build_dir/libllama.so" && -d "$build_dir/build" ]]; then
+  while IFS= read -r library; do
+    library_dirs+=("$(dirname "$library")")
+  done < <(find "$build_dir/build" -name libllama.so -samefile "$build_dir/libllama.so")
+fi
+library_path="$(IFS=:; echo "${library_dirs[*]}")"
+
 mkdir -p "$bin_dir" "$app_lib_dir"
 
 # Refuse to install a binary compiled from a different revision than the
@@ -73,7 +85,7 @@ if git -C "$repo_root" rev-parse --git-dir >/dev/null 2>&1; then
 
   # A binary built before stamping existed does not understand `--version`
   # and would try to open its GUI instead, so cap how long this can block.
-  runner=(env "LD_LIBRARY_PATH=$build_dir:$build_dir/bundled-libs${LD_LIBRARY_PATH:+:$LD_LIBRARY_PATH}")
+  runner=(env "LD_LIBRARY_PATH=$library_path${LD_LIBRARY_PATH:+:$LD_LIBRARY_PATH}")
   command -v timeout >/dev/null 2>&1 && runner=(timeout 20s "${runner[@]}")
   version_line="$("${runner[@]}" "$binary" --version 2>/dev/null </dev/null || true)"
   built_sha="$(sed -n 's/.*commit \([0-9a-f]\{7,\}\).*/\1/p' <<<"$version_line")"
@@ -113,8 +125,7 @@ chmod +x "$stage/grafium"
 library_stage="$(mktemp -d "$stage/.libs.XXXXXXXX")"
 if ! python3 "$repo_root/scripts/linux-private-libs.py" collect \
     "$stage/grafium" "$library_stage" \
-    --library-path "$build_dir" \
-    --library-path "$build_dir/bundled-libs"; then
+    "${library_dirs[@]/#/--library-path=}"; then
   echo "error: could not collect the private native dependency closure; existing installation is unchanged" >&2
   exit 1
 fi
