@@ -1,6 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { flushSync, mount, unmount } from "svelte";
 import Games from "./Games.svelte";
+import { porterRoom, seededRandom } from "../lib/porter";
 import { adventurePattern, nBackTrials, patternQuestion } from "../lib/memoryGames";
 import type { GameRecords } from "../lib/games";
 
@@ -16,7 +17,7 @@ function button(text: string): HTMLButtonElement {
 function click(text: string) { button(text).click(); flushSync(); }
 async function open(game?: string) {
   component = mount(Games, { target: document.body });
-  await vi.waitFor(() => expect(document.querySelectorAll(".game-cover")).toHaveLength(5));
+  await vi.waitFor(() => expect(document.querySelectorAll(".game-cover")).toHaveLength(6));
   if (game) {
     click(game);
     await vi.waitFor(() => expect(document.querySelector(".arcade-panel")).not.toBeNull());
@@ -72,7 +73,7 @@ describe("Games catalog integrated flows", () => {
     await vi.waitFor(() => expect(document.querySelector("[role=alert]")?.textContent).toContain("unreadable records"));
     expect(document.querySelector(".game-cover")).toBeNull();
     click("Retry loading");
-    await vi.waitFor(() => expect(document.querySelectorAll(".game-cover")).toHaveLength(5));
+    await vi.waitFor(() => expect(document.querySelectorAll(".game-cover")).toHaveLength(6));
   });
 
   it("levels arithmetic, pauses the active clock, finishes and retains records after remount", async () => {
@@ -338,7 +339,7 @@ describe("Games catalog integrated flows", () => {
     click("Try new puzzles");
     expect(document.querySelector(".best-badge")?.textContent).toContain("190");
     click("All games");
-    expect(document.querySelectorAll(".game-cover")).toHaveLength(5);
+    expect(document.querySelectorAll(".game-cover")).toHaveLength(6);
   });
 
   it("adapts Pattern Lab endlessly and resumes near the last level", async () => {
@@ -413,5 +414,39 @@ describe("Games catalog integrated flows", () => {
     expect(document.body.textContent).toContain("Final score");
     await vi.waitFor(() => expect(saved["blocks-adventure"]).toBeGreaterThan(0));
     expect(saved.blocks).toBeUndefined();
+  });
+
+  it("solves a Tbilisi Porter room, undoes moves and keeps separate records", async () => {
+    await open("Tbilisi Porter");
+    click("Classic · 12 rooms"); click("Start classic");
+    const root = document.querySelector<HTMLDivElement>('[aria-label="Tbilisi Porter controls"]')!;
+    const key = (value: string) => { root.dispatchEvent(new KeyboardEvent("keydown", { key: value, bubbles: true, cancelable: true })); flushSync(); };
+    const room = porterRoom(1, seededRandom(1991));
+    const arrow = (direction: string) => `Arrow${direction[0].toUpperCase()}${direction.slice(1)}`;
+    const place = () => document.querySelector(".porter-man")!.getAttribute("style");
+    const before = place();
+    key(arrow(room.solution[0])); expect(place()).not.toBe(before);
+    key("Backspace"); expect(place()).toBe(before);
+    for (const direction of room.solution) key(arrow(direction));
+    expect(document.body.textContent).toContain("Room cleared!");
+    click("Next room");
+    expect(document.querySelector(".game-stats")?.textContent).toContain("Room2 / 12");
+    await vi.waitFor(() => expect(saved.porter).toBeGreaterThan(room.pushes * 10));
+    expect(saved["porter-adventure"]).toBeUndefined();
+  });
+
+  it("lowers Tbilisi Porter once per abandoned room and shows a paid hint", async () => {
+    vi.mocked(Math.random).mockImplementation(seededRandom(3));
+    localStorage.setItem("grafium.games.adventure.porter", "6");
+    await open("Tbilisi Porter");
+    click("Start Adventure");
+    const stats = () => document.querySelector(".game-stats")!.textContent!;
+    expect(stats()).toContain("Level5.0");
+    click("Skip");
+    expect(stats()).toContain("Level4.4");
+    vi.useFakeTimers();
+    click("Help 25$"); tick(8000);
+    expect(stats()).toContain("Money75$");
+    expect(document.body.textContent).toContain("The first push of a solution");
   });
 });

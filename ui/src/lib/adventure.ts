@@ -14,6 +14,7 @@ export const ADVENTURE_PACES = {
   blocks: { max: 10, rise: 0.3, streakRise: 0.5, fall: 0.6 },
   nback: { max: 18, rise: 1, streakRise: 1, fall: 1 },
   span: { max: 20, rise: 0.3, streakRise: 0.6, fall: 0.6 },
+  porter: { max: 12, rise: 0.4, streakRise: 0.7, fall: 0.6 },
   patterns: { max: 12, rise: 0.3, streakRise: 0.6, fall: 0.6 },
 } as const satisfies Record<string, AdventurePace>;
 export type AdventureGame = keyof typeof ADVENTURE_PACES;

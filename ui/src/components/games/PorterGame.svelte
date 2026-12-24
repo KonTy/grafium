@@ -1,0 +1,234 @@
+<script lang="ts">
+  import { onDestroy } from "svelte";
+  import {
+    directionTo, enterRoom, porterRoom, roomSolved, seededRandom, stepPorter, walkTo,
+    type Direction, type PorterRoom, type PorterState,
+  } from "../../lib/porter";
+  import type { GameProps } from "../../lib/gameRegistry";
+  import { nextLevel, rememberLevel, startingLevel } from "../../lib/adventure";
+  import { playBlockPlace, playLevelUp, playMiss, playRunComplete } from "../../lib/gameAudio";
+  import { press } from "../../lib/pressAction";
+  import GameModePicker from "./GameModePicker.svelte";
+  import { PORTER_SPRITES, RUN_CYCLE, TILE_HEIGHT, TILE_WIDTH } from "./porterSprites";
+  let { records, onScore }: GameProps = $props();
+  const STEP_MS = 110, CLASSIC_ROOMS = 12, HELP_COST = 25, ROOM_PAY = 25, START_MONEY = 100;
+  const KEYS: Record<string, Direction> = {
+    ArrowUp: "up", ArrowDown: "down", ArrowLeft: "left", ArrowRight: "right", w: "up", s: "down", a: "left", d: "right",
+  };
+  const PAD: readonly [Direction, string][] = [["up", "▲"], ["left", "◀"], ["down", "▼"], ["right", "▶"]];
+
+  let adventure = $state(true);
+  let phase = $state<"ready" | "playing" | "cleared" | "tired" | "over">("ready");
+  let level = $state(1), roomNumber = $state(1), score = $state(0), money = $state(START_MONEY);
+  let room = $state.raw<PorterRoom>(porterRoom(1, seededRandom(1)));
+  let current = $state.raw<PorterState>(enterRoom(porterRoom(1, seededRandom(1))));
+  let history = $state.raw<PorterState[]>([]);
+  let facing = $state<Direction>("right"), pushing = $state(false), frame = $state(0);
+  let message = $state("");
+  let runBest = $state(0);
+  let streak = 0, helpPushes = 0, failed = false;
+  let walking: ReturnType<typeof setTimeout> | undefined, settling: ReturnType<typeof setTimeout> | undefined;
+  let root: HTMLDivElement | undefined = $state();
+  const recordId = $derived(adventure ? "porter-adventure" : "porter");
+  const best = $derived(phase === "ready" ? records[recordId] ?? 0 : runBest);
+  const energy = $derived(Math.round(current.energy / room.energy * 100));
+
+  const sprite = $derived(`#porter-${facing === "up" || facing === "down" ? facing : pushing ? "push" : "side"}-${RUN_CYCLE[frame]}`);
+
+  const left = (cell: number) => cell % room.cols * TILE_WIDTH;
+  const top = (cell: number) => Math.floor(cell / room.cols) * TILE_HEIGHT;
+  const at = (cell: number) => `transform:translate(${left(cell)}px,${top(cell)}px)`;
+  /** Bricks line the floor; everything further away is bedrock. */
+  const isBrick = (cell: number) => {
+    const x = cell % room.cols, y = Math.floor(cell / room.cols);
+    for (let dy = -1; dy <= 1; dy++) for (let dx = -1; dx <= 1; dx++) {
+      if (x + dx >= 0 && x + dx < room.cols && room.floor[(y + dy) * room.cols + x + dx]) return true;
+    }
+    return false;
+  };
+
+  function halt() { clearTimeout(walking); walking = undefined; }
+  onDestroy(() => { halt(); clearTimeout(settling); });
+  function enter() {
+    halt();
+    current = enterRoom(room); history = []; frame = 0; pushing = false; helpPushes = 0; phase = "playing";
+    message = "Push every chest onto a green mark.";
+    root?.focus();
+  }
+  function newRoom() {
+    room = adventure ? porterRoom(level) : porterRoom(roomNumber, seededRandom(1990 + roomNumber));
+    failed = false;
+    enter();
+  }
+  function start() {
+    runBest = records[recordId] ?? 0;
+    level = adventure ? startingLevel("porter") : 1;
+    roomNumber = 1; score = 0; money = START_MONEY; streak = 0;
+    newRoom();
+  }
+  function adapt(success: boolean) {
+    streak = success ? streak + 1 : 0;
+    if (!adventure) return;
+    level = nextLevel("porter", level, success, streak);
+    rememberLevel("porter", level);
+  }
+  /** One failure per room, however many times it is retried. */
+  function fail() {
+    if (!failed) adapt(false);
+    failed = true;
+  }
+  function clearRoom() {
+    halt();
+    phase = "cleared";
+    const helped = helpPushes > 0;
+    const points = helped ? 0 : room.pushes * 10 + energy;
+    score += points; money += helped ? 0 : ROOM_PAY;
+    if (points) onScore(score, recordId);
+    if (!helped && !failed) adapt(true);
+    message = helped ? "Room cleared with help." : `Room cleared! +${points} · +${ROOM_PAY}$`;
+    if (!adventure && roomNumber === CLASSIC_ROOMS) { finish(); return; }
+    playLevelUp(Math.floor(level));
+  }
+  function move(direction: Direction, helping = false): boolean {
+    if (phase !== "playing") return false;
+    facing = direction;
+    const next = stepPorter(room, current, direction);
+    if (!next) return false;
+    const stored = (state: PorterState) => state.chests.filter(cell => room.goals.includes(cell)).length;
+    if (stored(next) > stored(current)) playBlockPlace();
+    if (!helping && current.food !== null && next.food === null) message = "Khachapuri! Energy restored.";
+    pushing = next.chests !== current.chests;
+    frame = (frame + 1) % RUN_CYCLE.length;
+    clearTimeout(settling);
+    settling = setTimeout(() => { frame = 0; pushing = false; }, STEP_MS * 2);
+    history = [...history, current];
+    current = helping ? { ...next, energy: current.energy } : next;
+    if (roomSolved(room, current)) clearRoom();
+    else if (current.energy === 0) {
+      halt(); fail(); phase = "tired"; message = ""; playMiss();
+    }
+    return true;
+  }
+  function follow(path: readonly Direction[], helping = false) {
+    halt();
+    const [direction, ...rest] = path;
+    if (!direction || !move(direction, helping) || phase !== "playing" || !rest.length) return;
+    walking = setTimeout(() => follow(rest, helping), STEP_MS);
+  }
+  function steer(direction: Direction) { halt(); move(direction); }
+  function undo() {
+    halt();
+    const previous = history.at(-1);
+    if (!previous || phase !== "playing") return;
+    history = history.slice(0, -1);
+    // Spent energy stays spent; an eaten meal goes back on the floor with its energy.
+    current = { ...previous, energy: Math.min(previous.energy, current.energy) };
+  }
+  function resetRoom() {
+    halt();
+    current = { ...enterRoom(room), food: current.food, energy: current.energy };
+    history = []; message = "Chests are back where they started.";
+  }
+  /** Restarts the room and shows the solution one push further each time. */
+  function help() {
+    if (money < HELP_COST || phase !== "playing") return;
+    money -= HELP_COST; helpPushes++;
+    resetRoom();
+    let pushes = 0, length = 0, state = enterRoom(room);
+    while (pushes < helpPushes && length < room.solution.length) {
+      const next = stepPorter(room, state, room.solution[length++])!;
+      if (next.chests !== state.chests) pushes++;
+      state = next;
+    }
+    message = `The first ${pushes === 1 ? "push" : `${pushes} pushes`} of a solution. Over to you.`;
+    follow(room.solution.slice(0, length), true);
+  }
+  function next() { roomNumber++; newRoom(); }
+  function skip() { fail(); newRoom(); }
+  function finish() {
+    halt(); phase = "over";
+    playRunComplete(score > runBest, score > 0);
+  }
+  function tap(event: MouseEvent) {
+    if (phase !== "playing") return;
+    const box = (event.currentTarget as SVGElement).getBoundingClientRect();
+    if (!box.width || !box.height) return;
+    const x = Math.floor((event.clientX - box.left) / box.width * room.cols);
+    const y = Math.floor((event.clientY - box.top) / box.height * room.rows);
+    const cell = y * room.cols + x;
+    const beside = directionTo(room, current.player, cell);
+    if (beside) { steer(beside); return; }
+    const path = walkTo(room, current.chests, current.player, cell);
+    if (path?.length) follow(path);
+  }
+  function keydown(event: KeyboardEvent) {
+    if (!(event.target instanceof Node) || !root?.contains(event.target) || phase !== "playing") return;
+    if (event.ctrlKey || event.metaKey || event.altKey) return;
+    const direction = KEYS[event.key];
+    if (direction) steer(direction);
+    else if (event.key === "Backspace" || event.key === "u") undo();
+    else return;
+    event.preventDefault(); event.stopPropagation();
+  }
+</script>
+
+<svelte:document onkeydown={keydown} />
+
+<div class="arcade-panel porter-panel" bind:this={root} tabindex="-1" role="group" aria-label="Tbilisi Porter controls">
+  <div class="game-heading"><div><p class="eyebrow">კურტანი · A TRIBUTE</p><h2>Tbilisi Porter</h2></div><div class="best-badge">Previous best <strong>{best}</strong></div></div>
+  <svg class="porter-defs" aria-hidden="true">
+    <defs>
+      {#each PORTER_SPRITES as sprite}
+        <symbol id={`porter-${sprite.name}`} viewBox={`0 0 ${TILE_WIDTH} ${TILE_HEIGHT}`}>{#each sprite.paths as path}<path fill={path.colour} d={path.d} />{/each}</symbol>
+      {/each}
+      <pattern id="porter-brick" width={TILE_WIDTH} height={TILE_HEIGHT} patternUnits="userSpaceOnUse"><path fill="#000" d="M0 0h20v17H0z" /><path fill="#b00000" d="M0 0h9v5H0zM10 0h9v5h-9zM0 6h4v5H0zM5 6h9v5H5zM15 6h5v5h-5zM0 12h9v4H0zM10 12h9v4h-9z" /></pattern>
+      <pattern id="porter-rock" width="8" height="8" patternUnits="userSpaceOnUse"><path fill="#303030" d="M0 0h8v8H0z" /><path fill="#b0b0b0" d="M0 0h1v1H0zM2 0h1v1H2zM5 0h1v1H5zM1 1h1v1H1zM4 1h1v1H4zM6 1h1v1H6zM0 2h1v1H0zM3 2h1v1H3zM5 2h1v1H5zM7 2h1v1H7zM2 3h1v1H2zM6 3h1v1H6zM1 4h1v1H1zM4 4h1v1H4zM6 4h1v1H6zM0 5h1v1H0zM2 5h1v1H2zM5 5h1v1H5zM1 6h1v1H1zM3 6h2v1H3zM7 6h1v1H7zM2 7h1v1H2zM6 7h1v1H6z" /></pattern>
+    </defs>
+  </svg>
+  {#if phase === "ready"}
+    <div class="game-intro">
+      <svg class="porter-hero" viewBox="0 0 40 17" aria-hidden="true"><use href="#porter-push-0" width={TILE_WIDTH} height={TILE_HEIGHT} /><use href="#porter-chest" x="19" width={TILE_WIDTH} height={TILE_HEIGHT} /></svg>
+      <h3>Put your back into it.</h3>
+      <GameModePicker bind:adventure classicLabel={`Classic · ${CLASSIC_ROOMS} rooms`} />
+      <p>{adventure ? "Endless rooms. More chests and longer solutions as you clear them, easier ones when you get stuck." : "The same twelve rooms every time, from a warm-up to a real headache."}<br />Push every chest onto a green mark. You can push, never pull.</p>
+      <button class="arcade-button primary" onclick={start}>{adventure ? "Start Adventure" : "Start classic"}</button>
+      <p class="control-hint">In honour of <strong>Kurtan</strong> by TbiliSoft, Tbilisi, 1990. New rooms and artwork.</p>
+    </div>
+  {:else if phase === "over"}
+    <div class="game-intro"><span class="game-tag">RUN COMPLETE</span><div class="final-score">{score}</div><h3>{score > runBest ? "New personal best!" : "Time for a rest."}</h3>
+      <button class="arcade-button primary" onclick={start}>Play again</button> <button class="arcade-button subtle" onclick={() => { phase = "ready"; }}>Change mode</button></div>
+  {:else}
+    <!-- Keyboard play uses the arrow keys and the direction buttons below. -->
+    <!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_noninteractive_element_interactions -->
+    <svg class="porter-board" style={`--ratio:${room.cols * TILE_WIDTH / (room.rows * TILE_HEIGHT)}`} viewBox={`0 0 ${room.cols * TILE_WIDTH} ${room.rows * TILE_HEIGHT}`} role="img" aria-label={`Room with ${room.goals.length} chests, ${current.chests.filter(cell => room.goals.includes(cell)).length} in place`} onclick={tap}>
+      {#each room.floor as open, cell}
+        <rect x={left(cell)} y={top(cell)} width={TILE_WIDTH} height={TILE_HEIGHT} fill={open ? "#000" : isBrick(cell) ? "url(#porter-brick)" : "url(#porter-rock)"} />
+      {/each}
+      {#each room.goals as goal}<path style={at(goal)} fill="#00c850" d="M8 7h4v3H8z" />{/each}
+      {#if current.food !== null}<use href="#porter-food" style={at(current.food)} width={TILE_WIDTH} height={TILE_HEIGHT} />{/if}
+      {#each current.chests as chest, i (`${roomNumber}-${i}`)}<use class="porter-glide" href={room.goals.includes(chest) ? "#porter-stored" : "#porter-chest"} style={at(chest)} width={TILE_WIDTH} height={TILE_HEIGHT} />{/each}
+      <g class="porter-man porter-glide" style={at(current.player)}><use href={sprite} transform={facing === "left" ? `translate(${TILE_WIDTH} 0) scale(-1 1)` : undefined} width={TILE_WIDTH} height={TILE_HEIGHT} /></g>
+    </svg>
+    <div class="porter-energy" role="meter" aria-label="Energy" aria-valuemin="0" aria-valuemax="100" aria-valuenow={energy}><span>Energy</span><div><i class:low={energy < 25} style={`width:${energy}%`}></i></div></div>
+    <div class="game-stats"><div><span>Room</span><strong>{adventure ? roomNumber : `${roomNumber} / ${CLASSIC_ROOMS}`}</strong></div>{#if adventure}<div><span>Level</span><strong>{level.toFixed(1)}</strong></div>{/if}<div><span>Score</span><strong>{score}</strong></div><div class="porter-money"><svg viewBox={`0 0 ${TILE_WIDTH} 14`} role="img" aria-label="Money"><use href="#porter-money" width={TILE_WIDTH} height={TILE_HEIGHT} /></svg><strong>{money}$</strong></div></div>
+    <p class="game-feedback" role="status" aria-live="polite">{phase === "tired" ? "Out of energy. The porter needs a rest." : message}</p>
+    {#if phase === "playing"}
+      <div class="porter-controls">
+        <div class="porter-pad">{#each PAD as [direction, arrow]}<button class={`arcade-button pad-${direction}`} aria-label={`Move ${direction}`} use:press={() => steer(direction)}>{arrow}</button>{/each}</div>
+        <div class="porter-actions">
+          <button class="arcade-button subtle" disabled={!history.length} onclick={undo}>Undo</button>
+          <button class="arcade-button subtle" onclick={resetRoom}>Reset</button>
+          <button class="arcade-button subtle" disabled={money < HELP_COST} onclick={help}>Help {HELP_COST}$</button>
+          {#if adventure}<button class="arcade-button subtle" onclick={skip}>Skip</button>{/if}
+          <button class="arcade-button subtle" onclick={finish}>Finish</button>
+        </div>
+      </div>
+    {:else}
+      <div class="porter-actions">
+        {#if phase === "cleared"}<button class="arcade-button primary" onclick={next}>Next room</button>
+        {:else}<button class="arcade-button primary" onclick={enter}>Try again</button>{#if adventure}<button class="arcade-button" onclick={newRoom}>Easier room</button>{/if}{/if}
+        <button class="arcade-button subtle" onclick={finish}>Finish</button>
+      </div>
+    {/if}
+  {/if}
+</div>

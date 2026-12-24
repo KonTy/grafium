@@ -37,4 +37,7 @@ export const GAME_REGISTRY: readonly GameDefinition[] = [
   { id: "patterns", title: "Pattern Lab", tag: "FIND THE HIDDEN RULE", description: "Original number sequences and visual dot-matrix puzzles.",
     symbol: "∴", accent: "#fbbf24", recordIds: ["patterns-adventure", "patterns"], recordLabel: "Best score · adventure / classic",
     load: lazyComponent(() => import("../components/games/PatternGame.svelte")) },
+  { id: "porter", title: "Tbilisi Porter", tag: "PUSH, NEVER PULL", description: "Heave treasure chests into place. A tribute to Kurtan (TbiliSoft, 1990).",
+    symbol: "▣", accent: "#ef4444", recordIds: ["porter-adventure", "porter"], recordLabel: "Best score · adventure / classic",
+    load: lazyComponent(() => import("../components/games/PorterGame.svelte")) },
 ];

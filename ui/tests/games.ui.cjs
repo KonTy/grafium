@@ -43,7 +43,7 @@ const { openEditor } = require("./keyboardSelection.ui.cjs");
     };
     const catalog = async () => {
       await page.getByRole("button", { name: "← All games" }).click();
-      assert.equal(await page.locator(".game-cover").count(), 5);
+      assert.equal(await page.locator(".game-cover").count(), 6);
     };
     const fits = async () => {
       assert.ok(await page.locator(".games").evaluate(element => {
@@ -128,6 +128,15 @@ const { openEditor } = require("./keyboardSelection.ui.cjs");
     assert.equal(await page.locator(".piece-slot[aria-pressed=true]:disabled").count(), 0, "drag cannot leave a used slot selected");
     if (process.env.GAMES_SCREENSHOT_DIR) await page.screenshot({ path: join(process.env.GAMES_SCREENSHOT_DIR, "games-mobile.png") });
     await catalog();
+    await open("Tbilisi Porter");
+    await page.evaluate(() => localStorage.setItem("grafium.games.adventure.porter", "12"));
+    await page.getByRole("button", { name: "Start Adventure", exact: true }).click();
+    await fits();
+    assert.ok(await page.locator(".games").evaluate(element => {
+      const main = element.closest("main");
+      return main.scrollHeight <= main.clientHeight + 1;
+    }), "the room and its controls fit a phone screen together");
+    await catalog();
     await open("Pattern Lab");
     await classic();
     await page.getByRole("button", { name: "Open the lab", exact: true }).click();
@@ -200,6 +209,6 @@ const { openEditor } = require("./keyboardSelection.ui.cjs");
     await page.emulateMedia({ reducedMotion: "reduce" });
     assert.equal(await page.locator(".pattern-choice").first().evaluate(element => getComputedStyle(element).animationName), "none");
     assert.deepEqual(errors, []);
-    console.log("PASS Games: real app navigation/F1/history, five lazy modules, audio startup, keyboard/pointer, records, desktop/mobile layout");
+    console.log("PASS Games: real app navigation/F1/history, six lazy modules, audio startup, keyboard/pointer, records, desktop/mobile layout");
   } finally { await browser.close(); }
 })().catch(error => { console.error(error); process.exitCode = 1; });

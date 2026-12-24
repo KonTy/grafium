@@ -140,6 +140,27 @@ These are original span-practice games inspired by spatial and digit span
 tasks. The regular grid, generated sequences and progression are not a
 standardized Corsi or clinical digit-span administration.
 
+## Tbilisi Porter
+
+A tribute to **Kurtan** by TbiliSoft, made in Tbilisi in 1990. The rooms and
+artwork are new; no original files are used.
+
+Push every chest onto a green mark. The porter pushes one chest at a time and can
+never pull, so keep chests out of corners. Move with the arrow keys, W A S D or
+the on-screen arrows, or tap a floor cell to walk there. **Backspace**, **U** or
+**Undo** takes back a move, and **Reset** puts the chests back.
+
+Walking costs one energy and pushing costs two; undoing does not return it.
+Khachapuri restores a third. When energy runs out, try the room again.
+
+**Help** costs 25$, restarts the room and shows the first push of a solution,
+then one push more each time. Clearing a room without help earns 25$, 10 points
+per push in the prepared solution, and your remaining energy percentage.
+
+In **Adventure**, clearing a room without help raises the level. Running out of
+energy or skipping lowers it, once per room. Higher levels add chests, up to five,
+and longer solutions. **Classic** has the same twelve rooms every time.
+
 ## Pattern Lab
 
 **Adventure** is endless. New rules unlock with the level: adding, overlaid dots,

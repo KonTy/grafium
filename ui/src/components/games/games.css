@@ -142,6 +142,30 @@ main:has(.games .game-stats) { overscroll-behavior: none; }
   .games .block-board, .games .clear-layer { gap: 3px; }
   .games .piece-tray { gap: 6px; }
 }
+.games .porter-defs { position: absolute; width: 0; height: 0; }
+.games .porter-hero { width: min(80%, 216px); image-rendering: pixelated; }
+.games .porter-panel { background: #000; border-color: #a0a0a040; }
+.games .porter-panel svg { shape-rendering: crispEdges; }
+.games .porter-board { display: block; width: min(100%, (100dvh - 420px) * var(--ratio)); min-width: min(100%, 240px); margin: auto; touch-action: none; user-select: none; cursor: pointer; }
+.games .porter-energy { display: flex; align-items: center; gap: 10px; margin-top: 10px; font-size: 12px; font-weight: 700; color: #ffee33; }
+.games .porter-energy > div { flex: 1; height: 12px; background: #ffffff14; }
+.games .porter-energy i { display: block; height: 100%; background: #55ffff; }
+.games .porter-energy i.low { background: #ff5555; }
+.games .porter-glide { transition: transform .11s linear; }
+.games .porter-panel .game-stats { align-items: center; margin: 6px 0 0; }
+.games .porter-panel .game-stats > div { display: flex; align-items: center; gap: 8px; }
+.games .porter-panel .game-stats span { color: #ffff30; font-size: 12px; font-weight: 700; }
+.games .porter-panel .game-stats strong { color: #55ffff; font-size: 16px; margin: 0; }
+.games .porter-panel .porter-money strong { color: #55ff55; }
+.games .porter-money svg { width: 28px; }
+.games .porter-panel .game-feedback { padding: 4px 0; margin: 0; min-height: 28px; }
+.games .porter-controls { display: flex; align-items: center; justify-content: center; gap: 16px; }
+.games .porter-pad { display: grid; grid-template-columns: repeat(3, 52px); gap: 6px; touch-action: none; user-select: none; }
+.games .porter-pad button { min-height: 48px; padding: 0; }
+.games .porter-pad .pad-up { grid-column: 2; }
+.games .porter-pad .pad-left { grid-column: 1; }
+.games .porter-actions { display: flex; flex-wrap: wrap; justify-content: center; gap: 6px; }
+.games .porter-actions button { padding: 8px 12px; }
 /* During play the controls matter more than the titles: fit both on one screen. */
 @media (max-height: 1000px) {
   .games:has(.game-stats) { padding-top: 10px; padding-bottom: 10px; }
