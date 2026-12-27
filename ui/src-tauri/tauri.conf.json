@@ -1,6 +1,6 @@
 {
   "productName": "Grafium",
-  "version": "0.0.268",
+  "version": "0.0.269",
   "identifier": "com.grafium.app",
   "build": {
     "frontendDist": "../dist",

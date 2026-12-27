@@ -195,7 +195,7 @@ export async function startPrivateReadAloud(bookId: string, locator?: BookLocati
   try {
     const status = await voiceCommand<PrivateVoiceStatus>("status");
     if (!status.available) throw new Error(status.reason || "The offline speech runtime is unavailable.");
-    if (!status.selection) throw new Error("Select an installed voice in Settings → Library location.");
+    if (!status.selection) throw new Error("Select an installed voice in Settings → Library.");
     voiceId = status.selection.voice_id;
     queue = canonicalNarrationBatches(await collectPrivateSegments(bookId)).flat();
     if (stopped || request !== generation) return;

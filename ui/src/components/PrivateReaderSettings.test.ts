@@ -37,20 +37,18 @@ afterEach(async () => {
 });
 const button = (label: string) => [...document.querySelectorAll("button")].find(element => element.textContent?.trim() === label)!;
 describe("native private history backup UI", () => {
-  it("moves instructions into help without hiding library and accessibility status or controls", async () => {
+  it("moves instructions into help without hiding accessibility status or controls", async () => {
     component = mount(PrivateReaderSettings, { target: document.body });
     await vi.waitFor(() => expect(document.body.textContent).toContain("Accessibility service:"));
-    for (const text of ["Discover EPUBs", "No screen-content access", "Export only app-private records", "Android exports and restores"]) {
+    for (const text of ["No screen-content access", "Export only app-private records", "Android exports and restores"]) {
       const paragraph = [...document.querySelectorAll("p")].find(p => p.textContent?.includes(text))!;
       expect(paragraph.closest("[hidden]")).not.toBeNull();
     }
     const status = [...document.querySelectorAll("p")].find(p => p.textContent?.includes("Accessibility service:"))!;
     expect(status.closest("[hidden], dialog")).toBeNull();
-    expect(document.querySelector(".path")?.closest("[hidden], dialog")).toBeNull();
-    expect(document.querySelector('.path')?.textContent).toBe("No library selected");
-    expect(document.querySelector('button[aria-label="Help: Library location"]')).not.toBeNull();
     expect(document.querySelector(".badge")?.textContent).toBe("UNVERIFIED");
-    expect(button("Choose local folder…").closest("[hidden], dialog")).toBeNull();
+    expect(document.body.textContent).not.toContain("Library location");
+    expect(button("Add location…")).toBeUndefined();
     expect(document.querySelector("label button, summary button")).toBeNull();
   });
 

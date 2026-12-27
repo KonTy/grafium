@@ -1,10 +1,8 @@
 # Library reading and listening
 
 The private library is separate from your graph's imported Books and study
-history. Add folders under **Library locations** in Settings, then open the private library
-in the top-level **Library**. Audio and EPUB originals are linked from those locations and are
+history. Open the top-level **Library** and use **Add location…** to choose folders. Audio and EPUB originals are linked from those locations and are
 not copied into your graph. Nothing is automatically added to your journal.
-On Android, Library uses one location chosen with **Choose local folder…**.
 
 Library also organizes supported video and online-media entries. Its active
 pile, favorites, shared progress, journal links, and reference-only Study plans
@@ -103,7 +101,7 @@ test is not proof of screen-off behavior.
 
 Physical volume-key bookmarking is an optional Accessibility-service feature.
 Enable it explicitly in Android settings only if you want the configured key
-gesture, and enable the mapping in **Settings → Library location**. Choose
+gesture, and enable the mapping in **Settings → Library**. Choose
 Volume up or Volume down and hold that key for 700 milliseconds during playback.
 A short press still adjusts volume. The service does not request
 screen-content retrieval or gesture

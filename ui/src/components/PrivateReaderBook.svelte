@@ -182,7 +182,7 @@
         {#if onAddToStudies}<button onclick={() => onAddToStudies?.(book!)}>Add to Studies</button>{/if}
         {#if !reading}<button title={shortcutTitle("Bookmark", "bookmark")} disabled={busy || !book.available} onclick={() => run(bookmark, "Bookmark saved on this device.")}>Bookmark</button>{/if}
         {#if !book.sourceUrl}<button disabled={busy} onclick={() => run(relink)}>Relink source…</button>{/if}
-        <SettingsHelp title="Library reading and bookmarks"><p>Sources, progress, and bookmarks stay outside graph sync and graph AI unless you explicitly choose the Library context in Chat. Add a private comment to a bookmark here, or choose Journal note to review a draft before saving it to your graph. A Study references this same source and position.</p><p>Audio and read aloud continue outside Library and across graph switches. Videos, YouTube, and Android network audio stop when you leave their player. Local video currently requires desktop.</p></SettingsHelp>
+        <SettingsHelp title="Library reading and bookmarks"><p>Sources, progress, and bookmarks stay outside graph sync and graph AI unless you explicitly choose the Library context in Chat. Add a private comment to a bookmark here, or choose Journal note to review a draft before saving it to your graph. A Study references this same source and position.</p><p>Audio and read aloud continue outside Library and across graph switches. Videos, YouTube, and Android network audio stop when you leave their player. Videos reopen where you stopped watching.</p></SettingsHelp>
       </div>
       {#if reading}
         <div class="actions">

@@ -1,6 +1,6 @@
 // A Library location on an unplugged drive: its items stay listed and
 // searchable, clicking one says to plug the drive in, and reconnecting opens
-// it. Locations are added and removed in Settings. Synthetic IPC only; no
+// it. Locations are added and removed on the Library page. Synthetic IPC only; no
 // personal graph, Library or drive is touched.
 const { chromium } = require("playwright");
 const assert = require("node:assert/strict");
@@ -114,14 +114,12 @@ const CARD = "/run/media/fixture/SDCARD";
     await library.waitFor();
     await notice.waitFor({ state: "detached" });
 
-    // Settings lists locations; adding and removing one go through native commands.
-    await library.getByRole("button", { name: "Library settings" }).click();
-    const settings = page.locator(".private-settings");
-    await settings.getByRole("heading", { name: "Library locations" }).waitFor();
-    const locations = settings.getByRole("list", { name: "Library locations" }).locator("li");
+    // The Library page lists locations; adding and removing one go through native commands.
+    await library.getByRole("button", { name: "Locations", exact: true }).click();
+    const locations = library.getByRole("list", { name: "Library locations" }).locator("li");
     await locations.filter({ hasText: "books on 6TWDBACKUP" }).filter({ hasText: "Connected" }).waitFor();
     await page.evaluate(() => { window.__libraryFixture.picked.push("/mnt/nas/audio"); });
-    await settings.getByRole("button", { name: "Add location…" }).click();
+    await library.getByRole("button", { name: "Add location…" }).click();
     await locations.filter({ hasText: "audio on nas" }).waitFor();
     const card = locations.filter({ hasText: "SDCARD" });
     await card.getByRole("button", { name: "Remove…" }).click();
@@ -135,6 +133,10 @@ const CARD = "/run/media/fixture/SDCARD";
       { command: "reader_add_location", args: { path: "/mnt/nas/audio" } },
       { command: "reader_remove_location", args: { path: CARD } },
     ]);
+    await library.getByRole("button", { name: "Library settings" }).click();
+    const settings = page.locator(".private-settings");
+    await settings.getByRole("heading", { name: "Library search index" }).waitFor();
+    assert.equal(await settings.getByText("Library location").count(), 0, "locations live on the Library page only");
     assert.deepEqual(errors, []);
     console.log("PASS Library locations: disconnected items kept, plug-in prompt, reconnect, add and remove");
     await page.close();

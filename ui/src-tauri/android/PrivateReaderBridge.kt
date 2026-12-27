@@ -64,7 +64,7 @@ internal class PrivateReaderBridge(
       val command = request.getString("command")
       require(command == "restore" || raw.length <= 2_000_000) { "READER_REQUEST_TOO_LARGE" }
       val args = request.optJSONObject("args") ?: JSONObject()
-      if (command in setOf("play", "narrationStart") && args.has("playbackRate"))
+      if (command in setOf("play", "playVideo", "narrationStart") && args.has("playbackRate"))
         ReaderPolicy.playbackRate(args.get("playbackRate"))
       val requestId = id
       when (command) {
@@ -77,6 +77,11 @@ internal class PrivateReaderBridge(
         "restoreState" -> restoreState(id)
         "accessibilitySettings" -> {
           activity.startActivity(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS))
+          respond(id, JSONObject().put("opened", true))
+        }
+        "playVideo" -> {
+          ReaderLibrary.get(activity).videoSource(args.getString("bookId"))
+          activity.startActivity(ReaderVideoActivity.intent(activity, args))
           respond(id, JSONObject().put("opened", true))
         }
         "capabilities" -> respond(id, capabilities(activity))
@@ -121,7 +126,7 @@ internal class PrivateReaderBridge(
           }
         }
         "library", "rescan", "remove", "reorder", "position", "relink", "volumeSettings", "readEpub",
-        "set_favorite", "record_activity", "add_link", "external_position", "external_bookmark",
+        "set_favorite", "record_activity", "add_link", "remove_location", "external_position", "external_bookmark",
         "voiceStatus", "selectVoice", "downloadVoice", "narrationPrepare", "updateBookmark", "deleteBookmark", "bookmarkVisual", "restore",
         "narrationBegin", "narrationAppend", "narrationCommit", "narrationCancel", "narrationAbort" -> {
           if (command in setOf("remove", "relink", "reorder") &&
@@ -139,6 +144,7 @@ internal class PrivateReaderBridge(
               "record_activity" -> library.recordActivity(args.getString("bookId"),
                 if (args.has("progress")) args.getJSONObject("progress") else null)
               "add_link" -> library.addLink(args.getString("title"), args.getString("kind"), args.getString("url"))
+              "remove_location" -> library.removeLocation(args.getString("path"))
               "external_position" -> library.saveExternalPosition(args.getString("bookId"), args.getJSONObject("position"))
               "external_bookmark" -> library.externalBookmark(args.getString("bookId"), args.getJSONObject("position"), args.optString("note"))
               "rescan" -> library.rescan()
@@ -318,6 +324,7 @@ internal class PrivateReaderBridge(
   companion object {
     private var live: WeakReference<PrivateReaderBridge>? = null
     fun publish(state: JSONObject) { live?.get()?.dispatch("private-reader-state", state) }
+    fun publishVideo(state: JSONObject) { live?.get()?.dispatch("private-reader-video", state) }
     fun publishCapabilities(context: Context) { live?.get()?.dispatch("private-reader-capabilities", capabilities(context)) }
     private fun idleState() = JSONObject().put("bookId", JSONObject.NULL).put("trackId", JSONObject.NULL)
       .put("offsetMs", 0).put("durationMs", 0).put("playing", false).put("buffering", false)

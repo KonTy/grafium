@@ -294,11 +294,42 @@ describe("Library foreground player", () => {
     expect(document.querySelector("video")).toBe(video);
     expect(invoke.mock.calls.filter(([command]) => command === "reader_media_url")).toHaveLength(1);
   });
-  it("states the Android local video limitation without requesting bytes", () => {
+  it("starts a finished video over instead of ending again at once", async () => {
+    component = mount(LibraryMedia, { target: document.body, props: { book: source({ position: { trackId: "track", offsetMs: 99000 } }) } });
+    flushSync(); button("Resume playback").click();
+    await vi.waitFor(() => expect(document.querySelector("video")).not.toBeNull());
+    const video = document.querySelector("video")!;
+    Object.defineProperties(video, { readyState: { value: 1 }, duration: { value: 100 } });
+    video.currentTime = 50;
+    video.dispatchEvent(new Event("loadedmetadata"));
+    expect(video.currentTime).toBe(0);
+  });
+  it("plays Android local videos in the native player and refreshes the saved place when it closes", async () => {
     vi.spyOn(navigator, "userAgent", "get").mockReturnValue("Android");
-    component = mount(LibraryMedia, { target: document.body, props: { book: source() } });
-    flushSync();
-    expect(document.querySelector('[role="alert"]')?.textContent).toContain("not supported on Android");
-    expect(invoke).not.toHaveBeenCalled();
+    const requests: { command: string; args: Record<string, unknown> }[] = [];
+    window.PrivateReaderBridge = { request(raw) {
+      const request = JSON.parse(raw); requests.push(request);
+      queueMicrotask(() => window.dispatchEvent(new CustomEvent("private-reader-response", { detail: { id: request.id, ok: true,
+        result: request.command === "playVideo" ? { opened: true } : { configured: true, locationLabel: "Films", books: [] } } })));
+    } };
+    try {
+      const onPlayback = vi.fn(), onActivity = vi.fn();
+      const book = source();
+      component = mount(LibraryMedia, { target: document.body, props: { book, onPlayback, onActivity } });
+      flushSync(); button("Resume playback").click();
+      await vi.waitFor(() => expect(requests.map(request => request.command)).toEqual(["playVideo"]));
+      // The native player reads its own saved place unless a position was asked for.
+      expect(requests[0].args).toEqual({ bookId: "media", playbackRate: 1, autoplay: true });
+      expect(document.querySelector("video")).toBeNull();
+      const report = (playing: boolean, closed: boolean, bookId = "media") => window.dispatchEvent(
+        new CustomEvent("private-reader-video", { detail: { bookId, playing, closed } }));
+      report(true, false, "other"); expect(onActivity).not.toHaveBeenCalled();
+      report(true, false); expect(onPlayback).toHaveBeenLastCalledWith(true); expect(onActivity).toHaveBeenCalledOnce();
+      report(false, true); expect(onPlayback).toHaveBeenLastCalledWith(false);
+      await vi.waitFor(() => expect(requests.at(-1)?.command).toBe("library"));
+      requestLibraryMedia("media", { trackId: "track", offsetMs: 65000 }, false);
+      await vi.waitFor(() => expect(requests.at(-1)?.args).toEqual({ bookId: "media", playbackRate: 1, autoplay: false, offsetMs: 65000 }));
+      expect(invoke).not.toHaveBeenCalled();
+    } finally { delete window.PrivateReaderBridge; }
   });
 });

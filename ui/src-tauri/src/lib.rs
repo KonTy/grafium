@@ -855,6 +855,11 @@ pub(crate) fn mime_for_path(path: &Path) -> &'static str {
         "mov" => "video/quicktime",
         "mkv" => "video/x-matroska",
         "ogv" => "video/ogg",
+        "avi" => "video/x-msvideo",
+        "flv" => "video/x-flv",
+        "wmv" => "video/x-ms-wmv",
+        "mpg" | "mpeg" => "video/mpeg",
+        "3gp" => "video/3gpp",
         _ => "application/octet-stream",
     }
 }

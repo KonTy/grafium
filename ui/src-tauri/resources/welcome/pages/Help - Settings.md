@@ -129,11 +129,9 @@ existing tutorial graphs, and installing a build does not restart a running app.
 
 ## Private library
 
-The **Library** section contains **Library locations**, the folders, drives, SD
-cards, and mounted shares Library reads books and media from, each shown as
-connected or disconnected with **Add location…**, **Change folder…**, and a
-confirmed **Remove…** (which forgets that location's items and their history, but
-never touches its files). Android keeps a single **Library location**.
+Folders for Library are added and removed on the **Library** page itself, with
+**Add location…** and **Locations**; see [[Help - Library]]. The **Library**
+section here holds search, voices, and backup.
 **Library search index** controls inside-book and transcript search. Turning **Search inside books and media** off leaves title
 filtering available, but disables inside-Library results and the Chat Library context. This is an app-level setting, independent of the active graph.
 Under **Get offline voices**, open **?** for platform-specific download links,

@@ -6,6 +6,7 @@
   import { libraryBooks, libraryLink, libraryPercent, libraryPositionLabel, requestLibraryMedia } from "../lib/library";
   import { FALLBACK_LIBRARY_INDEX_STATUS, createStaleLibrarySearchGuard, formatLibrarySourcePosition, isLibraryIndexOffError, libraryIndexStatus, librarySearch, subscribeLibraryIndexUpdated, type LibraryIndexStatus, type LibrarySearchHit } from "../lib/libraryIndex";
   import { playPrivateAudio, privatePlayback, resumePrivatePlayback } from "../lib/privateReaderPlayback";
+  import LibraryLocations from "./LibraryLocations.svelte";
   import SettingsHelp from "./SettingsHelp.svelte";
   import { isAndroidReader } from "../lib/privateReaderAndroid";
   import { shortcutTitle, shortcutAria } from "../lib/shortcuts";
@@ -16,6 +17,8 @@
     onOpen: (bookId: string, position?: { trackId?: string | null; startMs?: number | null; quote?: string | null; chapter?: string | null }) => void; onSettings: () => void; onAddToStudies?: (book: ReaderBook) => void;
   } = $props();
   let scanning = $state(false);
+  let locationsOpen = $state(false);
+  let locationsPanel = $state<LibraryLocations>();
   let query = $state("");
   let searchInput: HTMLInputElement | undefined = $state();
   let favorites = $state(false);
@@ -164,8 +167,10 @@
 
 <section class="private-library" data-help-context="library" aria-label="Library">
   <header><div><p class="eyebrow">ON THIS DEVICE</p><h1>Library</h1></div><div class="actions">
-    <SettingsHelp title="Your Library"><p>Books, media, progress, favorites, and bookmarks stay app-private: no graph pages, AI indexing, or graph sync. Actual reading and playback move an item to the top; opening its details does not.</p><p>Use Add to Studies to reference a source without copying its media or progress. A bookmark’s Journal note action opens a draft for your review; only saving that draft writes ordinary graph content.</p><p>Local files stay in the folder chosen in Settings. Add EPUBs, audio, or videos there, then rescan. Network links connect only when played. Video and YouTube stop when you leave their player. Audio and read aloud use the persistent toolbar, except network audio on Android, which stops when you leave its player. Local video currently requires desktop.</p></SettingsHelp>
+    <SettingsHelp title="Your Library"><p>Books, media, progress, favorites, and bookmarks stay app-private: no graph pages, AI indexing, or graph sync. Actual reading and playback move an item to the top; opening its details does not.</p><p>Use Add to Studies to reference a source without copying its media or progress. A bookmark’s Journal note action opens a draft for your review; only saving that draft writes ordinary graph content.</p><p>Use Add location to choose a folder, drive, or SD card; EPUBs, audio, and videos in it appear here and stay where they are. Locations lists your folders and removes them. Network links connect only when played. Video and YouTube stop when you leave their player. Audio and read aloud use the persistent toolbar, except network audio on Android, which stops when you leave its player. Videos reopen where you stopped watching.</p></SettingsHelp>
+    <button class="primary" onclick={() => locationsPanel?.add()}>Add location…</button>{#if configured}<button aria-expanded={locationsOpen} onclick={() => locationsOpen = !locationsOpen}>Locations</button>{/if}
     <button aria-expanded={adding} onclick={() => adding = !adding}>Add link</button><button onclick={onSettings}>Library settings</button><button disabled={scanning} onclick={refresh}>{scanning ? "Scanning…" : "Rescan"}</button></div></header>
+  <LibraryLocations bind:this={locationsPanel} expanded={locationsOpen} />
   {#if adding}
     <form class="link-form" onsubmit={event => { event.preventDefault(); void run(async () => {
       const source = libraryLink(link, title, linkKind);
@@ -184,7 +189,7 @@
   {#if indexError}<p class="error compact" role="alert">Library index status unavailable: {indexError}</p>{/if}
   {#if indexLine}<p class="index-status" role="status">{indexLine}</p>{/if}
   {#if offlineNotice}<p class="offline-notice" role="status">{offlineNotice} <button class="text-button" disabled={scanning} onclick={refresh}>{scanning ? "Checking…" : "Check again"}</button></p>{/if}
-  {#if !configured}<p>Add a folder, drive, SD card, or mounted share in <button class="text-button" onclick={onSettings}>Settings → Library</button>. Originals stay where they are.</p>
+  {#if !configured}<p><button class="text-button" onclick={() => locationsPanel?.add()}>Add a folder, drive, or SD card</button> with your books, audio, and videos. Originals stay where they are.</p>
   {/if}
   {#if configured || $privateLibrary.books.length}
     <div class="filters"><label class="filter">Search Library<input type="search" bind:this={searchInput} bind:value={query}
@@ -213,7 +218,7 @@
       </section>
     {/if}
     <p class="empty">Recently read or played</p>
-    {#if !books.length}<p class="empty">{scanning ? "Discovering sources…" : $privateLibrary.books.length ? "No matching Library items." : "No sources discovered yet. Add files to your library folder and rescan, or add a media link."}</p>{/if}
+    {#if !books.length}<p class="empty">{scanning ? "Discovering sources…" : $privateLibrary.books.length ? "No matching Library items." : "No sources discovered yet. Add files to one of your locations and rescan, or add a media link."}</p>{/if}
     <ul>
       {#each books as book (book.id)}
         <li>
@@ -239,12 +244,12 @@
 
 <style>
   .private-library { padding: 22px; margin: 24px 0; background: var(--bg-secondary); border: 1px solid var(--border); border-radius: 12px; }
-  header, .actions, li { display: flex; align-items: center; gap: 10px; } header { justify-content: space-between; flex-wrap: wrap; }
+  header, .actions, li { display: flex; align-items: center; gap: 10px; } .actions { flex-wrap: wrap; } header { justify-content: space-between; flex-wrap: wrap; }
   h1 { margin: 4px 0 0; font-size: 26px; } .eyebrow { margin: 0; font-size: 9px; letter-spacing: .12em; color: var(--accent); }
   small, .empty, .count { color: var(--text-muted); font-size: 12px; line-height: 1.6; }
   button, input, select { font: inherit; color: var(--text-primary); border: 1px solid var(--border); background: var(--bg-primary); border-radius: 6px; padding: 7px 10px; }
   button { cursor: pointer; } button:disabled { opacity: .5; } button:focus-visible, input:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
-  button[aria-expanded="true"] { color: var(--accent); border-color: var(--accent); }
+  .primary, button[aria-expanded="true"] { color: var(--accent); border-color: var(--accent); }
   .filter { display: flex; flex: 1 1 360px; min-width: 0; gap: 10px; align-items: center; font-size: 12px; margin: 18px 0; } input { min-width: 0; }
   .filter input { flex: 1; width: 100%; min-height: 40px; font-size: 15px; }
   .filters, .row-actions { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; }

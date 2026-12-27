@@ -13,6 +13,12 @@ The upstream native speech build includes:
 - Piper phonemize (MIT), commit f3ff95afc03640bc1399e113e83361192a2fafb4
   https://github.com/csukuangfj/piper-phonemize/tree/f3ff95afc03640bc1399e113e83361192a2fafb4
 
+Library video sound decoding uses the Jellyfin build of the AndroidX Media3
+FFmpeg decoder 1.5.0+1 (GPL-3.0), which includes FFmpeg:
+  https://github.com/jellyfin/jellyfin-androidx-media/tree/v1.5.0%2B1
+Pinned AAR: media3-ffmpeg-decoder-1.5.0+1.aar
+SHA-256: 6b58e4576492be77fc8f9540db0a38793df45319d0659039904f161f7780a328
+
 Grafium is AGPL-3.0. Before distributing the native AAR in a release, retain the
 upstream and transitive license texts/notices and provide corresponding source
 under the applicable licenses; this provenance inventory is not a substitute

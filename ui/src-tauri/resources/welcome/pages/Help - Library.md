@@ -25,13 +25,32 @@ corner button reveals the reading bar, including bookmarks and **Fullscreen**
 Grafium theme; illustrations retain their original colors. See
 [[Help - Private Reader]] for text sizing, gestures, and read-aloud options.
 
-Add folders in **Settings > Library > Library locations** for EPUBs,
-audiobooks, downloaded podcast audio, and supported videos. A Library can use
-several locations at once: a folder on this computer, an external drive, an SD
-card, or a file-server share mounted as a folder. Files stay where they are:
-Library does not import them into the graph or modify the originals.
+Press **Add location…** at the top of Library to choose a folder with EPUBs,
+audiobooks, downloaded podcast audio, or videos. A Library can use
+several locations at once: a folder on this computer or phone, an external
+drive, an SD card, or a file-server share mounted as a folder. Files stay where
+they are: Library does not import them into the graph or modify the originals.
+**Locations** opens your Library locations, where you can change or remove them.
 Use **Rescan** after adding files. Missing or replaced sources retain their
 history and require reconnecting or explicitly relinking.
+
+## Videos
+
+Library lists MP4, M4V, MKV, WebM, MOV, AVI, DivX, FLV, F4V, WMV, ASF, MPG,
+MPEG, VOB, TS, MTS, M2TS, 3GP, OGV, and OGM files. Small `.ts` files are
+skipped because they are usually program source code.
+
+Grafium saves your place while a video plays, and when you pause or leave it.
+**Resume** continues from there, even after a restart. A video you watched to
+the end starts over. FLV files without a seek index may resume from an
+earlier point or from the start.
+
+On Linux, formats are decoded by GStreamer. If a file does not play, install
+your distribution's `gst-libav` and `gst-plugins` packages. On Android, videos
+open in a full-screen player with subtitle, sound-track, and speed controls.
+WMV, ASF, DVD-style MPEG, and some camcorder files usually cannot be decoded
+there; the player says so and offers **Open in another app**. Your place is not
+saved for videos watched in another app.
 
 ## Drives that are not plugged in
 
@@ -48,7 +67,7 @@ failed; it continues when the location is back.
 Plugging a drive back in needs no relinking, even when the system gives it a
 new device name. Items are matched again by their path, size, and modification
 time. If the drive is now mounted at a different path, use **Change folder…**
-for that location: its items keep their history. An empty folder where a drive
+for that location (desktop only): its items keep their history. An empty folder where a drive
 used to be mounted is treated as disconnected, not as a Library whose files
 were all deleted.
 
@@ -105,7 +124,7 @@ the checkbox applies it during playback with a limiter so boosts cannot clip.
 **Apply to file…** (graph audio/video, desktop, needs ffmpeg) instead re-encodes
 the file itself to -16 LUFS after you confirm. That is lossy and cannot be
 undone. Analysis of Library sources is not yet available on Android.
-Local video is currently supported on desktop, not Android. Online audio/video
+Online audio/video
 on Android plays only while its Library player is open in the foreground;
 it does not use the native background audiobook service.
 For offline speech, backup/restore, and opt-in Android volume-key bookmarking,

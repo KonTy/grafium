@@ -277,7 +277,7 @@ describe("private reader components", () => {
   it("keeps restored unavailable history visible before a new library location is selected", async () => {
     invoke.mockResolvedValue({ libraryPath: null, books: [{ ...book, available: false }] });
     component = mount(PrivateReaderLibrary, { target: document.body, props: { onOpen: vi.fn(), onSettings: vi.fn() } });
-    await vi.waitFor(() => expect(document.body.textContent).toContain("Add a folder, drive, SD card, or mounted share"));
+    await vi.waitFor(() => expect(document.body.textContent).toContain("Add a folder, drive, or SD card"));
     expect(document.body.textContent).toContain(book.title);
     expect(document.body.textContent).toContain("History / relink");
   });

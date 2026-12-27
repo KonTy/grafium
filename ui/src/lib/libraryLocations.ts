@@ -1,7 +1,7 @@
 import type { ReaderBook, ReaderLocation, ReaderSnapshot } from "./privateReader";
 
-/** Configured Library locations. Snapshots without a list (Android's one
- * storage location, older fixtures) report their single folder as connected. */
+/** Configured Library locations. Snapshots without a list (older
+ * fixtures) report their single folder as connected. */
 export function libraryLocations(snapshot: ReaderSnapshot): ReaderLocation[] {
   if (snapshot.locations) return snapshot.locations;
   return snapshot.libraryPath ? [{

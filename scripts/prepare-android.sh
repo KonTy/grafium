@@ -192,14 +192,19 @@ cat >"$repo_root/ui/src-tauri/gen/android/gradle/verification-metadata.xml" <<'X
       <verify-metadata>false</verify-metadata>
       <verify-signatures>false</verify-signatures>
       <trusted-artifacts>
-         <!-- Google Maven and Maven Central only; the JitPack artifact below is pinned. -->
-         <trust group="^(?!com[.]github[.]k2-fsa[.]sherpa-onnx$).*$" regex="true"/>
+         <!-- Google Maven and Maven Central; prebuilt native runtimes below are pinned. -->
+         <trust group="^(?!(com[.]github[.]k2-fsa[.]sherpa-onnx|org[.]jellyfin[.]media3)$).*$" regex="true"/>
       </trusted-artifacts>
    </configuration>
    <components>
       <component group="com.github.k2-fsa.sherpa-onnx" name="sherpa-onnx" version="v1.13.8">
          <artifact name="sherpa-onnx-v1.13.8.aar">
             <sha256 value="633c24321e06b1fe79feafa03ea16cbc0f8a286641e2da3559bac91bdb13bd96" origin="k2-fsa/sherpa-onnx v1.13.8 GitHub release"/>
+         </artifact>
+      </component>
+      <component group="org.jellyfin.media3" name="media3-ffmpeg-decoder" version="1.5.0+1">
+         <artifact name="media3-ffmpeg-decoder-1.5.0+1.aar">
+            <sha256 value="6b58e4576492be77fc8f9540db0a38793df45319d0659039904f161f7780a328" origin="Maven Central"/>
          </artifact>
       </component>
    </components>
@@ -238,6 +243,8 @@ android {
 dependencies {
     implementation("androidx.media3:media3-exoplayer:1.5.1")
     implementation("androidx.media3:media3-session:1.5.1")
+    implementation("androidx.media3:media3-ui:1.5.1")
+    implementation("org.jellyfin.media3:media3-ffmpeg-decoder:1.5.0+1")
     implementation("androidx.webkit:webkit:1.12.1")
     implementation("com.github.k2-fsa.sherpa-onnx:sherpa-onnx:v1.13.8@aar")
     testImplementation("junit:junit:4.13.2")

@@ -8,7 +8,6 @@ vi.mock("@tauri-apps/plugin-dialog", () => ({ open: mocks.open }));
 vi.mock("@tauri-apps/plugin-shell", () => ({ open: vi.fn() }));
 import PrivateReaderLibrary from "./PrivateReaderLibrary.svelte";
 import PrivateReaderBook from "./PrivateReaderBook.svelte";
-import PrivateReaderSettings from "./PrivateReaderSettings.svelte";
 import { privateLibrary, privateLibraryError, type ReaderBook, type ReaderSnapshot } from "../lib/privateReader";
 import { toasts } from "../lib/toast.svelte";
 
@@ -109,9 +108,12 @@ describe("disconnected Library locations", () => {
   });
 });
 
-describe("Library locations settings", () => {
+describe("Library page locations", () => {
   it("lists locations with their state and adds, moves, and removes them", async () => {
-    component = mount(PrivateReaderSettings, { target: document.body });
+    component = mount(PrivateReaderLibrary, { target: document.body, props: { onOpen: vi.fn(), onSettings: vi.fn() } });
+    flushSync();
+    expect(document.querySelector(".locations")).toBeNull();
+    button("Locations")!.click();
     await vi.waitFor(() => expect(document.querySelectorAll(".locations li")).toHaveLength(2));
     const rows = () => [...document.querySelectorAll(".locations li")];
     expect(rows()[0].textContent).toContain("books on 6TWDBACKUP");
@@ -120,7 +122,6 @@ describe("Library locations settings", () => {
     expect(rows()[1].textContent).toContain("SDCARD");
     expect(rows()[1].textContent).toContain("Connected");
     expect(document.querySelector('button[aria-label="Help: Library locations"]')).not.toBeNull();
-    await vi.waitFor(() => expect(text()).toContain("1 waiting for a disconnected location"));
 
     mocks.open.mockResolvedValueOnce("/mnt/nas/audio");
     button("Add location…")!.click();
@@ -143,5 +144,49 @@ describe("Library locations settings", () => {
     await vi.waitFor(() => expect(mocks.invoke).toHaveBeenCalledWith("reader_remove_location", { path: CARD }));
     await vi.waitFor(() => expect(rows().some(row => row.textContent?.includes("SDCARD"))).toBe(false));
     expect(text()).toContain("Removed SDCARD from Library. The files in it were not touched.");
+  });
+
+  it("offers one-click adding on an empty Library and leaves it unchanged when the picker is cancelled", async () => {
+    privateLibrary.set({ libraryPath: null, locations: [], books: [] });
+    component = mount(PrivateReaderLibrary, { target: document.body, props: { onOpen: vi.fn(), onSettings: vi.fn() } });
+    flushSync();
+    expect(button("Locations")).toBeUndefined();
+    mocks.open.mockResolvedValueOnce(null);
+    button("Add location…")!.click();
+    await vi.waitFor(() => expect(mocks.open).toHaveBeenCalledTimes(1));
+    expect(mocks.invoke).not.toHaveBeenCalledWith("reader_add_location", expect.anything());
+    await vi.waitFor(() => expect(text()).not.toContain("Updating Library locations"));
+    mocks.open.mockResolvedValueOnce("/home/me/Films");
+    button("Add a folder, drive, or SD card")!.click();
+    await vi.waitFor(() => expect(mocks.invoke).toHaveBeenCalledWith("reader_add_location", { path: "/home/me/Films" }));
+    await vi.waitFor(() => expect(text()).toContain("Added Films."));
+  });
+
+  it("adds and removes several locations through the Android bridge", async () => {
+    vi.spyOn(navigator, "userAgent", "get").mockReturnValue("Android");
+    const requests: { command: string; args: Record<string, unknown> }[] = [];
+    let locations = [{ path: "Internal storage/Books", connected: true, items: 0 }];
+    window.PrivateReaderBridge = { request(raw) {
+      const request = JSON.parse(raw); requests.push(request);
+      if (request.command === "pickLocation") locations = [...locations, { path: "External storage 1A2B-3C4D/Films", connected: true, items: 0 }];
+      if (request.command === "remove_location") locations = locations.filter(location => location.path !== request.args.path);
+      queueMicrotask(() => window.dispatchEvent(new CustomEvent("private-reader-response", { detail: { id: request.id, ok: true,
+        result: { configured: true, locationLabel: "Internal storage/Books", locations, books: [], error: "" } } })));
+    } };
+    try {
+      component = mount(PrivateReaderLibrary, { target: document.body, props: { onOpen: vi.fn(), onSettings: vi.fn() } });
+      await vi.waitFor(() => expect(get(privateLibrary).locations).toEqual(locations));
+      button("Add location…")!.click();
+      await vi.waitFor(() => expect(text()).toContain("Added Films."));
+      button("Locations")!.click(); flushSync();
+      const rows = () => [...document.querySelectorAll(".locations li")];
+      expect(rows()).toHaveLength(2);
+      expect(button("Change folder…")).toBeUndefined();
+      [...rows()[1].querySelectorAll("button")].find(element => element.textContent === "Remove…")!.click();
+      flushSync(); button("Remove location")!.click();
+      await vi.waitFor(() => expect(rows()).toHaveLength(1));
+      expect(requests.find(request => request.command === "remove_location")?.args).toEqual({ path: "External storage 1A2B-3C4D/Films" });
+      expect(mocks.open).not.toHaveBeenCalled();
+    } finally { delete window.PrivateReaderBridge; }
   });
 });

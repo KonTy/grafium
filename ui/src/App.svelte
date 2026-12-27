@@ -2270,7 +2270,7 @@
         filters: [{
           name: "Video and audio",
           extensions: [
-            "webm", "mp4", "mkv", "mov", "avi", "m4v",
+            "webm", "mp4", "mkv", "mov", "avi", "m4v", "flv", "wmv", "mpg", "mpeg", "ts", "3gp",
             "mp3", "m4a", "aac", "wav", "flac", "ogg", "opus",
           ],
         }],

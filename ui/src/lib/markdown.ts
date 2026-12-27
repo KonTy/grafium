@@ -87,7 +87,7 @@ renderer.code = function ({ text, lang }: { text: string; lang?: string }) {
 };
 
 const AUDIO_EXTS = new Set(["mp3", "wav", "ogg", "oga", "opus", "m4a", "flac", "aac"]);
-const VIDEO_EXTS = new Set(["mp4", "m4v", "webm", "mov", "mkv", "ogv"]);
+const VIDEO_EXTS = new Set(["mp4", "m4v", "webm", "mov", "mkv", "ogv", "avi", "flv", "wmv", "mpg", "mpeg", "3gp"]);
 
 // Normalize a markdown asset reference to a graph-relative path (no scheme, no
 // leading ./ or ../). Used both for the custom scheme URL and for in-memory

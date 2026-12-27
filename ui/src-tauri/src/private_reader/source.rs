@@ -432,7 +432,10 @@ pub fn media_kind(path: &str) -> Option<ReaderKind> {
     {
         "epub" => Some(ReaderKind::Epub),
         "mp3" | "m4a" | "m4b" | "aac" | "ogg" | "opus" | "flac" | "wav" => Some(ReaderKind::Audio),
-        "mp4" | "m4v" | "webm" | "ogv" | "mov" | "mkv" => Some(ReaderKind::Video),
+        "mp4" | "m4v" | "webm" | "ogv" | "ogm" | "mov" | "mkv" | "avi" | "divx" | "flv" | "f4v"
+        | "wmv" | "asf" | "mpg" | "mpeg" | "vob" | "ts" | "mts" | "m2ts" | "3gp" | "3g2" => {
+            Some(ReaderKind::Video)
+        }
         _ => None,
     }
 }
@@ -451,13 +454,25 @@ pub fn media_mime(path: &str) -> &'static str {
         "ogg" | "opus" => "audio/ogg",
         "flac" => "audio/flac",
         "wav" => "audio/wav",
-        "mp4" | "m4v" => "video/mp4",
+        "mp4" | "m4v" | "f4v" => "video/mp4",
         "webm" => "video/webm",
-        "ogv" => "video/ogg",
+        "ogv" | "ogm" => "video/ogg",
         "mov" => "video/quicktime",
         "mkv" => "video/x-matroska",
+        "avi" | "divx" => "video/x-msvideo",
+        "flv" => "video/x-flv",
+        "wmv" | "asf" => "video/x-ms-wmv",
+        "mpg" | "mpeg" | "vob" => "video/mpeg",
+        "ts" | "mts" | "m2ts" => "video/mp2t",
+        "3gp" => "video/3gpp",
+        "3g2" => "video/3gpp2",
         _ => "application/octet-stream",
     }
+}
+
+/// `.ts` is also TypeScript. Recordings are far larger than any source file.
+fn is_source_code(name: &str, size: u64) -> bool {
+    size < 1024 * 1024 && name.to_ascii_lowercase().ends_with(".ts")
 }
 
 fn title(path: &str) -> String {
@@ -537,7 +552,10 @@ fn walk(
             walk(&child, &path, depth + 1, count, out)?;
         } else if kind.is_file() && media_kind(&name).is_some() {
             let file = open(dir, &name)?;
-            out.push((path, Fingerprint::of(&file)?));
+            let fingerprint = Fingerprint::of(&file)?;
+            if !is_source_code(&name, fingerprint.size) {
+                out.push((path, fingerprint));
+            }
         }
     }
     Ok(())

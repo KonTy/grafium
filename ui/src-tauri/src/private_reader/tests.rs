@@ -243,6 +243,28 @@ fn external_urls_are_validated_deduplicated_and_cannot_grant_local_authority() {
 }
 
 #[test]
+fn common_video_containers_are_discovered_but_typescript_is_not() {
+    let f = Fixture::new();
+    for name in [
+        "a.avi", "b.FLV", "c.wmv", "d.mpg", "e.m2ts", "f.vob", "g.3gp", "h.divx", "i.ogm",
+        "code.ts",
+    ] {
+        f.put(name, b"0123456789");
+    }
+    f.put("recording.ts", &vec![0x47; 1024 * 1024]);
+    let books = f.store().snapshot().books;
+    let mut titles: Vec<_> = books.iter().map(|b| b.title.as_str()).collect();
+    titles.sort_unstable();
+    assert_eq!(
+        titles,
+        ["a", "b", "c", "d", "e", "f", "g", "h", "i", "recording"]
+    );
+    assert!(books.iter().all(|b| b.kind == ReaderKind::Video));
+    assert_eq!(source::media_mime("x.AVI"), "video/x-msvideo");
+    assert_eq!(source::media_mime("x.ts"), "video/mp2t");
+}
+
+#[test]
 fn video_and_extended_audio_use_registered_paths_and_correct_mime() {
     let f = Fixture::new();
     for path in [

@@ -76,6 +76,8 @@ dependencies {
   implementation("com.google.android.material:material:1.12.0")
   implementation("androidx.media3:media3-exoplayer:1.5.1")
   implementation("androidx.media3:media3-session:1.5.1")
+  implementation("androidx.media3:media3-ui:1.5.1")
+  implementation("org.jellyfin.media3:media3-ffmpeg-decoder:1.5.0+1")
   implementation("com.github.k2-fsa.sherpa-onnx:sherpa-onnx:v1.13.8@aar")
   testImplementation("junit:junit:4.13.2")
   testImplementation("org.robolectric:robolectric:4.14.1")

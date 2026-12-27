@@ -1,7 +1,7 @@
 import { invoke } from "@tauri-apps/api/core";
 import { writable } from "svelte/store";
 import { isBookLocation, type BookLocation } from "./bookLocations";
-import { androidPrivateCommand, androidReaderRequest, isAndroidReader, normalizeAndroidReaderPosition } from "./privateReaderAndroid";
+import { androidPrivateCommand, androidReaderRequest, androidReaderSnapshot, isAndroidReader, type AndroidReaderSnapshot } from "./privateReaderAndroid";
 
 export interface ReaderProgress { position: number; total: number; anchor: string; label: string }
 export interface ReaderPosition { trackId?: string; offsetMs: number; locator?: BookLocation; voiceId?: string }
@@ -30,13 +30,8 @@ export const privateVoiceLanguageSuggestion = writable<{ bookId: string; title: 
 
 export function readerNative<T>(command: string, args?: Record<string, unknown>): Promise<T> {
   if (isAndroidReader()) {
-    if (["set_favorite", "record_activity", "add_link"].includes(command)) {
-      return androidReaderRequest<ReaderSnapshot & { configured: boolean; locationLabel: string }>(command, args)
-        .then(result => ({
-          ...result, libraryPath: result.configured ? result.locationLabel || "Android local library" : null,
-          books: result.books.map(book => ({ ...book, position: normalizeAndroidReaderPosition(book.position),
-            bookmarks: book.bookmarks.map(mark => ({ ...mark, position: normalizeAndroidReaderPosition(mark.position)! })) })),
-        }) as T);
+    if (["set_favorite", "record_activity", "add_link", "remove_location"].includes(command)) {
+      return androidReaderRequest<AndroidReaderSnapshot>(command, args).then(result => androidReaderSnapshot(result) as T);
     }
     // Network media belongs to the foreground Library player, never the SAF service.
     if (command === "save_position" && (args?.position as ReaderPosition)?.locator === undefined
@@ -177,7 +172,7 @@ export async function addPrivateLibraryLink(title: string, kind: "youtube" | "au
 
 let refreshGeneration = 0;
 
-/** Desktop Library locations: folders on this computer, drives, SD cards or mounted shares. */
+/** Library locations: folders on this computer, drives, SD cards or mounted shares. */
 export function addPrivateLibraryLocation(path: string): Promise<ReaderSnapshot> {
   return libraryMutation("add_location", { path });
 }

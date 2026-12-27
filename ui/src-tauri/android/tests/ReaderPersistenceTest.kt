@@ -142,6 +142,69 @@ class ReaderPersistenceTest {
     assertEquals(invalid.toString(), file.readText())
   }
 
+  private fun tree(document: String) = android.provider.DocumentsContract
+    .buildTreeDocumentUri(ReaderPolicy.LOCAL_AUTHORITY, document).toString()
+
+  private fun seedVideos() {
+    val file = File(context.noBackupFilesDir, "private-reader/library.json")
+    val state = JSONObject(file.readText())
+    fun video(id: String, tree: String) = JSONObject().put("id", id).put("title", id).put("kind", "video")
+      .put("available", true).put("tree", tree).put("documentId", "doc-$id").put("bookmarks", JSONArray())
+      .put("position", JSONObject().put("offsetMs", 0)).put("tracks", JSONArray().put(JSONObject().put("id", "track-$id")
+        .put("title", "$id.avi").put("relativePath", "$id.avi").put("documentId", "doc-$id")))
+    state.getJSONArray("books").put(video("film", tree("primary:Movies"))).put(video("card", tree("1A2B-3C4D:Films")))
+    // Exactly what versions with a single location stored.
+    file.writeText(state.put("tree", tree("primary:Movies")).put("locationLabel", "Movies").toString())
+  }
+
+  @Test fun videoPlaceSurvivesRestartAndMovesTheVideoToTheRecentPile() {
+    seedVideos()
+    open().saveVideoProgress("film", "track-film", 3_725_000, 7_200_000)
+    val film = open().book("film")
+    assertEquals("track-film", film.getJSONObject("position").getString("trackId"))
+    assertEquals(3_725_000, film.getJSONObject("position").getLong("offsetMs"))
+    assertEquals("1:02:05 / 2:00:00", film.getJSONObject("progress").getString("label"))
+    assertEquals(7200.0, film.getJSONObject("progress").getDouble("total"), 0.0)
+    assertTrue(film.getLong("lastUsedAt") > 0)
+    val before = open().exportState()
+    assertThrows(IllegalArgumentException::class.java) { open().saveVideoProgress("film", "track-film", -1, 10) }
+    assertThrows(IllegalArgumentException::class.java) { open().saveVideoProgress("book-a", "chapter-1", 1, 10) }
+    assertThrows(IllegalArgumentException::class.java) { open().videoSource("book-a") }
+    assertEquals(before, open().exportState())
+  }
+
+  @Test fun theOldSingleLocationIsKeptAndRemovingOneOnlyForgetsItsOwnItems() {
+    seedVideos()
+    val library = open()
+    val listed = library.library().getJSONArray("locations")
+    assertEquals(1, listed.length())
+    assertEquals("Internal storage/Movies", listed.getJSONObject(0).getString("path"))
+    assertEquals(1, listed.getJSONObject(0).getInt("items"))
+    val books = library.books()
+    assertEquals("Internal storage/Movies", books.getJSONObject(2).getString("location"))
+    assertFalse(books.getJSONObject(3).has("location"))
+    assertThrows(IllegalArgumentException::class.java) { library.removeLocation("Internal storage/Other") }
+    library.removeLocation("Internal storage/Movies")
+    val reopened = open()
+    assertFalse(reopened.library().getBoolean("configured"))
+    assertThrows(IllegalArgumentException::class.java) { reopened.book("film") }
+    assertEquals("card", reopened.book("card").getString("id"))
+    assertEquals("Book A", reopened.book("book-a").getString("title"))
+  }
+
+  @Test fun oneUnreachableLocationIsReportedAndKeepsItsItems() {
+    seedVideos()
+    open().saveVideoProgress("film", "track-film", 5000, 60000)
+    // Robolectric has no storage provider, so the location cannot be read.
+    val result = open().rescan()
+    assertFalse(result.getJSONArray("locations").getJSONObject(0).getBoolean("connected"))
+    val film = (0 until result.getJSONArray("books").length()).map { result.getJSONArray("books").getJSONObject(it) }
+      .first { it.getString("id") == "film" }
+    assertFalse(film.getBoolean("available"))
+    assertTrue(film.getBoolean("disconnected"))
+    assertEquals(5000, film.getJSONObject("position").getLong("offsetMs"))
+  }
+
   @Test fun reorderNeverChangesSavedTrackIdentity() {
     val library = open()
     library.checkpoint("book-a", "chapter-2", 9200)

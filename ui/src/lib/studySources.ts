@@ -73,7 +73,7 @@ export function studySourceFromLink(source: string): {
 export function studyMediaKind(path: string): "audio" | "video" | null {
   const extension = path.split(".").at(-1)?.toLowerCase() ?? "";
   return ["mp3", "wav", "ogg", "m4a", "aac", "flac", "opus", "oga", "weba"].includes(extension) ? "audio"
-    : ["mp4", "webm", "mov", "m4v", "ogv", "mkv", "avi"].includes(extension) ? "video" : null;
+    : ["mp4", "webm", "mov", "m4v", "ogv", "mkv", "avi", "flv", "wmv", "mpg", "mpeg", "3gp"].includes(extension) ? "video" : null;
 }
 
 export function finiteStudyProgress(position: number, total: number, label = "", anchor = ""): StudyProgress {

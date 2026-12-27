@@ -259,7 +259,9 @@
     updateSeekable();
     if (!resumed) {
       try {
-        media.currentTime = Number.isFinite(media.duration) && media.duration > 0 ? Math.min(resumePosition, media.duration) : resumePosition;
+        // A finished item starts over instead of ending again at once.
+        const finished = Number.isFinite(media.duration) && media.duration > 0 && resumePosition >= media.duration - 3;
+        media.currentTime = finished ? 0 : resumePosition;
         resumed = true;
         if (resumeFailed) { resumeFailed = false; error = ""; }
       } catch (cause) {
@@ -323,7 +325,9 @@
   function mediaError() {
     playing = false; seekable = false;
     onPlayback(false);
-    error = "The media could not be played. Check that the asset exists or the URL points directly to a supported audio/video file.";
+    error = media?.error && [3, 4].includes(media.error.code) && resolveMedia
+      ? "This file could not be played. It may be damaged, or its codec may be missing. On Linux, install your distribution's gst-libav and gst-plugins packages, then reopen it."
+      : "The media could not be played. Check that the asset exists or the URL points directly to a supported audio/video file.";
   }
   async function startFromBeginning() {
     if (!media) return;

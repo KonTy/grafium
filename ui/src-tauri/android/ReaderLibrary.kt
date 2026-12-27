@@ -44,6 +44,39 @@ internal object ReaderPolicy {
     else if (notificationPermissionGranted(context)) "granted"
     else "prompt"
   val audioExtensions = setOf("mp3", "m4a", "m4b", "aac", "ogg", "opus", "flac", "wav")
+  /** Matches the desktop list in private_reader/source.rs. Formats this device
+   *  cannot decode are still listed; the player offers another app for them. */
+  private val videoExtensions = setOf("mp4", "m4v", "webm", "ogv", "ogm", "mov", "mkv", "avi", "divx", "flv", "f4v",
+    "wmv", "asf", "mpg", "mpeg", "vob", "ts", "mts", "m2ts", "3gp", "3g2")
+  fun mediaKind(name: String, size: Long): String? {
+    val extension = name.substringAfterLast('.', "").lowercase()
+    return when {
+      extension == "epub" -> "epub"
+      extension in audioExtensions -> "audio"
+      // `.ts` is also TypeScript; recordings are far larger than source files.
+      extension == "ts" && size < 1024 * 1024 -> null
+      extension in videoExtensions -> "video"
+      else -> null
+    }
+  }
+  /** A readable, unique name for a picked folder: "Internal storage/Movies". */
+  fun locationPath(documentId: String): String {
+    val volume = documentId.substringBefore(':')
+    val folder = documentId.substringAfter(':', "").trim('/')
+    val root = if (volume == "primary") "Internal storage" else "External storage $volume"
+    return if (folder.isEmpty()) root else "$root/$folder"
+  }
+  fun locationsOverlap(first: String, second: String): Boolean {
+    val a = locationPath(first) + "/"
+    val b = locationPath(second) + "/"
+    return a.startsWith(b) || b.startsWith(a)
+  }
+  fun videoTime(ms: Long): String {
+    val seconds = ms / 1000
+    val tail = "%02d".format(java.util.Locale.ROOT, seconds % 60)
+    val minutes = seconds / 60 % 60
+    return if (seconds >= 3600) "${seconds / 3600}:${"%02d".format(java.util.Locale.ROOT, minutes)}:$tail" else "$minutes:$tail"
+  }
   fun normalizeLink(kind: String, value: String): String {
     require(kind in setOf("audio", "video", "youtube") && value.length <= 8192 &&
       value.none { it.isISOControl() || it.isWhitespace() } && !value.contains('\\')) { "INVALID_LIBRARY_LINK" }
@@ -98,7 +131,7 @@ internal object ReaderPolicy {
       mediaPosition(book.getJSONObject("position"))
       val marks = book.getJSONArray("bookmarks")
       for (i in 0 until marks.length()) mediaPosition(marks.getJSONObject(i).getJSONObject("position"))
-    } else require(book.getString("kind") in setOf("audio", "epub")) { "UNSUPPORTED_LOCAL_LIBRARY_KIND" }
+    } else require(book.getString("kind") in setOf("audio", "epub", "video")) { "UNSUPPORTED_LOCAL_LIBRARY_KIND" }
   }
 
   fun libraryVersion(document: JSONObject) {
@@ -179,8 +212,13 @@ internal class ReaderLibrary private constructor(private val context: Context) {
   @Synchronized fun books(): JSONArray {
     val result = JSONArray()
     val books = data.getJSONArray("books")
+    val paths = trees().associateWith { ReaderPolicy.locationPath(treeDocument(it)) }
     for (i in 0 until books.length()) {
       val book = JSONObject(books.getJSONObject(i).toString())
+      paths[book.optString("tree")]?.let { path ->
+        book.put("location", path)
+        if (!book.optBoolean("available") && locationErrors().has(book.getString("tree"))) book.put("disconnected", true).remove("error")
+      }
       book.remove("documentId")
       book.remove("tree")
       book.remove("bindingId")
@@ -199,8 +237,54 @@ internal class ReaderLibrary private constructor(private val context: Context) {
   }
 
   @Synchronized fun library(): JSONObject = JSONObject().put("books", books())
-    .put("configured", data.has("tree")).put("locationLabel", data.optString("locationLabel", ""))
-    .put("error", data.optString("error", ""))
+    .put("configured", trees().isNotEmpty()).put("locationLabel", data.optString("locationLabel", ""))
+    .put("locations", locations()).put("error", data.optString("error", ""))
+
+  /** Picked folders. `tree` alone is the single location of older versions. */
+  private fun trees(): List<String> {
+    val saved = data.optJSONArray("locations") ?: return listOf(data.optString("tree")).filter { it.isNotEmpty() }
+    return (0 until saved.length()).map { saved.getString(it) }
+  }
+  private fun setTrees(trees: List<String>) {
+    data.put("locations", JSONArray(trees))
+    data.remove("tree")
+    data.remove("locationLabel")
+    trees.firstOrNull()?.let {
+      data.put("tree", it).put("locationLabel", ReaderPolicy.locationPath(treeDocument(it)))
+    }
+  }
+  private fun treeDocument(tree: String): String = DocumentsContract.getTreeDocumentId(Uri.parse(tree))
+  private fun locationErrors(): JSONObject = data.optJSONObject("locationErrors") ?: JSONObject()
+
+  private fun locations(): JSONArray {
+    val books = data.getJSONArray("books")
+    val errors = locationErrors()
+    return JSONArray(trees().map { tree ->
+      val location = JSONObject().put("path", ReaderPolicy.locationPath(treeDocument(tree)))
+        .put("connected", !errors.has(tree))
+        .put("items", (0 until books.length()).count { books.getJSONObject(it).optString("tree") == tree })
+      if (errors.has(tree)) location.put("reason", when (errors.getString(tree)) {
+        "READ_GRANT_MISSING" -> "Access was revoked. Add this folder again to restore it."
+        "LIBRARY_LIMIT" -> "This folder has too many files. Choose a smaller one."
+        else -> "Not connected"
+      })
+      location
+    })
+  }
+
+  /** Forget a location with its items' history, as on desktop; files are untouched. */
+  @Synchronized fun removeLocation(path: String): JSONObject {
+    val tree = trees().find { ReaderPolicy.locationPath(treeDocument(it)) == path }
+      ?: throw IllegalArgumentException("UNKNOWN_LOCATION")
+    setTrees(trees() - tree)
+    locationErrors().remove(tree)
+    val books = data.getJSONArray("books")
+    for (i in books.length() - 1 downTo 0) if (books.getJSONObject(i).optString("tree") == tree) books.remove(i)
+    save()
+    try { context.contentResolver.releasePersistableUriPermission(Uri.parse(tree), android.content.Intent.FLAG_GRANT_READ_URI_PERMISSION) }
+    catch (_: SecurityException) { /* The system may already have revoked it. */ }
+    return library()
+  }
 
   @Synchronized fun setFavorite(bookId: String, favorite: Boolean): JSONObject {
     mutableBook(bookId).put("favorite", favorite)
@@ -292,8 +376,14 @@ internal class ReaderLibrary private constructor(private val context: Context) {
     require(context.contentResolver.persistedUriPermissions.any { it.uri == uri && it.isReadPermission }) {
       "READ_GRANT_MISSING: select the library again"
     }
-    data.put("tree", uri.toString())
-    data.put("locationLabel", DocumentsContract.getTreeDocumentId(uri).substringAfter(':').ifEmpty { "Local storage" })
+    val tree = uri.toString()
+    if (tree !in trees()) {
+      val document = DocumentsContract.getTreeDocumentId(uri)
+      trees().map { treeDocument(it) }.find { ReaderPolicy.locationsOverlap(it, document) }?.let {
+        throw IllegalArgumentException("LOCATION_OVERLAPS: that folder overlaps ${ReaderPolicy.locationPath(it)}. Choose another folder, or remove that location first.")
+      }
+      setTrees(trees() + tree)
+    }
     data.remove("error")
     save()
   }
@@ -315,89 +405,116 @@ internal class ReaderLibrary private constructor(private val context: Context) {
     } ?: throw IllegalStateException("SOURCE_MISSING: provider returned no directory")
   }
 
-  /** Build outside the lock; checkpoints must not wait on provider traversal. */
+  /** Build outside the lock; checkpoints must not wait on provider traversal.
+   *  One missing SD card must not hide the other locations. */
   fun rescan(): JSONObject {
-    val treeString = synchronized(this) { data.optString("tree") }
-    require(treeString.isNotEmpty()) { "LOCATION_REQUIRED: select a local library" }
+    val scanned = synchronized(this) { trees() }
+    val found = LinkedHashMap<String, JSONObject>()
+    val errors = JSONObject()
+    for (tree in scanned) {
+      try { found.putAll(scan(tree)) }
+      catch (error: Exception) {
+        val code = error.message?.substringBefore(":").orEmpty()
+        errors.put(tree, if (Regex("[A-Z_]+").matches(code)) code
+          else if (error is SecurityException) "READ_GRANT_MISSING" else "SOURCE_UNAVAILABLE")
+      }
+    }
+    synchronized(this) {
+      require(trees() == scanned) { "LOCATION_CHANGED: scan again" }
+      val old = data.getJSONArray("books")
+      val merged = JSONArray()
+      for (i in 0 until old.length()) {
+        val previous = old.getJSONObject(i)
+        if (previous.has("sourceUrl")) { merged.put(previous); continue }
+        val bindingId = previous.optString("bindingId", previous.getString("id"))
+        val fresh = found.remove(bindingId)
+        if (fresh == null) {
+          previous.put("available", false)
+          if (errors.has(previous.optString("tree"))) previous.remove("error")
+          else previous.put("error", "SOURCE_MISSING: rescan or explicitly relink")
+          merged.put(previous)
+        } else {
+          fresh.put("id", previous.getString("id")).put("bindingId", bindingId)
+          fresh.put("position", previous.getJSONObject("position")).put("bookmarks", previous.getJSONArray("bookmarks"))
+          for (field in listOf("favorite", "lastUsedAt", "progress")) if (previous.has(field)) fresh.put(field, previous.get(field))
+          if (previous.has("order")) applyOrder(fresh, previous.getJSONArray("order"))
+          val trackId = fresh.getJSONObject("position").optString("trackId")
+          // A video is one file, so there is no other chapter to confuse it with.
+          if (fresh.getString("kind") != "video" && trackId.isNotEmpty() && !hasTrack(fresh, trackId))
+            fresh.put("error", "SAVED_TRACK_MISSING_OR_REPLACED: choose a track explicitly; history is retained")
+          merged.put(fresh)
+        }
+      }
+      val excluded = data.optJSONArray("excluded") ?: JSONArray()
+      val excludedIds = (0 until excluded.length()).map { excluded.getString(it) }.toSet()
+      found.values.filter { it.getString("id") !in excludedIds }.forEach { ReaderPolicy.libraryMetadata(it); merged.put(it) }
+      data.put("books", merged).put("locationErrors", errors).remove("error")
+      save()
+      return library()
+    }
+  }
+
+  private fun scan(treeString: String): Map<String, JSONObject> {
     val tree = Uri.parse(treeString)
     ReaderPolicy.validateProvider(context, tree)
-    try {
-      require(context.contentResolver.persistedUriPermissions.any { it.uri == tree && it.isReadPermission }) {
-        "READ_GRANT_MISSING: relink the library location"
-      }
-      val found = LinkedHashMap<String, JSONObject>()
-      var count = 0
-      val visited = HashSet<String>()
-      fun walk(parent: String, path: String, audioRoot: Pair<String, String>?, depth: Int) {
-        require(depth <= 32) { "LIBRARY_LIMIT: directory nesting exceeds 32" }
-        require(visited.add(parent)) { "INVALID_SOURCE: provider directory cycle" }
-        for (doc in children(tree, parent)) {
-          require(++count <= 10000) { "LIBRARY_LIMIT: more than 10000 documents" }
-          val relative = if (path.isEmpty()) doc.name else "$path/${doc.name}"
-          if (doc.mime == DocumentsContract.Document.MIME_TYPE_DIR) {
-            val disc = Regex("(?i)(disc|disk|cd)[ ._-]*\\d+").matches(doc.name)
-            walk(doc.id, relative, if (disc && audioRoot != null) audioRoot else (doc.id to doc.name), depth + 1)
-            continue
-          }
-          val extension = doc.name.substringAfterLast('.', "").lowercase()
-          val kind = if (extension == "epub") "epub" else if (extension in ReaderPolicy.audioExtensions) "audio" else continue
-          val rootId = if (kind == "audio") audioRoot?.first ?: doc.id else doc.id
-          val title = if (kind == "audio") audioRoot?.second ?: doc.name.substringBeforeLast('.') else doc.name.substringBeforeLast('.')
-          val id = ReaderPolicy.stableId("$treeString|$kind|$rootId")
-          val book = found.getOrPut(id) { JSONObject().put("id", id).put("title", title).put("kind", kind)
-            .put("available", true).put("tree", treeString).put("documentId", doc.id)
-            .put("tracks", JSONArray()).put("position", JSONObject().put("offsetMs", 0))
-            .put("bookmarks", JSONArray()) }
-          val trackId = ReaderPolicy.stableId("$treeString|${doc.id}|${doc.size}|${doc.modified}")
-          book.getJSONArray("tracks").put(JSONObject().put("id", trackId).put("title", doc.name)
-            .put("relativePath", relative).put("documentId", doc.id).put("size", doc.size).put("modified", doc.modified))
-        }
-      }
-      walk(DocumentsContract.getTreeDocumentId(tree), "", null, 0)
-      synchronized(this) {
-        require(data.optString("tree") == treeString) { "LOCATION_CHANGED: scan again" }
-        val old = data.getJSONArray("books")
-        val merged = JSONArray()
-        for (i in 0 until old.length()) {
-          val previous = old.getJSONObject(i)
-          if (previous.has("sourceUrl")) { merged.put(previous); continue }
-          val bindingId = previous.optString("bindingId", previous.getString("id"))
-          val fresh = found.remove(bindingId)
-          if (fresh == null) {
-            previous.put("available", false).put("error", "SOURCE_MISSING: rescan or explicitly relink")
-            merged.put(previous)
-          } else {
-            fresh.put("id", previous.getString("id")).put("bindingId", bindingId)
-            fresh.put("position", previous.getJSONObject("position")).put("bookmarks", previous.getJSONArray("bookmarks"))
-            for (field in listOf("favorite", "lastUsedAt", "progress")) if (previous.has(field)) fresh.put(field, previous.get(field))
-            if (previous.has("order")) applyOrder(fresh, previous.getJSONArray("order"))
-            val trackId = fresh.getJSONObject("position").optString("trackId")
-            if (trackId.isNotEmpty() && !hasTrack(fresh, trackId))
-              fresh.put("error", "SAVED_TRACK_MISSING_OR_REPLACED: choose a track explicitly; history is retained")
-            merged.put(fresh)
-          }
-        }
-        val excluded = data.optJSONArray("excluded") ?: JSONArray()
-        val excludedIds = (0 until excluded.length()).map { excluded.getString(it) }.toSet()
-        found.values.filter { it.getString("id") !in excludedIds }.forEach { ReaderPolicy.libraryMetadata(it); merged.put(it) }
-        data.put("books", merged).remove("error")
-        save()
-        return library()
-      }
-    } catch (error: Exception) {
-      synchronized(this) {
-        val code = error.message?.substringBefore(":").orEmpty()
-        data.put("error", if (Regex("[A-Z_]+").matches(code)) code
-          else if (error is SecurityException) "READ_GRANT_MISSING" else "SOURCE_UNAVAILABLE")
-        val books = data.getJSONArray("books")
-        for (i in 0 until books.length()) {
-          val book = books.getJSONObject(i)
-          if (!book.has("sourceUrl")) book.put("available", false)
-        }
-        save()
-      }
-      throw error
+    require(context.contentResolver.persistedUriPermissions.any { it.uri == tree && it.isReadPermission }) {
+      "READ_GRANT_MISSING: relink the library location"
     }
+    val found = LinkedHashMap<String, JSONObject>()
+    var count = 0
+    val visited = HashSet<String>()
+    fun walk(parent: String, path: String, audioRoot: Pair<String, String>?, depth: Int) {
+      require(depth <= 32) { "LIBRARY_LIMIT: directory nesting exceeds 32" }
+      require(visited.add(parent)) { "INVALID_SOURCE: provider directory cycle" }
+      for (doc in children(tree, parent)) {
+        require(++count <= 10000) { "LIBRARY_LIMIT: more than 10000 documents" }
+        val relative = if (path.isEmpty()) doc.name else "$path/${doc.name}"
+        if (doc.mime == DocumentsContract.Document.MIME_TYPE_DIR) {
+          val disc = Regex("(?i)(disc|disk|cd)[ ._-]*\\d+").matches(doc.name)
+          walk(doc.id, relative, if (disc && audioRoot != null) audioRoot else (doc.id to doc.name), depth + 1)
+          continue
+        }
+        val kind = ReaderPolicy.mediaKind(doc.name, doc.size) ?: continue
+        val rootId = if (kind == "audio") audioRoot?.first ?: doc.id else doc.id
+        val title = if (kind == "audio") audioRoot?.second ?: doc.name.substringBeforeLast('.') else doc.name.substringBeforeLast('.')
+        val id = ReaderPolicy.stableId("$treeString|$kind|$rootId")
+        val book = found.getOrPut(id) { JSONObject().put("id", id).put("title", title).put("kind", kind)
+          .put("available", true).put("tree", treeString).put("documentId", doc.id)
+          .put("tracks", JSONArray()).put("position", JSONObject().put("offsetMs", 0))
+          .put("bookmarks", JSONArray()) }
+        val trackId = ReaderPolicy.stableId("$treeString|${doc.id}|${doc.size}|${doc.modified}")
+        book.getJSONArray("tracks").put(JSONObject().put("id", trackId).put("title", doc.name)
+          .put("relativePath", relative).put("documentId", doc.id).put("size", doc.size).put("modified", doc.modified))
+      }
+    }
+    walk(DocumentsContract.getTreeDocumentId(tree), "", null, 0)
+    return found
+  }
+
+  internal class VideoSource(val bookId: String, val title: String, val trackId: String, val uri: Uri, val offsetMs: Long)
+
+  @Synchronized fun videoSource(bookId: String): VideoSource {
+    val book = mutableBook(bookId)
+    require(book.getString("kind") == "video" && !book.has("sourceUrl")) { "LOCAL_VIDEO_REQUIRED" }
+    val track = book.getJSONArray("tracks").getJSONObject(0).getString("id")
+    val uri = resource(bookId, track)
+    val offset = book.getJSONObject("position").optLong("offsetMs", 0)
+    val total = (book.optJSONObject("progress")?.optDouble("total", 0.0) ?: 0.0) * 1000
+    // A finished video starts over instead of ending again at once.
+    return VideoSource(bookId, book.getString("title"), track, uri, if (total > 0 && offset >= total - 3000) 0 else offset)
+  }
+
+  @Synchronized fun saveVideoProgress(bookId: String, trackId: String, offsetMs: Long, durationMs: Long) {
+    require(offsetMs >= 0 && durationMs >= 0) { "INVALID_POSITION" }
+    val book = mutableBook(bookId)
+    require(book.getString("kind") == "video" && !book.has("sourceUrl")) { "LOCAL_VIDEO_REQUIRED" }
+    val offset = if (durationMs > 0) offsetMs.coerceAtMost(durationMs) else offsetMs
+    book.put("position", JSONObject().put("trackId", trackId).put("offsetMs", offset))
+      .put("lastUsedAt", System.currentTimeMillis())
+      .put("progress", ReaderPolicy.progress(JSONObject().put("position", offset / 1000.0).put("total", durationMs / 1000.0)
+        .put("anchor", "").put("label", ReaderPolicy.videoTime(offset) +
+          if (durationMs > 0) " / ${ReaderPolicy.videoTime(durationMs)}" else "")))
+    save()
   }
 
   private fun hasTrack(book: JSONObject, id: String): Boolean {

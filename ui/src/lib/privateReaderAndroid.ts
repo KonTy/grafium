@@ -1,5 +1,5 @@
 import { isBookLocation, type BookLocation } from "./bookLocations";
-import type { ReaderBook, ReaderPosition, ReaderSnapshot } from "./privateReader";
+import type { ReaderBook, ReaderLocation, ReaderPosition, ReaderSnapshot } from "./privateReader";
 
 declare global {
   interface Window { PrivateReaderBridge?: { request(json: string): void } }
@@ -22,7 +22,7 @@ export interface ReaderVolumeCapabilities {
 
 export function androidReaderRequest<T>(command: string, args: Record<string, unknown> = {}): Promise<T> {
   const rateKey = command === "setPlaybackRate" ? "rate"
-    : (command === "play" || command === "narrationStart") && "playbackRate" in args ? "playbackRate" : null;
+    : ["play", "playVideo", "narrationStart"].includes(command) && "playbackRate" in args ? "playbackRate" : null;
   if (rateKey && (typeof args[rateKey] !== "number" || !Number.isFinite(args[rateKey])
     || (args[rateKey] as number) < 0.5 || (args[rateKey] as number) > 4))
     return Promise.reject(new Error("INVALID_PLAYBACK_RATE: expected a finite number from 0.5 to 4"));
@@ -68,12 +68,16 @@ function normalizeBook(book: ReaderBook): ReaderBook {
     })),
   };
 }
+export interface AndroidReaderSnapshot { configured: boolean; locationLabel: string; locations?: ReaderLocation[]; books: ReaderBook[]; error?: string }
+export function androidReaderSnapshot(result: AndroidReaderSnapshot): ReaderSnapshot {
+  return { libraryPath: result.configured ? result.locationLabel || "Android local library" : null,
+    ...(result.locations ? { locations: result.locations } : {}),
+    books: result.books.map(normalizeBook), ...(result.error ? { error: result.error } : {}) };
+}
 export async function androidPrivateCommand<T>(command: string, args: Record<string, unknown> = {}): Promise<T> {
   if (command === "snapshot" || command === "rescan") {
-    const result = await androidReaderRequest<{ configured: boolean; locationLabel: string; books: ReaderBook[]; error?: string }>(command === "snapshot" ? "library" : "rescan");
     // Unavailable records still render even if the provider is disconnected.
-    return { libraryPath: result.configured ? result.locationLabel || "Android local library" : null,
-      books: result.books.map(normalizeBook), ...(result.error ? { error: result.error } : {}) } as ReaderSnapshot as T;
+    return androidReaderSnapshot(await androidReaderRequest<AndroidReaderSnapshot>(command === "snapshot" ? "library" : "rescan")) as T;
   }
   if (command === "read_epub") {
     const { base64 } = await androidReaderRequest<{ base64: string }>("readEpub", args);
