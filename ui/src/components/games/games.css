@@ -147,7 +147,18 @@ main:has(.games .game-stats) { overscroll-behavior: none; }
 .games .porter-hero { width: min(80%, 216px); image-rendering: pixelated; }
 .games .porter-panel { background: #000; border-color: #a0a0a040; }
 .games .porter-panel svg { shape-rendering: crispEdges; }
-.games .porter-board { display: block; width: min(100%, (100dvh - 440px) * var(--ratio)); margin: auto; touch-action: none; user-select: none; cursor: pointer; }
+.games .porter-board { display: block; width: min(100%, (100dvh - 500px) * var(--ratio)); margin: auto; touch-action: none; user-select: none; cursor: pointer; }
+.games .porter-title { text-align: center; margin-bottom: 8px; }
+.games .porter-title h3 { margin: 0; font-size: 26px; line-height: 1.2; color: #ffff30; }
+.games .porter-title p { margin: 2px 0 0; font-size: 12px; color: var(--arcade-muted); }
+.games .porter-finder { max-width: 520px; margin: 26px auto 0; text-align: left; }
+.games .porter-finder label { display: flex; flex-direction: column; gap: 6px; font-weight: 700; }
+.games .porter-finder input { font: inherit; font-weight: 400; min-height: 44px; padding: 8px 12px; color: var(--arcade-ink); background: #ffffff12; border: 1px solid #ffffff30; border-radius: 12px; }
+.games .porter-finder ul { list-style: none; margin: 0; padding: 0; max-height: 340px; overflow-y: auto; }
+.games .porter-finder li button { display: grid; width: 100%; gap: 2px; padding: 10px 12px; text-align: left; color: var(--arcade-ink); background: transparent; border: 0; border-top: 1px solid #ffffff18; cursor: pointer; }
+.games .porter-finder li button:hover { background: #ffffff12; }
+.games .porter-finder li strong { color: #ffff30; }
+.games .porter-finder li span, .games .porter-finder li small { font-size: 12px; color: var(--arcade-muted); }
 .games .porter-energy { display: flex; align-items: center; gap: 10px; margin-top: 10px; font-size: 12px; font-weight: 700; color: #ffee33; }
 .games .porter-energy > div { flex: 1; height: 12px; background: #ffffff14; }
 .games .porter-energy i { display: block; height: 100%; background: #55ffff; }

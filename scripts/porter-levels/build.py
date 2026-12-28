@@ -7,6 +7,9 @@ SOURCE_DIR holds, extracted into folders of the same name, the archives
 microban, microban2-4, sasquatch and sasquatch2-12 from http://sokobano.de/sets/
 and, from google-deepmind/boxoban-levels, hard/000-003.txt as h0-h3.txt and
 medium/train/000-005.txt as d0-d5.txt. Needs g++ with C++20.
+
+Room names and the Adventure course in ui/src/lib/porter.ts follow from this file:
+a different set of maps renames rooms that players have shared.
 """
 import collections
 import math

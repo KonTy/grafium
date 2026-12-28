@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { flushSync, mount, unmount } from "svelte";
 import Games from "./Games.svelte";
-import { enterRoom, MICROBAN, PORTER_MAPS, porterRoom, stepPorter, walkTo } from "../lib/porter";
+import { COURSE, enterRoom, mapName, MICROBAN, PORTER_MAPS, porterRoom, stepPorter, walkTo } from "../lib/porter";
 import { adventurePattern, nBackTrials, patternQuestion } from "../lib/memoryGames";
 import type { GameRecords } from "../lib/games";
 
@@ -430,7 +430,7 @@ describe("Games catalog integrated flows", () => {
     for (const direction of room.solution) key(arrow(direction));
     expect(document.body.textContent).toContain("Room cleared!");
     click("Next room");
-    expect(document.querySelector(".game-stats")?.textContent).toContain("Room2 / 155");
+    expect(document.querySelector(".porter-title")?.textContent).toContain("Room 2 of 146");
     await vi.waitFor(() => expect(saved["porter-microban"]).toBeGreaterThan(room.pushes * 10));
     expect(saved["porter-adventure"]).toBeUndefined();
   });
@@ -438,7 +438,7 @@ describe("Games catalog integrated flows", () => {
   it("lowers Tbilisi Porter once per abandoned room and shows a paid hint", async () => {
     localStorage.setItem("grafium.games.adventure.porter", "6");
     await open("Tbilisi Porter");
-    click("Start Adventure");
+    click("Random"); click("Start Random");
     const stats = () => document.querySelector(".game-stats")!.textContent!;
     expect(stats()).toContain("Level5.0");
     click("Skip");
@@ -451,7 +451,7 @@ describe("Games catalog integrated flows", () => {
 
   it("moves Tbilisi Porter up after a clear, leaps on request and does not repeat solved rooms", async () => {
     await open("Tbilisi Porter");
-    click("Start Adventure");
+    click("Random"); click("Start Random");
     const root = document.querySelector<HTMLDivElement>('[aria-label="Tbilisi Porter controls"]')!;
     const stats = () => document.querySelector(".game-stats")!.textContent!;
     const first = PORTER_MAPS.find(map => map.level === 1)!;
@@ -463,6 +463,48 @@ describe("Games catalog integrated flows", () => {
     click("Too easy, +3 levels");
     expect(stats()).toContain("Level5.0");
     expect(JSON.parse(localStorage.getItem("grafium.games.porter.solved")!)).toEqual([first.id]);
+  });
+
+  it("plays the same Adventure rooms in order, remembers the place and replays any room by name", async () => {
+    await open("Tbilisi Porter");
+    const root = document.querySelector<HTMLDivElement>('[aria-label="Tbilisi Porter controls"]')!;
+    const solve = (map: typeof COURSE[number]) => {
+      for (const direction of porterRoom(map).solution) {
+        root.dispatchEvent(new KeyboardEvent("keydown", { key: `Arrow${direction[0].toUpperCase()}${direction.slice(1)}`, bubbles: true, cancelable: true })); flushSync();
+      }
+      expect(document.body.textContent).toContain("Room cleared!");
+    };
+    const title = () => document.querySelector(".porter-title")!.textContent!;
+    click("Start Adventure");
+    expect(title()).toContain(mapName(COURSE[0])); expect(title()).toContain("Room 1 of 232");
+    solve(COURSE[0]);
+    expect(title()).toContain(mapName(COURSE[0]));
+    const moves = porterRoom(COURSE[0]).solution.length;
+    expect(title()).toContain(`Your best ${moves} moves`);
+    const score = () => [...document.querySelectorAll(".game-stats div")].find(item => item.textContent!.startsWith("Score"))!.textContent;
+    const earned = score();
+    click("Play again"); solve(COURSE[0]);
+    expect(score()).toBe(earned);
+    click("Next room"); expect(title()).toContain(mapName(COURSE[1]));
+    click("Finish"); click("Change mode");
+    expect(button("Continue at room 2")).toBeDefined();
+    await vi.waitFor(() => expect(saved["porter-course"]).toBeGreaterThan(0));
+    expect(saved["porter-adventure"]).toBeUndefined();
+
+    const rooms = () => [...document.querySelectorAll<HTMLButtonElement>(".porter-finder li button")];
+    expect(rooms().map(item => item.querySelector("strong")!.textContent)).toEqual([mapName(COURSE[1]), mapName(COURSE[0])]);
+    const input = document.querySelector<HTMLInputElement>(".porter-finder input")!;
+    const target = COURSE[50];
+    input.value = mapName(target).slice(1).toLowerCase(); input.dispatchEvent(new Event("input", { bubbles: true })); flushSync();
+    expect(rooms()).toHaveLength(1);
+    rooms()[0].click(); flushSync();
+    expect(title()).toContain(mapName(target)); expect(title()).toContain("Adventure room 51");
+    const before = { ...saved };
+    solve(target);
+    expect(saved).toEqual(before);
+    click("Rooms");
+    expect(button("Continue at room 2")).toBeDefined();
+    expect(rooms()[0].textContent).toContain(`Best ${porterRoom(target).solution.length} moves`);
   });
 
   it("grows one bonus fruit per chest put in place in Tbilisi Porter and pays for it once", async () => {
@@ -477,7 +519,7 @@ describe("Games catalog integrated flows", () => {
       const [x, y] = document.querySelector(selector)!.getAttribute("style")!.match(/\d+/g)!.map(Number);
       return y / 17 * cols + x / 20;
     };
-    const score = () => Number(document.querySelectorAll(".game-stats strong")[1].textContent);
+    const score = () => Number([...document.querySelectorAll(".game-stats div")].find(item => item.textContent!.startsWith("Score"))!.querySelector("strong")!.textContent);
     for (const map of MICROBAN) {
       const room = porterRoom(map);
       let state = enterRoom(room);

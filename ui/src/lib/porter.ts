@@ -86,6 +86,51 @@ export function mapCredit({ id }: PorterMap): string {
   return number ? `${SETS[id[0]]} ${set.slice(1)} #${number} by David W. Skinner` : `Boxoban ${id[0] === "h" ? "hard" : "medium"} #${id.slice(1)} by DeepMind`;
 }
 
+const ADJECTIVES = ("Amber Ancient Blue Brave Bright Calm Clever Copper Crimson Crooked Curious Dancing Dusty Early Emerald Faithful Foggy "
+  + "Forgotten Frosty Gentle Golden Grand Happy Hidden Honest Humble Hungry Jolly Lazy Little Lonely Lucky Merry Midnight Misty Noble Old "
+  + "Patient Proud Quiet Restless Rusty Secret Silver Sleepy Stubborn Sunny Velvet Wandering Wild").split(" ");
+const NOUNS = ("Balcony Bakery Bathhouse Bazaar Bell Boulder Bridge Caravan Castle Cellar Chapel Churchkhela Citadel Courtyard Duduk Eagle Falcon "
+  + "Fig Fortress Fountain Funicular Garden Goat Grapevine Harvest Horseman Khachapuri Khinkali Lantern Lari Mill Monastery Mountain Mulberry "
+  + "Narikala Orchard Persimmon Pomegranate Quince River Saddle Shepherd Staircase Sulphur Supra Tamada Tower Vineyard Walnut Wolf").split(" ");
+/** Players share rooms by name, so changing the words or the set of maps would send them to different rooms. */
+const NAMES = new Map(PORTER_MAPS.map(map => map.id).sort().map((id, i) => {
+  const pair = i * 1009 % (ADJECTIVES.length * NOUNS.length);
+  return [id, `${ADJECTIVES[pair % ADJECTIVES.length]} ${NOUNS[Math.floor(pair / ADJECTIVES.length)]}`];
+}));
+export const mapName = ({ id }: PorterMap): string => NAMES.get(id)!;
+
+const COURSE_ROOMS = 10;
+const pushCount = ({ solution }: PorterMap) => solution.match(/..[urdl]./g)!.reduce((sum, run) => sum + parseInt(run[3], 36), 0);
+/** The Adventure course: the same rooms in the same order for everyone, ten from each level, shortest solution first. */
+export const COURSE: readonly PorterMap[] = [...new Set(PORTER_MAPS.map(map => map.level))].sort((a, b) => a - b)
+  .flatMap(level => PORTER_MAPS.filter(map => map.level === level).slice(0, COURSE_ROOMS).sort((a, b) => pushCount(a) - pushCount(b)));
+const COURSE_NUMBERS = new Map(COURSE.map((map, i) => [map.id, i + 1]));
+export const courseNumber = ({ id }: PorterMap): number | undefined => COURSE_NUMBERS.get(id);
+
+/** Maps whose name, author or number contains every word. An exact Adventure room number comes first. */
+export function findMaps(query: string): PorterMap[] {
+  const words = query.toLowerCase().split(/\s+/).filter(Boolean);
+  const number = Number(query.trim().replace(/^room\s+/i, ""));
+  const matches = PORTER_MAPS.filter(map => {
+    const text = `${mapName(map)} ${mapCredit(map)}`.toLowerCase();
+    return words.every(word => text.includes(word));
+  });
+  const room = COURSE[number - 1];
+  return room ? [room, ...matches.filter(map => map !== room)] : matches;
+}
+
+/** Repeatable randomness, so a replayed or shared room is the same for everyone. */
+export function seededRandom(seed: string): () => number {
+  let state = 2166136261;
+  for (const character of seed) state = Math.imul(state ^ character.charCodeAt(0), 16777619);
+  return () => {
+    state = state + 0x6d2b79f5 | 0;
+    let value = Math.imul(state ^ state >>> 15, 1 | state);
+    value = value + Math.imul(value ^ value >>> 7, 61 | value) ^ value;
+    return ((value ^ value >>> 14) >>> 0) / 4294967296;
+  };
+}
+
 /** A random map from the nearest level that still has unplayed ones; everything reopens once all are played. */
 export function chooseMap(level: number, played: ReadonlySet<string>, random = Math.random): PorterMap {
   const fresh = PORTER_MAPS.filter(map => !played.has(map.id)), pool = fresh.length ? fresh : PORTER_MAPS;
@@ -96,7 +141,7 @@ export function chooseMap(level: number, played: ReadonlySet<string>, random = M
 }
 
 const PUSH_DIRECTIONS: Record<string, Direction> = { u: "up", r: "right", d: "down", l: "left" };
-export function porterRoom({ level, cols, map, solution: packed }: PorterMap, random = Math.random): PorterRoom {
+export function porterRoom({ id, level, cols, map, solution: packed }: PorterMap, random = seededRandom(id)): PorterRoom {
   const cells = [...map.replace(/(\d+)(\D)/g, (_, count: string, cell: string) => cell.repeat(Number(count)))];
   const having = (kinds: string) => cells.flatMap((cell, i) => kinds.includes(cell) ? [i] : []);
   const grid = { cols, rows: cells.length / cols, floor: cells.map(cell => cell !== "#") };

@@ -130,7 +130,9 @@ const { openEditor } = require("./keyboardSelection.ui.cjs");
     await catalog();
     await open("Tbilisi Porter");
     await page.evaluate(() => localStorage.setItem("grafium.games.adventure.porter", "24"));
-    await page.getByRole("button", { name: "Start Adventure", exact: true }).click();
+    await fits();
+    await page.getByRole("button", { name: "Random", exact: true }).click();
+    await page.getByRole("button", { name: "Start Random", exact: true }).click();
     await fits();
     assert.ok(await page.locator(".games").evaluate(element => {
       const main = element.closest("main");

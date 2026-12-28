@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { chooseMap, directionTo, enterRoom, mapCredit, MICROBAN, PORTER_MAPS, porterRoom, roomSolved, stepPorter, walkTo } from "./porter";
+import { chooseMap, COURSE, courseNumber, directionTo, enterRoom, findMaps, mapCredit, mapName, MICROBAN, PORTER_MAPS, porterRoom, roomSolved, stepPorter, walkTo } from "./porter";
 
 describe("Tbilisi Porter rooms", () => {
   it("solves every bundled map inside a solid border with energy to spare", () => {
@@ -28,6 +28,24 @@ describe("Tbilisi Porter rooms", () => {
     expect(MICROBAN.slice(0, 3).map(map => map.id)).toEqual(["m1-1", "m1-2", "m1-3"]);
     expect(mapCredit(MICROBAN[0])).toBe("Microban 1 #1 by David W. Skinner");
     expect(mapCredit(PORTER_MAPS.find(map => map.id.startsWith("h"))!)).toMatch(/^Boxoban hard #\d+ by DeepMind$/);
+  });
+  it("gives every map one permanent name that part of a word finds", () => {
+    expect(new Set(PORTER_MAPS.map(mapName)).size).toBe(PORTER_MAPS.length);
+    // Shared names must keep leading to the same room.
+    expect(["m1-1", "s1-1", "h195"].map(id => mapName(PORTER_MAPS.find(map => map.id === id)!))).toEqual(["Jolly Bathhouse", "Humble Fortress", "Happy Persimmon"]);
+    const map = PORTER_MAPS[1234], [first, second] = mapName(map).toLowerCase().split(" ");
+    expect(findMaps(mapName(map))).toEqual([map]);
+    expect(findMaps(`  ${second.slice(0, 4)}   ${first.slice(1)} `)).toContain(map);
+    expect(findMaps("skinner").every(({ id }) => /^[ms]/.test(id))).toBe(true);
+    expect(findMaps("room 12")[0]).toBe(COURSE[11]);
+    expect(findMaps("no such room")).toEqual([]);
+  });
+  it("lays out one course for everyone that never gets easier", () => {
+    expect(COURSE).toHaveLength(232);
+    expect(new Set(COURSE).size).toBe(COURSE.length);
+    expect(COURSE.every((map, i) => !i || map.level >= COURSE[i - 1].level)).toBe(true);
+    expect(courseNumber(COURSE[40])).toBe(41);
+    expect(porterRoom(COURSE[100])).toEqual(porterRoom(COURSE[100]));
   });
   it("blocks walls and double pushes, charges energy and eats food", () => {
     const row = "#.......#";

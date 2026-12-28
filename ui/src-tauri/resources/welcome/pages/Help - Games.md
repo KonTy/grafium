@@ -9,7 +9,8 @@ downloads, external speech services, or copied commercial test questions.
 
 ## Adventure mode
 
-Every game opens in **Adventure**, an endless mode that follows your ability.
+Every game opens in **Adventure**, an endless mode that follows your ability. In
+Tbilisi Porter it is instead a fixed course, and **Random** follows your ability.
 Each success raises the level a little, and three or more in a row raise it
 faster. A failure eases it back straight away, so the challenge settles near the
 edge of what you can do. There are no lives; choose **Finish** to stop.
@@ -159,12 +160,26 @@ energy and extra points: grapes 30, persimmon 40 or pomegranate 50.
 then one push more each time. Clearing a room without help earns 25$, 10 points
 per push in the shortest solution, and your remaining energy percentage.
 
-**Adventure** draws from 2,479 maps in 24 levels. A computer solved every map; the
+**Every room has a name**, such as the one shown in large letters above the board. The
+name never changes and is the same on every device, so you can ask a friend to try
+the same room: the walls, chests, khachapuri and rules for fruit are identical.
+Under **Play a room by name**, type part of a name, an author, or an Adventure room
+number. With the box empty it lists the rooms you played recently. A room played this
+way does not change your runs or records, but Grafium remembers the fewest moves you
+needed. **Play again** after clearing a room does the same during a run.
+
+**Adventure** is a fixed course of 232 rooms, ten from each level where there are
+enough, in the same order for everyone and harder level by level. It continues at
+the room where you stopped; **Start from room 1** plays it over. **Skip** moves on
+to the next room and **Too easy** jumps three levels ahead.
+
+**Random** draws from all 2,479 maps in 24 levels. A computer solved every map; the
 level reflects how much searching that took, how often the solution switches
 chests, and how many pushes lead away from the marks. Each room cleared raises the
 level by 1, or 1.5 from the third in a row. Running out of energy or skipping
 lowers it by 1. Using help, or needing more than two resets, keeps it where it is.
 **Too easy** jumps three levels. Solved rooms do not return until all are solved.
+Before version 0.0.271 this mode was called Adventure, and it keeps that record.
 
 **Microban** plays David W. Skinner's first set in his own order and continues
 where you stopped.
