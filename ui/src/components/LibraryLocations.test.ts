@@ -162,6 +162,26 @@ describe("Library page locations", () => {
     await vi.waitFor(() => expect(text()).toContain("Added Films."));
   });
 
+  it("offers Play, not Resume, for Android items that were never opened", async () => {
+    vi.spyOn(navigator, "userAgent", "get").mockReturnValue("Android");
+    const film = (id: string, position: object) => ({ id, title: id, kind: "video", available: true, bookmarks: [], position,
+      tracks: [{ id: `t-${id}`, title: `${id}.mkv`, relativePath: `${id}.mkv` }] });
+    window.PrivateReaderBridge = { request(raw) {
+      const request = JSON.parse(raw);
+      queueMicrotask(() => window.dispatchEvent(new CustomEvent("private-reader-response", { detail: { id: request.id, ok: true,
+        result: { configured: true, locationLabel: "Films", books: [film("new", { offsetMs: 0 }), film("begun", { trackId: "t-begun", offsetMs: 9000 })] } } })));
+    } };
+    try {
+      component = mount(PrivateReaderLibrary, { target: document.body, props: { onOpen: vi.fn(), onSettings: vi.fn() } });
+      const row = (title: string) => [...document.querySelectorAll("li")].find(item => item.querySelector(".book-title")?.textContent === title);
+      await vi.waitFor(() => expect(row("new")).toBeDefined());
+      expect(row("new")!.textContent).toContain("Not started");
+      expect(row("new")!.textContent).toContain("Play");
+      expect(row("begun")!.textContent).toContain("begun.mkv · 0:09");
+      expect(row("begun")!.textContent).toContain("Resume");
+    } finally { delete window.PrivateReaderBridge; }
+  });
+
   it("adds and removes several locations through the Android bridge", async () => {
     vi.spyOn(navigator, "userAgent", "get").mockReturnValue("Android");
     const requests: { command: string; args: Record<string, unknown> }[] = [];

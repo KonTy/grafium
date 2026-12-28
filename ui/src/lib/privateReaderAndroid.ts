@@ -61,8 +61,10 @@ export function normalizeAndroidReaderPosition(value: { trackId?: string; offset
   return { offsetMs: value.offsetMs, ...(value.trackId ? { trackId: value.trackId } : {}) };
 }
 function normalizeBook(book: ReaderBook): ReaderBook {
+  const position = normalizeAndroidReaderPosition(book.position);
   return {
-    ...book, position: normalizeAndroidReaderPosition(book.position),
+    // The native registry stores a bare zero for items that were never opened.
+    ...book, position: position?.offsetMs || position?.trackId || position?.locator ? position : null,
     bookmarks: book.bookmarks.map(mark => ({
       ...mark, bookId: book.id, position: normalizeAndroidReaderPosition(mark.position)!,
     })),
