@@ -40,4 +40,7 @@ export const GAME_REGISTRY: readonly GameDefinition[] = [
   { id: "porter", title: "Tbilisi Porter", tag: "PUSH, NEVER PULL", description: "2,479 named Sokoban rooms, from gentle to fiendish. A tribute to Kurtan (TbiliSoft, 1990).",
     symbol: "▣", accent: "#ef4444", recordIds: ["porter-course", "porter-adventure", "porter-microban"], recordLabel: "Best score · adventure / random / Microban",
     load: lazyComponent(() => import("../components/games/PorterGame.svelte")) },
+  { id: "mates", title: "Checkmate", tag: "FIND THE FORCED MATE", description: "3,000 chess endings from real games: mate in one, two, three, four or five.",
+    symbol: "♛", accent: "#a3e635", recordIds: ["mates-adventure", "mates-books"], recordLabel: "Best score · adventure / solved in books",
+    load: lazyComponent(() => import("../components/games/MateGame.svelte")) },
 ];

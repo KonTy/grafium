@@ -9,8 +9,8 @@
 .games button { cursor: pointer; touch-action: manipulation; }
 /* A finger that drifts on a play control must not pan the page. The rest of the
    panel still scrolls, so a game taller than the screen stays reachable. */
-.games :is(.math-keypad, .answer-form, .memory-grid, .nback-actions, .pattern-choices, .block-board, .piece-tray) { touch-action: none; user-select: none; }
-main:has(.games .game-stats) { overscroll-behavior: none; }
+.games :is(.math-keypad, .answer-form, .memory-grid, .nback-actions, .pattern-choices, .block-board, .piece-tray, .mate-board) { touch-action: none; user-select: none; }
+main:has(.games :is(.game-stats, .mate-board)) { overscroll-behavior: none; }
 .games button:disabled { cursor: default; opacity: .45; }
 .games button:focus-visible, .games input:focus-visible { outline: 3px solid #fbbf24; outline-offset: 4px; }
 .games .arcade-header { display: flex; justify-content: space-between; align-items: center; gap: 12px; flex-wrap: wrap; margin-bottom: 28px; color: var(--text-primary); }
@@ -143,6 +143,37 @@ main:has(.games .game-stats) { overscroll-behavior: none; }
   .games .block-board, .games .clear-layer { gap: 3px; }
   .games .piece-tray { gap: 6px; }
 }
+.games .mate-hero { display: flex; justify-content: center; gap: 4px; }
+.games .mate-hero img { width: 84px; height: 84px; padding: 8px; background: #b58863; }
+.games .mate-hero img:first-child { background: #f0d9b5; }
+.games .mate-books { display: flex; flex-wrap: wrap; justify-content: center; gap: 8px; }
+.games .mate-books .arcade-button { margin: 0; }
+.games .mate-number { display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: 10px; margin-top: 18px; font-size: 14px; color: var(--arcade-muted); }
+.games .mate-number input { width: 90px; min-height: 44px; padding: 8px; text-align: center; font-size: 18px; font-weight: 700; color: var(--arcade-ink); background: #ffffff12; border: 1px solid #ffffff30; border-radius: 12px; }
+.games .mate-title { text-align: center; margin-bottom: 10px; }
+.games .mate-title h3 { margin: 0; font-size: 24px; line-height: 1.2; }
+.games .mate-title p { margin: 2px 0 0; font-size: 12px; color: var(--arcade-muted); }
+.games .mate-board { display: grid; grid-template-columns: repeat(8, 1fr); width: min(100%, max(240px, 100dvh - 350px)); aspect-ratio: 1; margin: auto; border-radius: 6px; overflow: hidden; }
+.games .mate-board > div { display: contents; }
+.games .mate-board button { position: relative; aspect-ratio: 1; min-width: 0; padding: 0; border: 0; background: #f0d9b5; color: #946f51; }
+.games .mate-board button.dark { background: #b58863; color: #f0d9b5; }
+.games .mate-board button:focus-visible { outline-offset: -3px; outline-color: #2563eb; }
+.games .mate-board img { display: block; width: 100%; height: 100%; pointer-events: none; }
+.games .mate-board .last { box-shadow: inset 0 0 0 99px #9bc70055; }
+.games .mate-board .checked { box-shadow: inset 0 0 0 99px #ef444488; }
+.games .mate-board .hinted { box-shadow: inset 0 0 0 99px #38bdf8aa; }
+.games .mate-board .selected { box-shadow: inset 0 0 0 99px #14551e88; }
+.games .mate-board .wrong { box-shadow: inset 0 0 0 5px #dc2626; }
+.games .mate-board .target::after { content: ""; position: absolute; inset: 36%; border-radius: 50%; background: #14551e99; }
+.games .mate-board .target.capture::after { inset: 3%; background: none; border: 4px solid #14551e99; }
+.games .mate-board i { position: absolute; font-size: 10px; font-weight: 700; font-style: normal; line-height: 1; pointer-events: none; }
+.games .mate-board .rank { top: 2px; left: 2px; }
+.games .mate-board .file { right: 2px; bottom: 2px; }
+.games .mate-panel .game-feedback { padding: 8px 0; margin: 0; min-height: 36px; }
+.games .mate-actions { display: flex; flex-wrap: wrap; justify-content: center; gap: 8px; min-height: 52px; }
+.games .mate-actions .arcade-button { padding: 10px 14px; }
+.games .mate-promote img { display: block; width: 34px; height: 34px; }
+.games .mate-panel .mate-promote { padding: 4px 10px; background: #b58863; }
 .games .porter-defs { position: absolute; width: 0; height: 0; }
 .games .porter-hero { width: min(80%, 216px); image-rendering: pixelated; }
 .games .porter-panel { background: #000; border-color: #a0a0a040; }
@@ -181,10 +212,10 @@ main:has(.games .game-stats) { overscroll-behavior: none; }
 .games .porter-actions button { padding: 8px 12px; }
 /* During play the controls matter more than the titles: fit both on one screen. */
 @media (max-height: 1000px) {
-  .games:has(.game-stats) { padding-top: 10px; padding-bottom: 10px; }
-  .games:has(.game-stats) .arcade-header { justify-content: flex-end; margin-bottom: 10px; }
-  .games:has(.game-stats) :is(.arcade-header > :first-child, .game-heading) { display: none; }
-  .games:has(.game-stats) .arcade-panel { padding-top: 14px; padding-bottom: 12px; }
+  .games:has(.game-stats, .mate-board) { padding-top: 10px; padding-bottom: 10px; }
+  .games:has(.game-stats, .mate-board) .arcade-header { justify-content: flex-end; margin-bottom: 10px; }
+  .games:has(.game-stats, .mate-board) :is(.arcade-header > :first-child, .game-heading) { display: none; }
+  .games:has(.game-stats, .mate-board) .arcade-panel { padding-top: 14px; padding-bottom: 12px; }
   .games .game-stats { margin-bottom: 10px; }
   .games .game-stats strong { font-size: 22px; margin-top: 0; }
   .games .level-caption { margin: 10px 0; }

@@ -43,7 +43,7 @@ const { openEditor } = require("./keyboardSelection.ui.cjs");
     };
     const catalog = async () => {
       await page.getByRole("button", { name: "← All games" }).click();
-      assert.equal(await page.locator(".game-cover").count(), 6);
+      assert.equal(await page.locator(".game-cover").count(), 7);
     };
     const fits = async () => {
       assert.ok(await page.locator(".games").evaluate(element => {
@@ -139,6 +139,19 @@ const { openEditor } = require("./keyboardSelection.ui.cjs");
       return main.scrollHeight <= main.clientHeight + 1;
     }), "the room and its controls fit a phone screen together");
     await catalog();
+    await open("Checkmate");
+    await page.getByRole("button", { name: "Start Adventure", exact: true }).click();
+    assert.equal(await page.locator(".mate-board button").count(), 64);
+    assert.ok(await page.locator(".mate-board img").first().evaluate(image => image.complete && image.naturalWidth > 0), "chess pieces load");
+    await fits();
+    assert.ok(await page.locator(".games").evaluate(element => {
+      const main = element.closest("main");
+      return main.scrollHeight <= main.clientHeight + 1;
+    }), "the chess board and its controls fit a phone screen together");
+    if (process.env.GAMES_SCREENSHOT_DIR) await page.screenshot({ path: join(process.env.GAMES_SCREENSHOT_DIR, "games-mates.png") });
+    await page.getByRole("button", { name: "Show solution", exact: true }).click();
+    await page.getByRole("button", { name: "Next puzzle", exact: true }).waitFor();
+    await catalog();
     await open("Pattern Lab");
     await classic();
     await page.getByRole("button", { name: "Open the lab", exact: true }).click();
@@ -211,6 +224,6 @@ const { openEditor } = require("./keyboardSelection.ui.cjs");
     await page.emulateMedia({ reducedMotion: "reduce" });
     assert.equal(await page.locator(".pattern-choice").first().evaluate(element => getComputedStyle(element).animationName), "none");
     assert.deepEqual(errors, []);
-    console.log("PASS Games: real app navigation/F1/history, six lazy modules, audio startup, keyboard/pointer, records, desktop/mobile layout");
+    console.log("PASS Games: real app navigation/F1/history, seven lazy modules, audio startup, keyboard/pointer, records, desktop/mobile layout");
   } finally { await browser.close(); }
 })().catch(error => { console.error(error); process.exitCode = 1; });

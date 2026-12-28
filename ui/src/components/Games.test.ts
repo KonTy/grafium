@@ -2,6 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { flushSync, mount, unmount } from "svelte";
 import Games from "./Games.svelte";
 import { COURSE, enterRoom, mapName, MICROBAN, PORTER_MAPS, porterRoom, stepPorter, walkTo } from "../lib/porter";
+import { MATE_BOOKS, matePosition } from "../lib/mates";
 import { adventurePattern, nBackTrials, patternQuestion } from "../lib/memoryGames";
 import type { GameRecords } from "../lib/games";
 
@@ -17,7 +18,7 @@ function button(text: string): HTMLButtonElement {
 function click(text: string) { button(text).click(); flushSync(); }
 async function open(game?: string) {
   component = mount(Games, { target: document.body });
-  await vi.waitFor(() => expect(document.querySelectorAll(".game-cover")).toHaveLength(6));
+  await vi.waitFor(() => expect(document.querySelectorAll(".game-cover")).toHaveLength(7));
   if (game) {
     click(game);
     await vi.waitFor(() => expect(document.querySelector(".arcade-panel")).not.toBeNull());
@@ -73,7 +74,7 @@ describe("Games catalog integrated flows", () => {
     await vi.waitFor(() => expect(document.querySelector("[role=alert]")?.textContent).toContain("unreadable records"));
     expect(document.querySelector(".game-cover")).toBeNull();
     click("Retry loading");
-    await vi.waitFor(() => expect(document.querySelectorAll(".game-cover")).toHaveLength(6));
+    await vi.waitFor(() => expect(document.querySelectorAll(".game-cover")).toHaveLength(7));
   });
 
   it("levels arithmetic, pauses the active clock, finishes and retains records after remount", async () => {
@@ -339,7 +340,7 @@ describe("Games catalog integrated flows", () => {
     click("Try new puzzles");
     expect(document.querySelector(".best-badge")?.textContent).toContain("190");
     click("All games");
-    expect(document.querySelectorAll(".game-cover")).toHaveLength(6);
+    expect(document.querySelectorAll(".game-cover")).toHaveLength(7);
   });
 
   it("adapts Pattern Lab endlessly and resumes near the last level", async () => {
@@ -463,6 +464,40 @@ describe("Games catalog integrated flows", () => {
     click("Too easy, +3 levels");
     expect(stats()).toContain("Level5.0");
     expect(JSON.parse(localStorage.getItem("grafium.games.porter.solved")!)).toEqual([first.id]);
+  });
+
+  it("solves, retries and reveals numbered checkmate puzzles without scoring help", async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    await open("Checkmate");
+    const square = (name: string) => { document.querySelector<HTMLButtonElement>(`[data-square="${name}"]`)!.click(); flushSync(); };
+    const play = (move: string) => { square(move.slice(0, 2)); square(move.slice(2, 4)); };
+    const text = () => document.querySelector(".arcade-panel")!.textContent!;
+    const puzzle = MATE_BOOKS[2].find(({ moves }) => moves.every(move => move.length === 4))!;
+    click("Puzzle books"); click("Mate in 2");
+    const input = document.querySelector<HTMLInputElement>(".mate-number input")!;
+    input.value = String(puzzle.number); input.dispatchEvent(new Event("input", { bubbles: true })); flushSync();
+    click("Open puzzle");
+    expect(text()).toContain(`Mate in 2 · No. ${puzzle.number}`);
+    const wrong = matePosition(puzzle, 1).moves({ verbose: true }).find(move => move.lan !== puzzle.moves[1] && !move.promotion && !move.san.endsWith("#"))!;
+    play(wrong.lan);
+    expect(text()).toContain("is not it");
+    play(puzzle.moves[1]); tick(600);
+    expect(text()).toContain("Mate in 1.");
+    play(puzzle.moves[3]);
+    expect(text()).toContain("Checkmate!");
+    await vi.waitFor(() => expect(saved["mates-books"]).toBe(1));
+    click("Next puzzle");
+    expect(text()).toContain(`No. ${puzzle.number + 1}`);
+    click("Show solution"); tick(5000);
+    expect(text()).toContain("is the mate");
+    click("Books");
+    expect(text()).toContain("1 solved");
+    expect(document.querySelector<HTMLInputElement>(".mate-number input")!.value).toBe(String(puzzle.number + 1));
+
+    click("Adventure"); click("Start Adventure");
+    click("Show solution"); tick(5000); click("Finish");
+    expect(text()).toContain("0 puzzles solved");
+    expect(saved["mates-adventure"]).toBeUndefined();
   });
 
   it("plays the same Adventure rooms in order, remembers the place and replays any room by name", async () => {

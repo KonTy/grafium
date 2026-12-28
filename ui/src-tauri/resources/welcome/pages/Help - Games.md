@@ -189,6 +189,31 @@ credit. Boxoban levels, copyright DeepMind, under the Apache License 2.0; see
 **licenses/boxoban-APACHE-2.0.txt** in the app's files and
 github.com/google-deepmind/boxoban-levels.
 
+## Checkmate
+
+Chess endings from real games, like the old "mate in three" books. The opponent has
+just moved (the green squares) and you can force checkmate in the stated number of
+moves. Your side is always at the bottom. Tap a piece and then its square, or use the
+arrow keys and **Enter**. The computer plays the defence.
+
+Every move but the last has a single answer, confirmed by a chess engine: other
+moves are slower or let the king escape. On the last move any checkmate counts. A
+wrong move is taken back so you can try again.
+
+**Adventure** picks puzzles near your level from all five lengths. A puzzle solved at
+the first try raises the level by 0.5, or 1 from the third in a row; a wrong move or
+**Show solution** lowers it by 1. **Hint** shows the piece, then its square, and
+leaves the level alone. A puzzle earns a fifth of its rating in points, half that after a
+wrong move, and nothing with help.
+
+**Puzzle books** hold 600 numbered puzzles each, from mate in 1 to mate in 5, easy to
+hard. The numbers are the same on every device, so "mate in 3, number 214" is all a
+friend needs. Each book opens where you left it. The record counts the different
+puzzles you have solved without help, in either mode.
+
+The puzzles come from the [Lichess puzzle database](https://database.lichess.org/#puzzles)
+(CC0), with ratings earned from its players. Pieces by Colin M.L. Burnett.
+
 ## Pattern Lab
 
 **Adventure** is endless. New rules unlock with the level: adding, overlaid dots,
