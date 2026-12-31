@@ -4,12 +4,13 @@
   import { describeGap, earGap, earQuestion, type EarQuestion } from "./ear";
   import { midiToHz } from "./pitch";
   import Grasshopper from "./Grasshopper.svelte";
-  let { host, onExit }: { host: SingingHost; onExit: () => void } = $props();
+  let { host, fixedDo, onExit }: { host: SingingHost; fixedDo: number | null; onExit: () => void } = $props();
   const RECORD = "singing-pitch", TONE_MS = 600, GAP_MS = 160;
   // One entry per visit; the component is mounted afresh for every run.
   const start = () => host.levels.start("pitch");
+  const firstQuestion = () => earQuestion(start(), Math.random, fixedDo);
   let level = $state(start()), score = $state(0), asked = $state(0), right = $state(0);
-  let question = $state.raw<EarQuestion>(earQuestion(start()));
+  let question = $state.raw<EarQuestion>(firstQuestion());
   /** The note sounding now, or -1. */
   let sounding = $state(-1), chosen = $state<number | null>(null), over = $state(false);
   let streak = 0;
@@ -32,7 +33,7 @@
       timers.push(setTimeout(() => { sounding = i; host.sound.tone(midiToHz(note), TONE_MS / 1000, 0); }, at), setTimeout(() => { sounding = -1; }, at + TONE_MS));
     });
   }
-  function ask() { chosen = null; question = earQuestion(level); listen(); }
+  function ask() { chosen = null; question = earQuestion(level, Math.random, fixedDo); listen(); }
   function answer(choice: number) {
     if (chosen !== null) return;
     hush();

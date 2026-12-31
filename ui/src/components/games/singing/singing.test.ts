@@ -39,6 +39,12 @@ it("depends on nothing outside its folder, so it can become its own app", () => 
     for (const [, from] of source.matchAll(/from "([^"]+)"/g)) expect(from, name).toMatch(/^(svelte|\.\/[^/]+)$/);
   }
 });
+it("names notes from a fixed Do when standard notes are chosen", () => {
+  for (let i = 0; i < 200; i++) {
+    const { kind, notes } = earQuestion(15, Math.random, 60);
+    if (kind === "name") expect(notes[0]).toBe(60);
+  }
+});
 describe("Practice", () => {
   it("names notes and intervals, and finds the row that was tapped", () => {
     expect([48, 66, 59].map(letterName)).toEqual(["C3", "F♯4", "B3"]);

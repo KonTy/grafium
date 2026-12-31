@@ -142,7 +142,7 @@ const shots = process.env.GAMES_SCREENSHOT_DIR;
       if (shots) await page.screenshot({ path: join(shots, `practice-${name}.png`) });
       await page.waitForTimeout(400); await sing(null);
     }
-    await page.getByText("1 sung").waitFor();
+    await page.getByText("1 ✓").waitFor();
     assert.ok(await page.locator(".games").evaluate(element => { const main = element.closest("main"); return main.scrollHeight <= main.clientHeight + 1 && element.scrollWidth <= element.clientWidth + 1; }), "Practice fits a phone screen");
     // By ear: no hints while singing, then the truth.
     await button("2. By ear").click();
@@ -157,7 +157,23 @@ const shots = process.env.GAMES_SCREENSHOT_DIR;
     await sing(null);
     await button("Surprise me").click();
     await say("Listen");
+    await button("A 440").click();
+    await say("Listen");
     await button("Done").click();
+    // Standard notes: Do is C3 whatever the voice, and a note is recalled with nothing played.
+    await button("Low C").click();
+    await button("Start practising").click();
+    await button("One note").click();
+    await button("3. Memory").click();
+    await page.locator(".practice select").selectOption("4");
+    await say("Sing Mi.");
+    await page.evaluate(hz => window.__sing(hz), hz(52)); await say("Mi ✓");
+    assert.match(await page.locator(".practice-note").innerText(), /E3/);
+    await sing(null);
+    if (shots) await page.screenshot({ path: join(shots, "practice-standard.png") });
+    await button("Done").click();
+    if (shots) { await page.locator(".singing-anchor").scrollIntoViewIfNeeded(); await page.screenshot({ path: join(shots, "practice-z-intro.png") }); }
+    await button("My voice").click();
     assert.equal(await page.evaluate(() => window.__micsOpen), 0, "the microphone closes with practice");
     await button("Pitch Master").click();
     await button("Start listening").click();

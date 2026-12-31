@@ -5,7 +5,8 @@
   import { drawVoice, intervalName, INTERVALS, letterName, rowAt, scaleName, SECONDS, LOWEST, HIGHEST, type Reading } from "./practice";
   import { midiToHz, pitchSmoother } from "./pitch";
   import { holdNote, steadyNote } from "./singing";
-  let { host, home, microphone, onExit }: { host: SingingHost; home: number; microphone: Microphone; onExit: () => void } = $props();
+  let { host, home, standard, microphone, onExit }: { host: SingingHost; home: number; /** Do is a standard C rather than the player's own note. */ standard: boolean; microphone: Microphone; onExit: () => void } = $props();
+  const CONCERT_A = 69;
   const TONE_MS = 800, SETTLE_MS = 180, READ_MS = 40, HOLD_MS = 700, IN_TUNE = 0.35, PRAISE_MS = 1500;
   const KINDS = [["free", "Free singing"], ["note", "One note"], ["interval", "Interval"]] as const;
   const STAGES = [["see", "See it"], ["ear", "By ear"], ["memory", "Memory"]] as const;
@@ -39,12 +40,13 @@
     const cents = Math.round(Math.abs(off) * 100);
     return cents <= IN_TUNE * 100 ? "✓" : `${cents >= 100 ? `${(cents / 100).toFixed(1)} semitones` : `${cents} cents`} too ${off < 0 ? "low" : "high"}`;
   }
-  /** From memory, only the first note of an interval is given; a single note is counted from Do. */
-  const hear = () => play(stage !== "memory" || kind === "free" ? targets : kind === "note" ? [0] : targets.slice(0, 1));
+  /** From memory, only the first note of an interval is given. A single note is counted from
+      Do, or with standard notes recalled with no help unless an anchor button is pressed. */
+  const hear = () => play(stage !== "memory" || kind === "free" ? targets : kind === "note" ? standard ? [] : [0] : targets.slice(0, 1));
   function play(notes: readonly number[]) {
     notes.forEach((note, i) => host.sound.tone(midiToHz(home + note), TONE_MS / 1000, i * TONE_MS / 1000));
     toneEnd = performance.now() + notes.length * TONE_MS + SETTLE_MS;
-    playing = true; step = 0; held = 0; praiseEnd = 0; voice = null; smoother.clear(); sung = []; steady = []; shownAt = 0;
+    playing = notes.length > 0; step = 0; held = 0; praiseEnd = 0; voice = null; smoother.clear(); sung = []; steady = []; shownAt = 0;
   }
   function choose(next: typeof kind) { kind = next; paused = false; step = 0; held = 0; done = 0; if (next !== "free") hear(); }
   function goTo(next: typeof stage) { stage = next; done = 0; hear(); }
@@ -116,6 +118,7 @@
   <div class="practice-note" class:in-tune={inTune && !secret}>
     <strong>{nearest === null || secret ? secret ? "?" : "–" : scaleName(nearest)}</strong>
     <span>{secret ? "The line appears when you finish" : nearest === null ? "Tap a line to hear its note" : `${letterName(home + nearest)} · ${midiToHz(home + voice!).toFixed(1)} Hz`}</span>
+    {#if kind !== "free"}<span>{done} ✓</span>{/if}
   </div>
   <p class="game-feedback singing-guide" role="status">{advice}</p>
   {#if kind !== "free"}
@@ -129,11 +132,16 @@
         <label>Interval<select bind:value={size} onchange={changed}>{#each INTERVALS.slice(0, 12 - low) as _, i}<option value={i + 1}>{intervalName(i + 1)} · {scaleName(low + i + 1)}</option>{/each}</select></label>
         <button class="arcade-button subtle" aria-label={falling ? "Going down" : "Going up"} onclick={() => { falling = !falling; changed(); }}>{falling ? "↓" : "↑"}</button>
       {/if}
-      <span>{done} sung</span>
     </div>
   {/if}
+  <div class="practice-anchors" role="group" aria-label="Hear an anchor">
+    <button class="arcade-button subtle" onclick={() => play([CONCERT_A - home])}>A 440</button>
+    <button class="arcade-button subtle" onclick={() => play([0])}>Do</button>
+    <button class="arcade-button subtle" onclick={() => play([0, 4, 7])}>Do Mi Sol</button>
+    {#if kind === "interval"}<button class="arcade-button subtle" onclick={() => play(targets.slice(0, 1))}>First note</button>{/if}
+  </div>
   <div class="singing-actions">
-    {#if kind !== "free"}<button class="arcade-button primary" onclick={hear}>{blind && target === null ? "Try again" : stage === "memory" ? kind === "note" ? "Hear Do" : "Hear the first" : kind === "note" ? "Hear it" : "Hear both"}</button><button class="arcade-button subtle" onclick={surprise}>Surprise me</button>{/if}
+    {#if kind !== "free"}<button class="arcade-button primary" onclick={hear}>{blind && target === null ? "Try again" : stage === "memory" ? kind === "note" ? standard ? "Start again" : "Hear Do" : "Hear the first" : kind === "note" ? "Hear it" : "Hear both"}</button><button class="arcade-button subtle" onclick={surprise}>Surprise me</button>{/if}
     {#if kind === "free"}<button class="arcade-button subtle" aria-pressed={paused} onclick={() => { paused = !paused; }}>{paused ? "Resume" : "Pause"}</button>{/if}
     <button class="arcade-button subtle" onclick={onExit}>Done</button>
   </div>

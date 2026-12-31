@@ -3,13 +3,14 @@
   import type { SingingHost } from "./host";
   import { openMicrophone, type Microphone } from "./microphone";
   import { midiToHz, pitchSmoother } from "./pitch";
-  import { chooseDo, HOLD_MS, holdNote, levelRules, nextPhrase, noteName, PHRASE, EXERCISES, songRules, SONGS, songStars, steadyNote, type SingingLevel, type Song } from "./singing";
+  import { chooseDo, HOLD_MS, holdNote, levelRules, nextPhrase, noteName, PHRASE, EXERCISES, songRules, SONGS, songStars, STANDARD_DO, steadyNote, type Anchor, type SingingLevel, type Song } from "./singing";
   import Grasshopper from "./Grasshopper.svelte";
   import PitchMaster from "./PitchMaster.svelte";
   import PitchPractice from "./PitchPractice.svelte";
   import SingingScene, { type SingingAction } from "./SingingScene.svelte";
   let { host }: { host: SingingHost } = $props();
-  const DO_KEY = "grafium.games.singing.do", STARS_KEY = "grafium.games.singing.stars";
+  const DO_KEY = "grafium.games.singing.do", STARS_KEY = "grafium.games.singing.stars", ANCHOR_KEY = "grafium.games.singing.anchor";
+  const ANCHORS = [["voice", "My voice"], ["low", "Low C"], ["middle", "Middle C"]] as const;
   const TUNES = [...EXERCISES, ...SONGS];
   const TONE_MS = 650, SETTLE_MS = 180, LEAP_MS = 620, FALL_MS = 850, GRUMPY_MS = 1000, READ_MS = 40;
   /** Longer than this without a time limit means the note was too hard. */
@@ -19,7 +20,10 @@
   const adventure = $derived(mode === "adventure");
   let song = $state.raw<Song | null>(null);
   let phase = $state<"ready" | "tuning" | "playing" | "over" | "listening" | "practice">("ready");
-  let home = $state<number | null>(savedDo()), stars = $state.raw<Readonly<Record<string, number>>>(savedStars());
+  let own = $state<number | null>(savedDo()), stars = $state.raw<Readonly<Record<string, number>>>(savedStars());
+  /** Do follows the player's voice, or is always a standard C so its sound can be memorised. */
+  let anchor = $state<Anchor>(savedAnchor());
+  const home = $derived(anchor === "voice" ? own : STANDARD_DO[anchor]);
   let opening = $state(false), problem = $state("");
   let level = $state(1), score = $state(0), hops = $state(0), runBest = $state(0);
   let rules = $state.raw<SingingLevel>(levelRules(1));
@@ -49,6 +53,11 @@
     const saved = Number(host.storage.get(DO_KEY) ?? NaN);
     return Number.isInteger(saved) && chooseDo(saved) === saved ? saved : null;
   }
+  function savedAnchor(): Anchor {
+    const saved = host.storage.get(ANCHOR_KEY);
+    return saved === "low" || saved === "middle" ? saved : "voice";
+  }
+  function anchorTo(next: Anchor) { anchor = next; host.storage.set(ANCHOR_KEY, next); }
   function savedStars(): Record<string, number> {
     try {
       const saved: unknown = JSON.parse(host.storage.get(STARS_KEY) ?? "{}");
@@ -114,7 +123,7 @@
 
   async function tuneVoice() {
     if (!await listen()) return;
-    readings = []; home = null; voice = null; phase = "tuning";
+    readings = []; own = null; voice = null; phase = "tuning";
     run();
   }
   function tune(now: number) {
@@ -124,8 +133,8 @@
     readings = [...readings, midi].slice(-20);
     const steady = steadyNote(readings);
     if (steady === null) return;
-    home = chooseDo(steady);
-    host.storage.set(DO_KEY, String(home));
+    own = chooseDo(steady);
+    host.storage.set(DO_KEY, String(own));
     cueEnd = now + playNote(0) + SETTLE_MS;
   }
   function playNote(note: number, delay = 0): number {
@@ -274,22 +283,27 @@
           <div class="singing-songs">{#each items as item}<button class="arcade-button" disabled={opening} onclick={() => start(item)}><span>{item.title}</span><span aria-label={`${stars[item.id] ?? 0} stars`}>{"★".repeat(stars[item.id] ?? 0)}{"☆".repeat(3 - (stars[item.id] ?? 0))}</span></button>{/each}</div>
         {/each}
       {/if}
-      {#if home !== null && mode !== "pitch"}<button class="arcade-button subtle" disabled={opening} onclick={() => { song = null; void tuneVoice(); }}>Set my Do again</button>{/if}
+      <div class="singing-anchor">
+        <span>Do is</span>
+        <div role="group" aria-label="Which note is Do">{#each ANCHORS as [id, label]}<button class="arcade-button subtle" class:active={anchor === id} aria-pressed={anchor === id} disabled={opening} onclick={() => anchorTo(id)}>{label}</button>{/each}</div>
+        <small>{anchor === "voice" ? "Easiest to sing: the scale starts where your voice is comfortable." : `Standard tuning, A = 440 Hz. Do is always ${anchor === "low" ? "C3, for lower voices" : "C4, for higher voices"}, so you can learn how each note sounds.`}</small>
+      </div>
+      {#if anchor === "voice" && own !== null && mode !== "pitch"}<button class="arcade-button subtle" disabled={opening} onclick={() => { song = null; void tuneVoice(); }}>Set my Do again</button>{/if}
       {#if mode !== "pitch"}<p class="control-hint">Your voice is only measured while you play. It is never recorded or sent.</p>{/if}
     </div>
   {:else if phase === "practice" && microphone && home !== null}
-    <PitchPractice {host} {home} {microphone} onExit={() => { silence(); phase = "ready"; }} />
+    <PitchPractice {host} {home} standard={anchor !== "voice"} {microphone} onExit={() => { silence(); phase = "ready"; }} />
   {:else if phase === "listening"}
-    <PitchMaster {host} onExit={() => { phase = "ready"; }} />
+    <PitchMaster {host} fixedDo={anchor === "voice" ? null : STANDARD_DO.middle} onExit={() => { phase = "ready"; }} />
   {:else if phase === "tuning"}
     <div class="game-intro">
       <svg class="singing-hero" viewBox="-60 -148 120 154" aria-hidden="true"><path d="M-50 4Q0-4 50 4" stroke="#84d23c" stroke-width="5" stroke-linecap="round" fill="none" /><Grasshopper pose="stand" mouth={volume} /></svg>
       {#if home === null}
         <h3>Hum a low, easy note.</h3><p role="status">{voice === null ? "Hold it for about a second. The scale climbs up from there." : "Keep holding…"}</p>
-        <button class="arcade-button subtle" onclick={() => { silence(); home = savedDo(); phase = "ready"; }}>Cancel</button>
+        <button class="arcade-button subtle" onclick={() => { silence(); own = savedDo(); phase = "ready"; }}>Cancel</button>
       {:else}
         <h3>That is your Do.</h3><p role="status">Every other note is counted from it. You can change it at any time.</p>
-        <button class="arcade-button primary" onclick={begin}>{song ? song.title : mode === "practice" ? "Start practising" : "Start hopping"}</button> <button class="arcade-button subtle" onclick={() => { home = null; readings = []; smoother.clear(); }}>Try again</button>
+        <button class="arcade-button primary" onclick={begin}>{song ? song.title : mode === "practice" ? "Start practising" : "Start hopping"}</button> <button class="arcade-button subtle" onclick={() => { own = null; readings = []; smoother.clear(); }}>Try again</button>
       {/if}
     </div>
   {:else if phase === "over"}

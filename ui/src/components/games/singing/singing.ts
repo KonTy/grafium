@@ -75,6 +75,10 @@ export const songRules = ({ notes }: Song): SingingLevel =>
 /** Three stars for an average of 15 cents off or better; 100 cents are one semitone. */
 export const songStars = (cents: number): number => cents <= 15 ? 3 : cents <= 30 ? 2 : 1;
 
+/** Where Do comes from: the player's voice, or a C in standard tuning. */
+export type Anchor = "voice" | "low" | "middle";
+export const STANDARD_DO = { low: 48, middle: 60 } as const;
+
 /** A comfortable note becomes Do. Limits keep the scale above it within reach and hearing. */
 export const chooseDo = (midi: number): number => Math.max(40, Math.min(69, Math.round(midi)));
 /** The average of about a second of steady singing, or null while it still wanders. */

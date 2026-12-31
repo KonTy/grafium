@@ -24,13 +24,14 @@ export const describeGap = (semitones: number): string => {
   return rounded < 1 ? `${Math.round(rounded * 100)} cents` : `${rounded} ${rounded === 1 ? "semitone" : "semitones"}`;
 };
 
-export function earQuestion(level: number, random = Math.random): EarQuestion {
+/** A fixed Do keeps every named note at its standard pitch, so it can be recognised again. */
+export function earQuestion(level: number, random = Math.random, fixedDo: number | null = null): EarQuestion {
   const step = levelIndex(level), gap = earGap(level);
   const pick = <T,>(items: readonly T[]) => items[Math.floor(random() * items.length)];
   const kinds: EarKind[] = ["compare", ...(step >= THREE_FROM ? ["three" as const] : []), ...(step >= NAME_FROM ? ["name" as const] : [])];
   const kind = pick(kinds);
   // Notes small speakers play well.
-  const base = 57 + Math.floor(random() * 12);
+  const base = kind === "name" && fixedDo !== null ? fixedDo : 57 + Math.floor(random() * 12);
   if (kind === "compare") {
     const choices = step >= SAME_FROM ? ["Higher", "Lower", "The same"] : ["Higher", "Lower"];
     const answer = Math.floor(random() * choices.length);

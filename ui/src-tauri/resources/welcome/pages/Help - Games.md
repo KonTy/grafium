@@ -224,6 +224,10 @@ First hum a low, easy note. It becomes your **Do**, and every other note is coun
 from it, so any voice can play. **Set my Do again** changes it. Use headphones if
 the game's own notes disturb it, and keep **Sound** on to hear them.
 
+Under **Do is**, choose **Low C** (C3) or **Middle C** (C4) instead to use standard
+notes, tuned to A = 440 Hz. Do is then always the same note, so you can learn how each
+one sounds. With **My voice** the notes are standard too, but Do moves to suit you.
+
 **Adventure** has 12 levels: Do and Re, Do Re Mi, up to Sol, the whole scale, small
 jumps, wide jumps, notes from memory, short tunes to echo, and sharps. Early levels
 wait for you. From level 6 there is a time limit, and he falls into the hole when it
@@ -240,7 +244,9 @@ the notes yourself, or press **Surprise me**. Tap any line on the graph to hear 
 
 Work through its three steps: **See it** shows the line and hints. **By ear** plays the
 notes but hides the line until you have sung them, then shows how close you were.
-**Memory** plays only the first note (or Do, for a single note). Watching the line
+**Memory** plays only the first note (or Do, for a single
+note; with standard notes nothing, so you recall it yourself). The buttons **A 440**,
+**Do**, **Do Mi Sol** and **First note** give you an anchor at any time. Watching the line
 helps many people learn, but the aim is to sing in tune without it.
 
 **Exercises & songs** are fixed and can be repeated: long notes, scales, an arpeggio,

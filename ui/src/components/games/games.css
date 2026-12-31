@@ -195,10 +195,16 @@ main:has(.games :is(.game-stats, .mate-board, .practice)) { overscroll-behavior:
 .games .pitch-answers .right { opacity: 1; background: #16a34a; }
 .games .pitch-answers .wrong { opacity: 1; background: #b91c1c; }
 .games .practice .game-mode-picker { display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px; margin-bottom: 8px; }
-.games .practice-graph { display: block; width: 100%; height: clamp(200px, 100dvh - 585px, 560px); border-radius: 14px; border: 1px solid #ffffff20; }
+.games .practice-graph { display: block; width: 100%; height: clamp(200px, 100dvh - 620px, 560px); border-radius: 14px; border: 1px solid #ffffff20; }
 .games .practice-note { display: flex; justify-content: center; align-items: baseline; gap: 12px; margin-top: 4px; min-height: 40px; color: var(--arcade-muted); font-variant-numeric: tabular-nums; }
 .games .practice-note strong { font-size: 32px; color: var(--arcade-ink); }
 .games .practice-note.in-tune strong { color: #3ee6a0; }
+.games .singing-anchor { display: grid; justify-items: center; gap: 6px; margin-top: 18px; font-size: 13px; color: var(--arcade-muted); }
+.games .singing-anchor > div, .games .practice-anchors { display: flex; flex-wrap: wrap; justify-content: center; gap: 6px; }
+.games .singing-anchor .arcade-button, .games .practice-anchors .arcade-button { margin: 0; padding: 6px 12px; font-size: 13px; }
+.games .arcade-panel .singing-anchor .arcade-button.active { color: var(--arcade-ink); border-color: #ffe13b; }
+.games .singing-anchor small { max-width: 420px; line-height: 1.5; }
+.games .practice-anchors { margin-bottom: 8px; }
 .games .practice-stages { display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px; margin-bottom: 10px; }
 .games .practice-stages .arcade-button, .games .practice .game-mode-picker .arcade-button { padding: 6px 8px; margin: 0; font-size: 13px; }
 .games .arcade-panel .practice-stages .arcade-button.active { color: var(--arcade-ink); border-color: #ffe13b; }
