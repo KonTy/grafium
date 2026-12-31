@@ -214,6 +214,39 @@ puzzles you have solved without help, in either mode.
 The puzzles come from the [Lichess puzzle database](https://database.lichess.org/#puzzles)
 (CC0), with ratings earned from its players. Pieces by Colin M.L. Burnett.
 
+## Singing Grasshopper
+
+Pitch training for voice and ear. Your note sets how high the grasshopper jumps. The
+dotted line shows where he would land and the text says whether to sing higher or
+lower. Hold the right note for half a second and he leaps over the hole.
+
+First hum a low, easy note. It becomes your **Do**, and every other note is counted
+from it, so any voice can play. **Set my Do again** changes it. Use headphones if
+the game's own notes disturb it, and keep **Sound** on to hear them.
+
+**Adventure** has 12 levels: Do and Re, Do Re Mi, up to Sol, the whole scale, small
+jumps, wide jumps, notes from memory, short tunes to echo, and sharps. Early levels
+wait for you. From level 6 there is a time limit, and he falls into the hole when it
+runs out. A right note raises the level by 0.2, or 0.35 from the third in a row. A
+fall, **Skip**, or more than 12 seconds on one note lowers it by 0.5. When notes come
+from memory, **Hear the note** is help: that hop earns no points and leaves the level
+alone.
+
+**Exercises & songs** are fixed and can be repeated: long notes, scales, an arpeggio,
+thirds, every jump up or down, semitones, and eight traditional tunes. You get three
+stars for an average of 15 cents off or better, two up to 30, otherwise one; skipping
+a note leaves one star. A semitone is 100 cents. **Tuner** shows how far off you are.
+
+**Pitch Master** needs no singing and no microphone. Say whether a second note is
+higher, lower or the same, which of three is highest or lowest, or which note you
+heard above Do. The gap shrinks over 15 levels from 7 semitones to 10 cents. A right
+answer raises the level by 0.25, or 0.5 from the third in a row; a wrong one lowers it
+by 0.6.
+
+Your device asks for the microphone the first time you sing. It is on only during
+singing, and switches off when you finish or leave the app. The sound is measured
+live on your device and is never recorded, stored or sent.
+
 ## Pattern Lab
 
 **Adventure** is endless. New rules unlock with the level: adding, overlaid dots,

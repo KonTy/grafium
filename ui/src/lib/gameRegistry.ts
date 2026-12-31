@@ -43,4 +43,7 @@ export const GAME_REGISTRY: readonly GameDefinition[] = [
   { id: "mates", title: "Checkmate", tag: "FIND THE FORCED MATE", description: "3,000 chess endings from real games: mate in one, two, three, four or five.",
     symbol: "♛", accent: "#a3e635", recordIds: ["mates-adventure", "mates-books"], recordLabel: "Best score · adventure / solved in books",
     load: lazyComponent(() => import("../components/games/MateGame.svelte")) },
+  { id: "singing", title: "Singing Grasshopper", tag: "SING, HOLD, HOP", description: "Pitch training for ear and voice: sing Do, Re, Mi to carry him over the holes, or tell notes apart.",
+    symbol: "♪", accent: "#84d23c", recordIds: ["singing-adventure", "singing-songs", "singing-pitch"], recordLabel: "Adventure score / stars / Pitch Master",
+    load: lazyComponent(() => import("../components/games/SingingGame.svelte")) },
 ];

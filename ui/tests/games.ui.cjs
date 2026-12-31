@@ -43,7 +43,7 @@ const { openEditor } = require("./keyboardSelection.ui.cjs");
     };
     const catalog = async () => {
       await page.getByRole("button", { name: "← All games" }).click();
-      assert.equal(await page.locator(".game-cover").count(), 7);
+      assert.equal(await page.locator(".game-cover").count(), 8);
     };
     const fits = async () => {
       assert.ok(await page.locator(".games").evaluate(element => {
@@ -224,6 +224,6 @@ const { openEditor } = require("./keyboardSelection.ui.cjs");
     await page.emulateMedia({ reducedMotion: "reduce" });
     assert.equal(await page.locator(".pattern-choice").first().evaluate(element => getComputedStyle(element).animationName), "none");
     assert.deepEqual(errors, []);
-    console.log("PASS Games: real app navigation/F1/history, seven lazy modules, audio startup, keyboard/pointer, records, desktop/mobile layout");
+    console.log("PASS Games: real app navigation/F1/history, eight lazy modules, audio startup, keyboard/pointer, records, desktop/mobile layout");
   } finally { await browser.close(); }
 })().catch(error => { console.error(error); process.exitCode = 1; });

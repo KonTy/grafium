@@ -318,6 +318,12 @@ export function playPadTone(pad: number, subtle = false): void {
   ]);
 }
 
+/** A clear held note to sing back. */
+export function playTone(freq: number, durationSec: number, offsetSec = 0): void {
+  // Overtones let small phone speakers carry low notes.
+  playNotes([1, 2, 3].map(partial => ({ freq: freq * partial, offsetSec, durationSec, gain: 0.2 / partial, type: "sine" as const })));
+}
+
 /** Soft, non-punishing low double-thud on a mistake. */
 export function playMiss(): void {
   playPitchSweep(200, 145, 0.09, 0.11, "triangle", 0);

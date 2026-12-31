@@ -18,7 +18,7 @@ function button(text: string): HTMLButtonElement {
 function click(text: string) { button(text).click(); flushSync(); }
 async function open(game?: string) {
   component = mount(Games, { target: document.body });
-  await vi.waitFor(() => expect(document.querySelectorAll(".game-cover")).toHaveLength(7));
+  await vi.waitFor(() => expect(document.querySelectorAll(".game-cover")).toHaveLength(8));
   if (game) {
     click(game);
     await vi.waitFor(() => expect(document.querySelector(".arcade-panel")).not.toBeNull());
@@ -74,7 +74,7 @@ describe("Games catalog integrated flows", () => {
     await vi.waitFor(() => expect(document.querySelector("[role=alert]")?.textContent).toContain("unreadable records"));
     expect(document.querySelector(".game-cover")).toBeNull();
     click("Retry loading");
-    await vi.waitFor(() => expect(document.querySelectorAll(".game-cover")).toHaveLength(7));
+    await vi.waitFor(() => expect(document.querySelectorAll(".game-cover")).toHaveLength(8));
   });
 
   it("levels arithmetic, pauses the active clock, finishes and retains records after remount", async () => {
@@ -340,7 +340,7 @@ describe("Games catalog integrated flows", () => {
     click("Try new puzzles");
     expect(document.querySelector(".best-badge")?.textContent).toContain("190");
     click("All games");
-    expect(document.querySelectorAll(".game-cover")).toHaveLength(7);
+    expect(document.querySelectorAll(".game-cover")).toHaveLength(8);
   });
 
   it("adapts Pattern Lab endlessly and resumes near the last level", async () => {

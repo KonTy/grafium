@@ -1187,6 +1187,25 @@ pub fn run() {
                         use gtk::prelude::*;
 
                         let wk_webview = webview.inner();
+                        // Singing Grasshopper listens to the microphone. WebKitGTK keeps
+                        // it switched off and refuses every request unless told otherwise.
+                        {
+                            use webkit2gtk::{PermissionRequestExt, SettingsExt, UserMediaPermissionRequest, WebViewExt};
+                            if let Some(settings) = WebViewExt::settings(&wk_webview) {
+                                settings.set_enable_media_stream(true);
+                            }
+                            wk_webview.connect_permission_request(|_, request| {
+                                let Some(media) = request.downcast_ref::<UserMediaPermissionRequest>() else {
+                                    return false;
+                                };
+                                if media.property::<bool>("is-for-video-device") {
+                                    request.deny();
+                                } else {
+                                    request.allow();
+                                }
+                                true
+                            });
+                        }
                         // Get the toplevel GtkWindow - key events go here first
                         if let Some(toplevel) = wk_webview.toplevel() {
                             if let Ok(gtk_window) = toplevel.downcast::<gtk::Window>() {

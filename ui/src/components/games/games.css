@@ -174,6 +174,28 @@ main:has(.games :is(.game-stats, .mate-board)) { overscroll-behavior: none; }
 .games .mate-actions .arcade-button { padding: 10px 14px; }
 .games .mate-promote img { display: block; width: 34px; height: 34px; }
 .games .mate-panel .mate-promote { padding: 4px 10px; background: #b58863; }
+.games .singing-hero { width: 140px; }
+.games .hopper-joint { transition: transform .18s cubic-bezier(.3, 1.4, .5, 1); }
+.games .singing-problem { color: #fda4af !important; }
+.games .singing-songs { display: grid; gap: 8px; max-width: 420px; margin: 0 auto; }
+.games .singing-songs .arcade-button { display: flex; justify-content: space-between; gap: 12px; margin: 0; text-align: left; }
+.games .singing-songs span:last-child { color: #fbbf24; white-space: nowrap; }
+.games .singing-panel h4 { margin: 20px 0 8px; font-size: 14px; color: var(--arcade-ink); }
+.games .singing-title { text-align: center; margin-bottom: 8px; }
+.games .singing-title h3 { margin: 0; font-size: 30px; line-height: 1.1; color: #c5ec5e; }
+.games .singing-title p { margin: 2px 0 0; font-size: 12px; color: var(--arcade-muted); }
+.games .singing-scene { display: block; width: min(100%, max(240px, (100dvh - 400px) * 1.09)); margin: auto; border-radius: 14px; }
+.games .singing-time { margin-top: 8px; }
+.games .singing-time.idle { visibility: hidden; }
+.games .singing-panel .singing-guide { padding: 6px 0; margin: 0; min-height: 34px; font-size: 18px; font-weight: 700; }
+.games .pitch-scene { width: min(100%, max(240px, (100dvh - 440px) * 1.44)); }
+.games .pitch-stem { transition: transform .45s ease-in-out, d .45s ease-in-out; }
+.games .pitch-answers { display: flex; flex-wrap: wrap; justify-content: center; gap: 8px; margin-bottom: 12px; }
+.games .pitch-answers .arcade-button { flex: 1 0 84px; max-width: 160px; font-size: 16px; }
+.games .pitch-answers .right { opacity: 1; background: #16a34a; }
+.games .pitch-answers .wrong { opacity: 1; background: #b91c1c; }
+.games .singing-actions { display: flex; flex-wrap: wrap; justify-content: center; gap: 8px; }
+.games .singing-actions .arcade-button { padding: 10px 14px; }
 .games .porter-defs { position: absolute; width: 0; height: 0; }
 .games .porter-hero { width: min(80%, 216px); image-rendering: pixelated; }
 .games .porter-panel { background: #000; border-color: #a0a0a040; }

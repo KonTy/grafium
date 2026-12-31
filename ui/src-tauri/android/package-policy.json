@@ -176,6 +176,7 @@
       "All-files access is requested from the UI for persistent shared-folder access.",
       "The volume-key accessibility service is opt-in.",
       "Android notification permission is requested only for explicit native playback or read-aloud.",
+      "The microphone is requested only when a singing game starts; audio is analysed live and never stored or sent.",
       "The foreground service runs only for media playback."
     ]
   },
@@ -189,6 +190,8 @@
       "android.permission.ACCESS_COARSE_LOCATION",
       "android.permission.ACCESS_FINE_LOCATION",
       "android.permission.POST_NOTIFICATIONS",
+      "android.permission.RECORD_AUDIO",
+      "android.permission.MODIFY_AUDIO_SETTINGS",
       "android.permission.ACCESS_NETWORK_STATE",
       "com.grafium.app.DYNAMIC_RECEIVER_NOT_EXPORTED_PERMISSION"
     ]
