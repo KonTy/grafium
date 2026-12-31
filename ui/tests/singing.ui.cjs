@@ -33,6 +33,9 @@ const shots = process.env.GAMES_SCREENSHOT_DIR;
         window.__micsOpen = 0;
         navigator.mediaDevices.getUserMedia = async () => {
           if (window.__denyMic) throw new DOMException("no", "NotAllowedError");
+          // Like Android's permission question, which covers the page and uncovers it a little late.
+          const cover = hidden => { Object.defineProperty(document, "hidden", { configurable: true, get: () => hidden }); document.dispatchEvent(new Event("visibilitychange")); };
+          cover(true); setTimeout(() => cover(false), 300);
           const context = new AudioContext(), voice = context.createOscillator(), gain = context.createGain(), out = context.createMediaStreamDestination();
           voice.type = "sawtooth"; gain.gain.value = 0;
           voice.connect(gain).connect(out); voice.start();

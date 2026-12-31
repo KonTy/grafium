@@ -71,12 +71,17 @@
       if (id === request) awake = lock; else void lock?.release().catch(() => {});
     } catch { /* The usual screen timeout applies. */ }
   }
+  async function backInView(): Promise<boolean> {
+    for (let waits = 0; document.hidden && waits < 20; waits++) await new Promise(resolve => setTimeout(resolve, 100));
+    return !document.hidden;
+  }
   async function listen(): Promise<boolean> {
     const id = ++request;
     problem = ""; opening = true;
     try {
       const opened = await openMicrophone();
-      if (id !== request) { opened.close(); return false; }
+      // Android's permission question hides the page for a moment. Anyone who has really left gets no microphone.
+      if (id !== request || !await backInView() || id !== request) { opened.close(); return false; }
       microphone = opened;
       void stayAwake();
       return true;
@@ -235,7 +240,7 @@
   }
   /** A microphone left on in the background would be a nasty surprise. */
   function hide() {
-    if (!document.hidden || (phase !== "playing" && phase !== "tuning" && !opening)) return;
+    if (!document.hidden || (phase !== "playing" && phase !== "tuning")) return;
     if (phase === "playing" && adventure) finish(); else { silence(); phase = "ready"; }
   }
 </script>
