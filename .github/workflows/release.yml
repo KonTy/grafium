@@ -157,6 +157,7 @@ jobs:
           test -f "$ROOT/usr/share/applications/Grafium.desktop"
           find "$ROOT/usr" -type f -o -type l | tee target/deb-inventory.log
           test -f "$ROOT/usr/lib/Grafium/libllama.so.0"
+          test -x "$ROOT/usr/lib/Grafium/grafium-speech-worker"
           for LIB in target/release/bundled-libs/*.so*; do
             cmp "$LIB" "$ROOT/usr/lib/Grafium/${LIB##*/}"
           done
@@ -215,6 +216,7 @@ jobs:
             test -x squashfs-root/AppRun
             test -x squashfs-root/usr/bin/grafium
             test -f squashfs-root/usr/lib/Grafium/libllama.so.0
+            test -x squashfs-root/usr/lib/Grafium/grafium-speech-worker
             env -u LD_LIBRARY_PATH python3 "$GITHUB_WORKSPACE/scripts/linux-private-libs.py" validate \
               squashfs-root/usr/bin/grafium squashfs-root/usr/lib/Grafium \
               --appimage-root squashfs-root
@@ -488,7 +490,7 @@ jobs:
       - name: Verify Windows native resources
         shell: pwsh
         run: |
-          foreach ($dll in @("llama.dll", "ggml.dll", "ggml-base.dll", "ggml-cpu.dll", "ggml-vulkan.dll")) {
+          foreach ($dll in @("llama.dll", "ggml.dll", "ggml-base.dll", "ggml-cpu.dll", "ggml-vulkan.dll", "grafium-speech-worker.exe")) {
             $path = "$env:CARGO_TARGET_DIR/release/bundled-libs/$dll"
             if (-not (Test-Path $path -PathType Leaf) -or (Get-Item $path).Length -eq 0) {
               throw "Missing packaged native resource: $path"

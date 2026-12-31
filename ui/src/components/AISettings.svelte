@@ -5,6 +5,7 @@
   import SettingsHelp from "./SettingsHelp.svelte";
   import ChatModelSettings from "./ChatModelSettings.svelte";
   import ModelsDirectoryField from "./ModelsDirectoryField.svelte";
+  import SpeechModelCompare from "./SpeechModelCompare.svelte";
   import { chatModelSettings, type ChatConnection } from "../lib/chatModels";
   import {
     aiGetConfig,
@@ -21,7 +22,7 @@
     type AiConfigPayload,
     type HealthStatus,
   } from "../lib/knowledge";
-  import { mediaGetConfig, mediaSetConfig, listLocalModels, mediaWhisperDownloads, mediaDownloadWhisperModel, ocrToolsStatus, type MediaConfigPayload, type LocalModelInfo, type WhisperDownloadOption } from "../lib/api";
+  import { mediaGetConfig, mediaSetConfig, listLocalModels, mediaSpeechDownloads, mediaDownloadSpeechModel, ocrToolsStatus, type MediaConfigPayload, type LocalModelInfo, type SpeechDownloadOption } from "../lib/api";
 
   let config = $state<AiConfig | null>(null);
   let health = $state<HealthStatus | null>(null);
@@ -188,13 +189,13 @@
     }
   }
 
-  let whisperDownloads = $state<WhisperDownloadOption[]>([]);
-  let whisperDownloadChoice = $state("ggml-large-v3-turbo.bin");
-  void mediaWhisperDownloads().then((o) => (whisperDownloads = o)).catch(() => {});
+  let speechDownloads = $state<SpeechDownloadOption[]>([]);
+  let speechDownloadChoice = $state("ggml-large-v3-turbo.bin");
+  void mediaSpeechDownloads().then((o) => (speechDownloads = o)).catch(() => {});
 
-  async function downloadWhisperModel() {
+  async function downloadSpeechModel() {
     try {
-      await mediaDownloadWhisperModel(whisperDownloadChoice, mediaModelsDir || undefined);
+      await mediaDownloadSpeechModel(speechDownloadChoice, mediaModelsDir || undefined);
       showMessage("Download started. Follow it in the Jobs view, then press Refresh.", "success");
     } catch (e: any) {
       showMessage("Could not start the download: " + e, "error");
@@ -730,59 +731,63 @@
       {/if}
     {/if}
 
-    <!-- Whisper transcription (video/audio import) — independent of the
+    <!-- Local transcription (video/audio import) — independent of the
          chat/search "Enable AI features" toggle above, since importing a
          video and transcribing it locally doesn't need chat or search at
          all, and is the thing "Import Video" reaches for regardless. -->
     {#if tab === "transcription"}
     <div class="settings-section">
       <div class="help-row">
-        <h4>Transcription model (Whisper) — video/audio import</h4>
-        <SettingsHelp title="Whisper transcription">
+        <h4>Transcription model — video/audio import</h4>
+        <SettingsHelp title="Local transcription">
           <p>When importing a video/audio URL, Grafium scrapes existing captions
             first (fast, free). If none exist, it falls back to transcribing the
-            audio locally with Whisper — no cloud service or API key involved.</p>
+            audio on this computer with Whisper or Cohere Transcribe — no cloud service or
+            API key involved.</p>
         </SettingsHelp>
       </div>
       <label class="toggle-row">
         <input type="checkbox" bind:checked={mediaEnabled} />
-        <span>Fall back to local Whisper transcription when no captions exist</span>
+        <span>Fall back to local transcription when no captions exist</span>
       </label>
       {#if mediaEnabled}
-        <ModelsDirectoryField id="media-models-dir" bind:value={mediaModelsDir} helpTitle="Whisper models directory" onRefresh={refreshMediaModelOptions}>
+        <ModelsDirectoryField id="media-models-dir" bind:value={mediaModelsDir} helpTitle="Speech models directory" onRefresh={refreshMediaModelOptions}>
           <p>Point this at a folder you already keep local models in so Grafium never duplicates
             multi-gigabyte model files. Leave blank to use Grafium's own managed models folder
             (the same one Embedded local chat uses).</p>
         </ModelsDirectoryField>
         <div class="field-group">
           <div class="help-row">
-            <label class="field-label" for="media-model-file">Whisper Model File</label>
-            <SettingsHelp title="Whisper model file">
-              <p>Download a Whisper model into the Models Directory above
-                (e.g. ggml-base.en.bin), then hit Refresh. Or pick one below and let Grafium download it
-                from Hugging Face (whisper.cpp) into that folder.</p>
+            <label class="field-label" for="media-model-file">Speech Model File</label>
+            <SettingsHelp title="Speech model file">
+              <p>Pick a model below and let Grafium download it from Hugging Face into the Models
+                Directory above, or put a file there yourself (e.g. ggml-base.en.bin), then hit Refresh.</p>
+              <p><strong>Whisper</strong> knows about 100 languages and uses the graphics card when it can.
+                <strong>Cohere Transcribe 2 Nano</strong> is small and accurate, runs on the processor, and
+                knows 14 languages: English, French, German, Italian, Spanish, Portuguese, Greek, Dutch,
+                Polish, Chinese, Japanese, Korean, Vietnamese and Arabic.</p>
             </SettingsHelp>
           </div>
           {#if mediaModelOptions.length > 0}
             <select id="media-model-file" bind:value={mediaModelPath} class="field-select">
-              <option value="">Auto-detect (only Whisper model in folder)</option>
+              <option value="">Auto-detect (prefers Whisper)</option>
               {#each mediaModelOptions as m (m.file_name)}
                 <option value={m.file_name}>{m.file_name} ({fmtModelSize(m.size_bytes)})</option>
               {/each}
             </select>
           {:else}
             <p class="field-hint">
-              No Whisper model files found yet in the Models Directory above.
+              No speech model files found yet in the Models Directory above.
             </p>
           {/if}
-          {#if whisperDownloads.length > 0}
+          {#if speechDownloads.length > 0}
             <div class="browse-row">
-              <select bind:value={whisperDownloadChoice} class="field-select" aria-label="Whisper model to download">
-                {#each whisperDownloads as d (d.file_name)}
+              <select bind:value={speechDownloadChoice} class="field-select" aria-label="Speech model to download">
+                {#each speechDownloads as d (d.file_name)}
                   <option value={d.file_name}>{d.label}</option>
                 {/each}
               </select>
-              <button type="button" class="browse-btn" onclick={downloadWhisperModel}>Download from Hugging Face</button>
+              <button type="button" class="browse-btn" onclick={downloadSpeechModel}>Download from Hugging Face</button>
             </div>
           {/if}
         </div>
@@ -790,6 +795,9 @@
           <label class="field-label" for="media-language">Language (optional)</label>
           <input type="text" id="media-language" bind:value={mediaLanguage} class="field-input" placeholder="en — leave blank to auto-detect" />
         </div>
+        {#if mediaModelOptions.length > 1}
+          <SpeechModelCompare models={mediaModelOptions.map((m) => m.file_name)} modelsDir={mediaModelsDir} language={mediaLanguage} onUse={(model) => (mediaModelPath = model)} />
+        {/if}
       {/if}
       <div class="actions-section">
         <button class="action-btn primary" onclick={saveMediaConfig} disabled={isSavingMedia}>

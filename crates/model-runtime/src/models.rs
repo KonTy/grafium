@@ -36,6 +36,7 @@ use uuid::Uuid;
 use crate::{
     error::{Result, RuntimeError},
     providers::NetworkConfig,
+    speech::SpeechEngine,
 };
 
 /// What kind of model a file appears to be, inferred from its name.
@@ -44,8 +45,8 @@ use crate::{
 /// vice versa.
 #[derive(Debug, Clone, Copy, Serialize, Deserialize, PartialEq, Eq)]
 pub enum ModelKind {
-    /// A whisper.cpp speech-to-text checkpoint (`ggml-*.bin`, or a whisper
-    /// `*.gguf`).
+    /// A speech-to-text checkpoint: whisper.cpp (`ggml-*.bin`, or a whisper
+    /// `*.gguf`) or Cohere Transcribe. See [`crate::speech::SpeechEngine`].
     Whisper,
     /// A general LLM checkpoint (llama.cpp-style `*.gguf` quantization).
     Llm,
@@ -240,7 +241,9 @@ pub fn classify(file_name: &str) -> ModelKind {
     // which surfaced to the user as an opaque "Failed to create a new
     // whisper context" error even though the model file itself was fine.
     let tokens: Vec<&str> = filename_tokens(&lower).collect();
-    let looks_like_whisper = lower.starts_with("ggml-") || tokens.contains(&"whisper");
+    let looks_like_whisper = lower.starts_with("ggml-")
+        || tokens.contains(&"whisper")
+        || SpeechEngine::for_file_name(&lower) == SpeechEngine::Cohere;
     if looks_like_whisper {
         ModelKind::Whisper
     } else if lower.ends_with(".gguf") || lower.ends_with(".bin") {
@@ -378,6 +381,12 @@ pub fn resolve_model_with_vram(
     // first-match behaviour.
     let picked = if kind == ModelKind::Llm {
         pick_best_llm(candidates, free_vram_bytes)
+    } else if kind == ModelKind::Whisper {
+        // Downloading a Cohere model to try it must not change what an
+        // existing auto-detect setup uses.
+        candidates
+            .into_iter()
+            .min_by_key(|m| SpeechEngine::for_file_name(&m.file_name) == SpeechEngine::Cohere)
     } else {
         candidates.into_iter().next()
     };
@@ -502,7 +511,7 @@ fn model_not_found_hint(models_dir: &Path, kind: ModelKind) -> String {
              to the folder that holds your {} model(s), or choose a model file directly.",
             models_dir.display(),
             match kind {
-                ModelKind::Whisper => "Whisper",
+                ModelKind::Whisper => "speech",
                 ModelKind::Llm => "LLM",
                 ModelKind::Embedding => "embedding",
                 ModelKind::Reranker => "reranker",
@@ -512,7 +521,7 @@ fn model_not_found_hint(models_dir: &Path, kind: ModelKind) -> String {
     }
     match kind {
         ModelKind::Whisper => format!(
-            "No Whisper model found in {}. Easiest fix: Settings \u{2192} AI / Knowledge Engine \u{2192} \
+            "No speech model found in {}. Easiest fix: Settings \u{2192} AI / Knowledge Engine \u{2192} \
              Transcription \u{2192} \"Download from Hugging Face\" (recommended: ggml-large-v3-turbo.bin, \
              1.6 GB; ggml-base.en.bin is 150 MB and English-only). Or download a ggml-*.bin file from \
              https://huggingface.co/ggerganov/whisper.cpp/tree/main into that folder, or point Models \
@@ -2093,7 +2102,7 @@ mod tests {
         let empty = resolve_model(None, dir.path(), ModelKind::Whisper)
             .unwrap_err()
             .to_string();
-        assert!(empty.contains("No Whisper model found"), "{empty}");
+        assert!(empty.contains("No speech model found"), "{empty}");
     }
 
     #[test]
@@ -2139,6 +2148,18 @@ mod tests {
 
         let llm_path = resolve_model(None, models_dir.path(), ModelKind::Llm).unwrap();
         assert_eq!(llm_path, models_dir.path().join("llama-3.1-8b.Q4_K_M.gguf"));
+    }
+
+    #[test]
+    fn auto_pick_prefers_whisper_and_falls_back_to_cohere() {
+        let models_dir = test_dir();
+        let cohere = "cohere-transcribe-2.0-nano-Q8_0.gguf";
+        fs::write(models_dir.path().join(cohere), b"x").unwrap();
+        let resolve = || resolve_model(None, models_dir.path(), ModelKind::Whisper).unwrap();
+        assert_eq!(resolve(), models_dir.path().join(cohere));
+        assert!(resolve_model(None, models_dir.path(), ModelKind::Llm).is_err());
+        fs::write(models_dir.path().join("ggml-base.en.bin"), b"y").unwrap();
+        assert_eq!(resolve(), models_dir.path().join("ggml-base.en.bin"));
     }
 
     #[test]

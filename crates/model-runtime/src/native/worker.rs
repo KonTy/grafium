@@ -21,6 +21,8 @@ use serde::{Deserialize, Serialize};
 
 use crate::error::{Result, RuntimeError};
 #[cfg(feature = "media")]
+use crate::speech::SpeechRequest;
+#[cfg(feature = "media")]
 use crate::transcription::Transcript;
 #[cfg(feature = "llm-local")]
 use crate::types::{ChatMessage, CompletionOptions};
@@ -44,6 +46,8 @@ static RESIDENT: Mutex<Option<ResidentStatus>> = Mutex::new(None);
 pub struct NativeHostConfig {
     pub executable: PathBuf,
     pub worker_argument: OsString,
+    /// Program for speech models whisper.cpp cannot run; see [`crate::speech`].
+    pub speech_executable: Option<PathBuf>,
     pub recovery_state_dir: Option<PathBuf>,
     /// Optional bounded external sink. Warnings are retained here already;
     /// the callback must not re-enter `emit_runtime_warning`.
@@ -57,6 +61,7 @@ impl NativeHostConfig {
         Self {
             executable,
             worker_argument: worker_argument.into(),
+            speech_executable: None,
             recovery_state_dir: None,
             on_diagnostic: None,
             force_cpu: false,
@@ -275,6 +280,9 @@ fn gpu_request_identity(request: &WorkerRequest) -> Result<Option<(String, Strin
         WorkerRequest::Whisper { model_path, .. } => {
             ("transcription", model_path, cfg!(feature = "media-vulkan"))
         }
+        // The speech worker is CPU-only, so it never needs a GPU recovery lease.
+        #[cfg(feature = "media")]
+        WorkerRequest::Speech(_) => return Ok(None),
         WorkerRequest::Shutdown => return Ok(None),
     };
     if !requested || cpu_disabled() {
@@ -308,6 +316,10 @@ fn admission(request: &WorkerRequest) -> crate::error::Result<Admission> {
         ),
         ..Default::default()
     };
+    #[cfg(feature = "media")]
+    if matches!(request, WorkerRequest::Speech(_)) {
+        admission.executable = Some(speech_executable()?);
+    }
     let identity = gpu_request_identity(request)
         .map_err(|e| crate::error::RuntimeError::Other(e.to_string()))?;
     let mut recovery: Option<Box<dyn WorkerLease>> = None;
@@ -341,6 +353,19 @@ fn admission(request: &WorkerRequest) -> crate::error::Result<Admission> {
     }
     admission.lease = Some(Box::new(ModelFileLease::new(model, recovery)));
     Ok(admission)
+}
+
+#[cfg(feature = "media")]
+fn speech_executable() -> Result<PathBuf> {
+    HOST.get()
+        .and_then(|host| host.speech_executable.clone())
+        .ok_or_else(|| {
+            RuntimeError::Other(format!(
+                "Cohere speech models need {}, which is missing from this installation. \
+                 Reinstall Grafium, or choose a Whisper model.",
+                crate::speech::EXECUTABLE_NAME
+            ))
+        })
 }
 
 #[derive(Debug, Serialize, Deserialize)]
@@ -400,6 +425,8 @@ pub enum WorkerRequest {
         language: Option<String>,
         wav_path: PathBuf,
     },
+    #[cfg(feature = "media")]
+    Speech(SpeechRequest),
     Shutdown,
 }
 
@@ -416,6 +443,8 @@ impl WorkerRequest {
             | Self::EmbedderInfo { model_path } => Ok(model_path),
             #[cfg(feature = "media")]
             Self::Whisper { model_path, .. } => Ok(model_path),
+            #[cfg(feature = "media")]
+            Self::Speech(request) => Ok(&request.model_path),
             Self::Shutdown => Err(RuntimeError::Other(
                 "Shutdown requests have no model file".into(),
             )),
@@ -434,6 +463,8 @@ impl WorkerRequest {
             | Self::EmbedderInfo { model_path } => model_path,
             #[cfg(feature = "media")]
             Self::Whisper { model_path, .. } => model_path,
+            #[cfg(feature = "media")]
+            Self::Speech(request) => &mut request.model_path,
             Self::Shutdown => {
                 return Err(RuntimeError::Other(
                     "Shutdown requests have no model file".into(),
@@ -461,6 +492,8 @@ pub enum WorkerOutput {
     EmbedderInfo { context_size: u32, dimension: usize },
     #[cfg(feature = "media")]
     Whisper(Transcript),
+    #[cfg(feature = "media")]
+    Speech(Transcript),
 }
 
 #[derive(Debug, Serialize, Deserialize)]
@@ -573,6 +606,8 @@ enum WorkerKey {
         model_path: PathBuf,
         language: Option<String>,
     },
+    #[cfg(feature = "media")]
+    Speech { model_path: PathBuf },
 }
 
 impl WorkerKey {
@@ -649,6 +684,10 @@ impl WorkerKey {
             } => Ok(Self::Whisper {
                 model_path: model_path.clone(),
                 language: language.clone(),
+            }),
+            #[cfg(feature = "media")]
+            WorkerRequest::Speech(request) => Ok(Self::Speech {
+                model_path: request.model_path.clone(),
             }),
             WorkerRequest::Shutdown => Err(RuntimeError::Other(
                 "shutdown requests do not identify a worker".into(),
@@ -930,7 +969,12 @@ fn request_memory(request: &WorkerRequest, admit: bool) -> Result<u64> {
             model_path,
             wav_path,
             ..
-        } => {
+        }
+        | WorkerRequest::Speech(SpeechRequest {
+            model_path,
+            wav_path,
+            ..
+        }) => {
             let input_bytes = std::fs::metadata(wav_path)
                 .map_err(|error| {
                     RuntimeError::Other(format!(
@@ -1170,6 +1214,10 @@ fn dispatch(state: &mut ChildState, request: WorkerRequest) -> Result<WorkerOutp
             &mut emit_progress,
         )
         .map(WorkerOutput::Whisper),
+        #[cfg(feature = "media")]
+        WorkerRequest::Speech(_) => Err(RuntimeError::Other(
+            "This request belongs to the separate speech worker".into(),
+        )),
         WorkerRequest::Shutdown => unreachable!("shutdown handled by the caller"),
     }
 }
@@ -1439,6 +1487,35 @@ mod tests {
         push_warning(&mut warnings, &long_warning);
         assert_eq!(warnings.len(), 8);
         assert_eq!(warnings.last().unwrap().chars().count(), 2048);
+    }
+
+    #[cfg(feature = "media")]
+    #[test]
+    fn speech_worker_messages_match_the_supervisor_protocol() {
+        use crate::speech::{SpeechWorkerOutput, SpeechWorkerRequest};
+        let request = SpeechRequest {
+            model_path: "synthetic.gguf".into(),
+            language: Some("en".into()),
+            wav_path: "synthetic.wav".into(),
+            threads: 4,
+        };
+        for (host, worker) in [
+            (
+                serde_json::to_value(WorkerRequest::Speech(request.clone())).unwrap(),
+                serde_json::to_value(SpeechWorkerRequest::Speech(request)).unwrap(),
+            ),
+            (
+                serde_json::to_value(WorkerRequest::Shutdown).unwrap(),
+                serde_json::to_value(SpeechWorkerRequest::Shutdown).unwrap(),
+            ),
+        ] {
+            assert_eq!(host, worker);
+        }
+        let output = SpeechWorkerOutput::Speech(Transcript::from_segments(Vec::new()));
+        assert!(matches!(
+            serde_json::from_value(serde_json::to_value(output).unwrap()).unwrap(),
+            WorkerOutput::Speech(_)
+        ));
     }
 
     #[cfg(feature = "media")]

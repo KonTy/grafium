@@ -162,6 +162,10 @@ index. Semantic Library search uses only Grafium's on-device embedding model.
 If a cloud embedding provider is configured, Library semantic search explains
 why it is unavailable while keyword search still works.
 
+When both a Whisper and a Cohere model are installed and the speech model is
+left on automatic, Library indexing identifies each file's language and uses
+the faster Cohere model where it can, and Whisper for other languages.
+
 Indexing runs as one **Indexing Library** job, one item at a time. It starts
 shortly after Grafium opens, when you open Library or **Rescan** it, and from
 **Index changes now** in **Settings > Library**. Open **Jobs** to follow it:

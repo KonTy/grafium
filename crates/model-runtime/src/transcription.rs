@@ -1,6 +1,7 @@
 //! Backend-independent transcript data and transcription contracts.
 
 use crate::error::Result;
+use crate::speech::SpeechEngine;
 use std::path::Path;
 
 /// One timestamped span of the transcript.
@@ -18,6 +19,9 @@ pub struct TranscriptSegment {
 pub struct Transcript {
     pub segments: Vec<TranscriptSegment>,
     pub full_text: String,
+    /// Spoken language code, when the engine detects or reports one.
+    #[serde(default)]
+    pub language: Option<String>,
 }
 
 impl Transcript {
@@ -36,12 +40,18 @@ impl Transcript {
         Self {
             segments,
             full_text,
+            language: None,
         }
     }
 }
 
 /// Anything that can turn a host-prepared 16kHz mono WAV file into a [`Transcript`].
 pub trait Transcriber {
+    /// Recorded as the source of the transcript.
+    fn engine(&self) -> SpeechEngine {
+        SpeechEngine::Whisper
+    }
+
     fn transcribe(&self, wav_path: &Path) -> Result<Transcript> {
         self.transcribe_with_progress(wav_path, &mut |_| {})
     }

@@ -498,7 +498,7 @@ all-platform release gates. Older releases are not retroactively changed.
 
 Use a stable Rust toolchain, Node.js 20 or newer, npm, and the
 [Tauri platform prerequisites](https://v2.tauri.app/start/prerequisites/).
-Desktop builds also compile the embedded llama.cpp and Whisper engines: install a
+Desktop builds also compile the embedded llama.cpp, Whisper and Cohere Transcribe engines: install a
 C/C++ toolchain, CMake, Clang/libclang, and the Vulkan development tools, including
 `glslc`. A working Vulkan driver enables GPU acceleration.
 
@@ -841,7 +841,7 @@ verify Android headphone controls or locked/screen-off physical volume keys.
 | Interface | Svelte 5 and CodeMirror 6 |
 | Native shell | Tauri 2 and the platform webview |
 | Rendering | Markdown, KaTeX, 2D canvas, and Three.js-powered 3D graphs |
-| Local inference | Optional llama.cpp and Whisper integrations |
+| Local inference | Optional llama.cpp, Whisper and Cohere Transcribe integrations |
 
 Model settings/schema, managed model files, native backends, conservative resource admission, and worker supervision
 live in the internal [`model-runtime`](crates/model-runtime) Rust workspace crate.

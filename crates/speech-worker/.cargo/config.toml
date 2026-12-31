@@ -1,0 +1,6 @@
+# GGML otherwise tunes to the build machine, and a packaged build would crash
+# with an illegal instruction elsewhere. Every tier is listed because GGML's
+# defaults change when SOURCE_DATE_EPOCH is set. `check_cpu` in src/main.rs
+# must match this list.
+[env]
+TRANSCRIBE_CMAKE_ARGS = "-DGGML_NATIVE=OFF -DGGML_SSE42=ON -DGGML_AVX=ON -DGGML_AVX2=ON -DGGML_FMA=ON -DGGML_F16C=ON -DGGML_BMI2=ON"

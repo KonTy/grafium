@@ -14,6 +14,8 @@ pub enum TranscriptSource {
     AutoCaptions,
     /// Transcribed locally via whisper.cpp (see `transcribe::WhisperTranscriber`).
     Whisper,
+    /// Transcribed locally by a Cohere Transcribe model.
+    Cohere,
 }
 
 impl TranscriptSource {
@@ -24,6 +26,7 @@ impl TranscriptSource {
             TranscriptSource::CreatorCaptions => "youtube_captions",
             TranscriptSource::AutoCaptions => "youtube_auto_captions",
             TranscriptSource::Whisper => "whisper",
+            TranscriptSource::Cohere => "cohere_transcribe",
         }
     }
 }
@@ -42,5 +45,6 @@ mod tests {
             "youtube_auto_captions"
         );
         assert_eq!(TranscriptSource::Whisper.label(), "whisper");
+        assert_eq!(TranscriptSource::Cohere.label(), "cohere_transcribe");
     }
 }

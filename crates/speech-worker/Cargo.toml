@@ -1,0 +1,19 @@
+[package]
+name = "grafium-speech-worker"
+description = "Isolated transcribe.cpp process for speech models whisper.cpp cannot run."
+version = "0.1.0"
+edition = "2021"
+license = "AGPL-3.0-only"
+publish = false
+
+# Its own workspace, so Cargo never unifies features with the app: linking a
+# third copy of GGML next to whisper.cpp's and llama.cpp's would collide.
+[workspace]
+
+[dependencies]
+model-runtime = { path = "../model-runtime", default-features = false }
+transcribe-cpp = { version = "=0.6.0", default-features = false }
+hound = "3"
+
+[profile.release]
+strip = "debuginfo"

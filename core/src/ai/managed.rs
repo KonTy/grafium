@@ -155,6 +155,9 @@ impl<T: model_runtime::types::Embedder + ?Sized> Embedder for Arc<T> {
 
 #[cfg(feature = "media")]
 impl<T: model_runtime::transcription::Transcriber + ?Sized> crate::media::Transcriber for Arc<T> {
+    fn engine(&self) -> model_runtime::speech::SpeechEngine {
+        model_runtime::transcription::Transcriber::engine(self.as_ref())
+    }
     fn transcribe_with_progress(
         &self,
         path: &std::path::Path,

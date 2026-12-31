@@ -1,5 +1,6 @@
 [workspace]
 members = ["crates/handwriting", "crates/model-runtime", "core", "ui/src-tauri", "tui"]
+exclude = ["crates/speech-worker"]
 resolver = "2"
 
 [workspace.package]

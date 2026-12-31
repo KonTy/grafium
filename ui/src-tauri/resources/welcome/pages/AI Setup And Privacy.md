@@ -25,8 +25,10 @@ Chat's **Library** context for that request. See [[Help - Private Reader]] and
   together, each labelled **Local**, **Network** or **Cloud**.
 - **Search** — the embedding model that finds related notes by meaning, and the
   index controls. It never writes text.
-- **Transcription** — the Whisper model for audio and video import, with a
-  download button.
+- **Transcription** — the Whisper or Cohere Transcribe model for audio and video
+  import, with a download button. Whisper knows about 100 languages; Cohere
+  Transcribe 2 Nano is small and accurate but knows only 14. With two or more
+  models downloaded, **Compare two models** runs both on a file you choose.
 - **Scanned PDFs** — shows whether Tesseract and poppler are installed for
   reading PDFs that have no text layer.
 

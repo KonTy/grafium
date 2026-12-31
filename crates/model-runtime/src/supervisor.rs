@@ -44,6 +44,9 @@ pub struct Admission {
     /// Linux cgroup resident/charged-memory limit or Windows process commit
     /// limit. Never an address-space rlimit or a GPU-memory guarantee.
     pub memory_limit_bytes: Option<u64>,
+    /// Replaces `SupervisorConfig::executable` for this worker. It must speak
+    /// the same protocol; keep it aligned with the request key.
+    pub executable: Option<PathBuf>,
     /// Per-worker values override `SupervisorConfig::environment`.
     pub environment: Vec<(OsString, OsString)>,
     pub lease: Option<Box<dyn WorkerLease>>,
@@ -796,7 +799,7 @@ struct PreparedSpawn {
 
 impl PreparedSpawn {
     fn new(config: &SupervisorConfig, admission: Admission) -> Self {
-        let mut command = Command::new(&config.executable);
+        let mut command = Command::new(admission.executable.as_ref().unwrap_or(&config.executable));
         command
             .args(&config.arguments)
             .envs(config.environment.iter().cloned())

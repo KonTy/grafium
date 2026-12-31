@@ -16,6 +16,7 @@ fn main() {
     // doesn't reference `bundled-libs` from its own platform config).
     if env::var("CARGO_CFG_TARGET_OS").as_deref() != Ok("android") {
         bundle_native_libs();
+        bundle_speech_worker();
     }
 
     // The frontend is embedded into the binary by `generate_context!` at
@@ -348,6 +349,95 @@ fn copy_native_libs() {
             "cargo:warning=llama-cpp-sys-2 is in the build but produced no shared libraries yet; \
              bundled-libs/ is incomplete. This build script will re-run and finish the copy on \
              the next build — repackage after that, or the installer will ship without libllama."
+        );
+    }
+}
+
+/// Builds `crates/speech-worker` and puts the program in `bundled-libs/`.
+///
+/// It is a separate Cargo workspace with its own target directory: its GGML
+/// must not be linked into Grafium, and a shared directory would deadlock on
+/// the lock the outer Cargo holds.
+fn bundle_speech_worker() {
+    let manifest_dir = PathBuf::from(env::var("CARGO_MANIFEST_DIR").expect("manifest directory"));
+    let crates = manifest_dir.join("../../crates");
+    let source = crates.join("speech-worker");
+    for path in ["src", "Cargo.toml", "Cargo.lock", ".cargo/config.toml"] {
+        println!("cargo:rerun-if-changed={}", source.join(path).display());
+    }
+    for path in ["src", "Cargo.toml"] {
+        println!(
+            "cargo:rerun-if-changed={}",
+            crates.join("model-runtime").join(path).display()
+        );
+    }
+
+    let out_dir = PathBuf::from(env::var("OUT_DIR").expect("OUT_DIR is always set for build.rs"));
+    let Some(profile_dir) = out_dir
+        .ancestors()
+        .find(|path| path.file_name().and_then(|name| name.to_str()) == Some("build"))
+        .and_then(Path::parent)
+    else {
+        return;
+    };
+    let Some(target_dir) = profile_dir.parent() else {
+        return;
+    };
+    let worker_target = target_dir.join("speech-worker");
+    let mut command = std::process::Command::new(env::var("CARGO").expect("CARGO"));
+    command
+        .args(["build", "--release", "--locked", "--target-dir"])
+        .arg(&worker_target)
+        .current_dir(&source);
+    let (target, host) = (env::var("TARGET").unwrap(), env::var("HOST").unwrap());
+    let mut built = worker_target.clone();
+    if target != host {
+        command.args(["--target", &target]);
+        built.push(&target);
+    }
+    // This package's features and flags are not the worker's.
+    for (name, _) in env::vars() {
+        if name.starts_with("CARGO_FEATURE_")
+            || name.starts_with("CARGO_CFG_")
+            || name == "CARGO_ENCODED_RUSTFLAGS"
+        {
+            command.env_remove(name);
+        }
+    }
+    let name = if target.contains("windows") {
+        "grafium-speech-worker.exe"
+    } else {
+        "grafium-speech-worker"
+    };
+    let result = command
+        .status()
+        .map_err(|error| error.to_string())
+        .and_then(|status| {
+            status
+                .success()
+                .then_some(())
+                .ok_or_else(|| status.to_string())
+        })
+        .and_then(|()| {
+            for profile in [profile_dir, &target_dir.join("release")] {
+                let dest = profile.join("bundled-libs");
+                fs::create_dir_all(&dest).map_err(|error| error.to_string())?;
+                // A running worker's file cannot be overwritten, only replaced.
+                let _ = fs::remove_file(dest.join(name));
+                fs::copy(built.join("release").join(name), dest.join(name))
+                    .map_err(|error| error.to_string())?;
+            }
+            Ok(())
+        });
+    if let Err(error) = result {
+        // Never ship a package without it, but let development continue.
+        assert!(
+            env::var("PROFILE").as_deref() != Ok("release"),
+            "could not build crates/speech-worker: {error}"
+        );
+        println!(
+            "cargo:warning=could not build crates/speech-worker ({error}); \
+             Cohere speech models will be unavailable"
         );
     }
 }

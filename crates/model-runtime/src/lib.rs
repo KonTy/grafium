@@ -15,6 +15,7 @@ pub mod providers;
 pub mod recovery;
 pub mod resources;
 pub mod settings;
+pub mod speech;
 pub mod supervisor;
 pub mod transcription;
 pub mod types;

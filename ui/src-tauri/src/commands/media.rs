@@ -32,6 +32,13 @@ struct ImportTurn {
     _permit: SemaphorePermit<'static>,
 }
 
+impl ImportTurn {
+    fn new(permit: SemaphorePermit<'static>) -> Self {
+        IMPORTS_RUNNING.fetch_add(1, Ordering::SeqCst);
+        Self { _permit: permit }
+    }
+}
+
 impl Drop for ImportTurn {
     fn drop(&mut self) {
         IMPORTS_RUNNING.fetch_sub(1, Ordering::SeqCst);
@@ -52,8 +59,7 @@ async fn wait_for_import_turn(handle: &JobHandle) -> Option<ImportTurn> {
             }
         }
     };
-    IMPORTS_RUNNING.fetch_add(1, Ordering::SeqCst);
-    Some(ImportTurn { _permit: permit })
+    Some(ImportTurn::new(permit))
 }
 
 async fn until_cancelled(handle: &JobHandle) {
@@ -98,17 +104,37 @@ fn load_media_config(app: &tauri::AppHandle) -> Result<MediaConfig, String> {
     }
 }
 
-/// Whisper checkpoints Grafium can fetch itself: (file name, label). Only
-/// these fixed files from the official whisper.cpp repository are ever
-/// downloaded, never a caller-supplied URL.
-const WHISPER_DOWNLOADS: &[(&str, &str)] = &[
-    ("ggml-base.en.bin", "Base (English, ~150 MB, fastest)"),
-    ("ggml-small.bin", "Small (multilingual, ~490 MB)"),
-    ("ggml-large-v3-turbo.bin", "Large v3 Turbo (multilingual, ~1.6 GB, best)"),
+const WHISPER_REPO: &str = "ggerganov/whisper.cpp";
+const COHERE_REPO: &str = "handy-computer/cohere-transcribe-2.0-nano-gguf";
+
+/// Speech models Grafium can fetch itself: (Hugging Face repository, file name,
+/// label). Only these fixed files are ever downloaded, never a caller-supplied
+/// URL.
+const SPEECH_DOWNLOADS: &[(&str, &str, &str)] = &[
+    (
+        WHISPER_REPO,
+        "ggml-base.en.bin",
+        "Whisper Base (English, ~150 MB, fastest)",
+    ),
+    (
+        WHISPER_REPO,
+        "ggml-small.bin",
+        "Whisper Small (multilingual, ~490 MB)",
+    ),
+    (
+        WHISPER_REPO,
+        "ggml-large-v3-turbo.bin",
+        "Whisper Large v3 Turbo (multilingual, ~1.6 GB, best Whisper)",
+    ),
+    (
+        COHERE_REPO,
+        "cohere-transcribe-2.0-nano-Q8_0.gguf",
+        "Cohere Transcribe 2 Nano (14 languages, ~530 MB, runs on the processor)",
+    ),
 ];
 
 #[derive(Serialize)]
-pub struct WhisperDownloadOption {
+pub struct SpeechDownloadOption {
     pub file_name: String,
     pub label: String,
 }
@@ -129,30 +155,33 @@ pub fn ocr_tools_status() -> OcrToolsStatus {
 }
 
 #[tauri::command]
-pub fn media_whisper_downloads() -> Vec<WhisperDownloadOption> {
-    WHISPER_DOWNLOADS
+pub fn media_speech_downloads() -> Vec<SpeechDownloadOption> {
+    SPEECH_DOWNLOADS
         .iter()
-        .map(|(file_name, label)| WhisperDownloadOption {
+        .map(|(_, file_name, label)| SpeechDownloadOption {
             file_name: (*file_name).into(),
             label: (*label).into(),
         })
         .collect()
 }
 
-/// Downloads a Whisper model from Hugging Face into the models folder as a
+/// Downloads a speech model from Hugging Face into the models folder as a
 /// background job. The file is staged as `.part` and only renamed into place
 /// once the full size arrived, so an interrupted download never looks like a
 /// usable model.
 #[tauri::command(rename_all = "camelCase")]
-pub async fn media_download_whisper_model(
+pub async fn media_download_speech_model(
     app: tauri::AppHandle,
     jobs: State<'_, JobsState>,
     file_name: String,
     models_dir: Option<String>,
 ) -> Result<String, String> {
-    if !WHISPER_DOWNLOADS.iter().any(|(name, _)| *name == file_name) {
-        return Err("Unknown Whisper model".into());
-    }
+    let Some((repo, ..)) = SPEECH_DOWNLOADS
+        .iter()
+        .find(|(_, name, _)| *name == file_name)
+    else {
+        return Err("Unknown speech model".into());
+    };
     let dir = match models_dir.filter(|s| !s.trim().is_empty()) {
         Some(dir) => PathBuf::from(dir),
         None => grafium_core::model_library::default_models_dir(
@@ -161,28 +190,29 @@ pub async fn media_download_whisper_model(
     };
     let handle = jobs.registry.start(
         app.clone(),
-        "whisper_download",
-        format!("Download Whisper model ({file_name})"),
+        "speech_model_download",
+        format!("Download speech model ({file_name})"),
         true,
     )?;
     let job_id = handle.id().to_string();
     tauri::async_runtime::spawn(async move {
-        match download_whisper(&handle, &dir, &file_name).await {
+        match download_speech_model(&handle, &dir, repo, &file_name).await {
             Ok(path) => handle.succeeded_with_details(
                 format!("Saved {}", path.display()),
                 None,
                 None::<String>,
             ),
             Err(err) if err == "cancelled" => handle.cancelled(),
-            Err(err) => handle.failed_with_details("Whisper model download failed", Some(err)),
+            Err(err) => handle.failed_with_details("Speech model download failed", Some(err)),
         }
     });
     Ok(job_id)
 }
 
-async fn download_whisper(
+async fn download_speech_model(
     handle: &JobHandle,
     dir: &Path,
+    repo: &str,
     file_name: &str,
 ) -> Result<PathBuf, String> {
     use tokio::io::AsyncWriteExt;
@@ -193,7 +223,7 @@ async fn download_whisper(
         return Ok(target);
     }
     let partial = dir.join(format!("{file_name}.part"));
-    let url = format!("https://huggingface.co/ggerganov/whisper.cpp/resolve/main/{file_name}");
+    let url = format!("https://huggingface.co/{repo}/resolve/main/{file_name}");
     let mut response = reqwest::Client::builder()
         .connect_timeout(std::time::Duration::from_secs(20))
         .build()
@@ -289,6 +319,73 @@ fn worker_transcriber(
     grafium_core::media::managed_transcriber(config, data_dir).map_err(|error| error.to_string())
 }
 
+/// Long enough to judge a model, short enough to wait for.
+#[cfg(not(target_os = "android"))]
+const TRIAL_MS: i64 = 5 * 60 * 1000;
+
+#[derive(Serialize)]
+pub struct SpeechTrial {
+    pub text: String,
+    /// Time spent transcribing, including loading the model if it was not in use.
+    pub seconds: f64,
+    pub audio_seconds: f64,
+}
+
+/// Transcribes the start of a local file with one model, without saving
+/// anything, so Settings can show how different models handle the same audio.
+#[cfg(not(target_os = "android"))]
+#[tauri::command(rename_all = "camelCase")]
+pub async fn media_try_speech_model(
+    app: tauri::AppHandle,
+    path: String,
+    model: String,
+    models_dir: Option<String>,
+    language: Option<String>,
+) -> Result<SpeechTrial, String> {
+    use super::library_index::{extract_audio_slice, wav_data_bytes};
+
+    let data_dir = app.path().app_data_dir().map_err(|e| e.to_string())?;
+    let config = MediaConfig {
+        enabled: true,
+        models_dir: models_dir
+            .filter(|s| !s.trim().is_empty())
+            .map(PathBuf::from),
+        whisper: grafium_core::media::WhisperSettings {
+            model_ref: grafium_core::model_library::LocalModelRef { model: Some(model) },
+            language: language.filter(|s| !s.trim().is_empty()),
+        },
+    };
+    let _turn = ImportTurn::new(IMPORT_LANE.acquire().await.map_err(|e| e.to_string())?);
+    tauri::async_runtime::spawn_blocking(move || {
+        let transcriber = worker_transcriber(&config, &data_dir)?;
+        let workdir = tempfile::tempdir().map_err(|e| e.to_string())?;
+        let wav = workdir.path().join("trial.wav");
+        extract_audio_slice(Path::new(&path), &wav, 0, TRIAL_MS)?;
+        let audio_bytes = wav_data_bytes(&wav).unwrap_or(0);
+        if audio_bytes == 0 {
+            return Err("This file has no audio.".to_string());
+        }
+        let started = std::time::Instant::now();
+        let transcript = transcriber
+            .transcribe_with_progress(&wav, &mut |_| {})
+            .map_err(|e| e.to_string())?;
+        Ok(SpeechTrial {
+            text: transcript.full_text,
+            seconds: started.elapsed().as_secs_f64(),
+            // 16 kHz mono 16-bit samples.
+            audio_seconds: audio_bytes as f64 / 32_000.0,
+        })
+    })
+    .await
+    .map_err(|e| e.to_string())?
+}
+
+#[cfg(target_os = "android")]
+#[tauri::command(rename_all = "camelCase")]
+pub async fn media_try_speech_model() -> Result<SpeechTrial, String> {
+    Err("Local transcription is currently available in Grafium's desktop builds.".into())
+}
+
 /// Fetches a transcript for `url`: captions first (cheap, no transcription
 /// needed), falling back to local Whisper transcription when this build has
 /// the `media` feature compiled in and it's enabled in Settings. Runs
@@ -311,14 +408,14 @@ fn fetch_transcript_blocking(
     if !media_config.enabled {
         if is_local_media(url) {
             return Err(
-                "Local media needs Whisper transcription. Enable it in Settings → AI / Knowledge Engine, then try again."
+                "Local media needs local transcription. Enable it in Settings → AI / Knowledge Engine, then try again."
                     .to_string(),
             );
         }
         return grafium_core::media::fetch_captions_with_progress(url, workdir, lang, on_progress)
             .map_err(|e| e.to_string())?
             .ok_or_else(|| {
-                "No captions are available for this video. Local Whisper transcription is \
+                "No captions are available for this video. Local transcription is \
                  disabled — turn it on in Settings \u{2192} AI / Knowledge Engine to transcribe \
                  videos that don't already have captions."
                     .to_string()
@@ -484,7 +581,7 @@ pub async fn media_import_video(
             Ok(result) => result,
             Err(err) => {
                 let headline = if err.contains("models folder") || err.contains("model found in") {
-                    "Transcription needs a Whisper model"
+                    "Transcription needs a speech model"
                 } else {
                     "Could not import media"
                 };

@@ -18,6 +18,9 @@ SONAME_ENTRY = re.compile(r"\(SONAME\).*\[([^\]]+)\]")
 NEEDED_ENTRY = re.compile(r"\(NEEDED\).*\[([^\]]+)\]")
 RPATH_ENTRY = re.compile(r"\((?:RPATH|RUNPATH)\).*\[([^\]]*)\]")
 
+# A separate program shipped beside the libraries; see crates/speech-worker.
+SPEECH_WORKER = "grafium-speech-worker"
+
 # These are platform contracts supplied by the Linux distribution. A custom
 # copy of one of them beside Grafium would replace the loader, C/C++ runtime,
 # GTK/WebKit stack, or graphics stack and make the bundle larger and less
@@ -230,6 +233,12 @@ def collect(binary: Path, destination: Path, extra_paths: list[Path]) -> list[st
         # RPATH. Normalize only staged copies after collecting the closure.
         for name in sorted(copied):
             run("patchelf", "--set-rpath", "$ORIGIN", str(staging / name))
+
+        # The destination is replaced below, so carry the program over.
+        for directory in (destination, *source_paths):
+            if (directory / SPEECH_WORKER).is_file():
+                shutil.copy2(directory / SPEECH_WORKER, staging / SPEECH_WORKER)
+                break
 
         # Validate from a layout where the executable's $ORIGIN points at the
         # candidate bundle. Otherwise an existing package's DT_RPATH can

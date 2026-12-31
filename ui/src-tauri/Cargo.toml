@@ -5,6 +5,7 @@ license = "AGPL-3.0-only"
 edition = "2021"
 
 [dependencies]
+tempfile = "3"
 tauri = { version = "2", features = [] }
 tauri-plugin-shell = "2"
 tauri-plugin-dialog = "2"
@@ -89,6 +90,3 @@ custom-protocol = ["tauri/custom-protocol"]
 [lib]
 name = "grafium_lib"
 crate-type = ["staticlib", "cdylib", "rlib"]
-
-[dev-dependencies]
-tempfile = "3"

@@ -708,15 +708,23 @@ async fn transcribe_local_media(
     let result = tauri::async_runtime::spawn_blocking(move || {
         let media_config = load_media_config(&app)?;
         if !media_config.enabled {
-            return Err("Whisper transcription is disabled in media settings".to_string());
+            return Err("Transcription is disabled in media settings".to_string());
         }
         let data_dir = app.path().app_data_dir().map_err(|e| e.to_string())?;
-        let transcriber = grafium_core::media::managed_transcriber(&media_config, &data_dir)
-            .map_err(|e| e.to_string())?;
+        let router = grafium_core::media::LanguageRouter::from_config(&media_config, &data_dir);
+        let transcriber = match router {
+            Some(_) => None,
+            None => Some(
+                grafium_core::media::managed_transcriber(&media_config, &data_dir)
+                    .map_err(|e| e.to_string())?,
+            ),
+        };
         // The store only holds its path, so this thread opens its own handle.
         let index = self::store(&app)?;
-        let mut source = FfmpegSliceSource::new(path, workdir.clone())?.with_progress(on_slice);
+        let mut source = FfmpegSliceSource::new(path.clone(), workdir.clone())?.with_progress(on_slice);
         let mut slice_transcriber = WhisperSliceTranscriber {
+            input: path,
+            router,
             workdir,
             transcriber,
         };
@@ -828,8 +836,34 @@ fn requested_bytes(duration_ms: i64) -> u64 {
 
 #[cfg(not(target_os = "android"))]
 struct WhisperSliceTranscriber {
+    input: PathBuf,
     workdir: PathBuf,
-    transcriber: grafium_core::media::ManagedTranscriber,
+    router: Option<grafium_core::media::LanguageRouter>,
+    /// Chosen on the file's first slice when `router` is in use.
+    transcriber: Option<grafium_core::media::ManagedTranscriber>,
+}
+
+#[cfg(not(target_os = "android"))]
+impl WhisperSliceTranscriber {
+    fn transcriber(
+        &mut self,
+    ) -> Result<grafium_core::media::ManagedTranscriber, grafium_core::CoreError> {
+        if let (None, Some(router)) = (&self.transcriber, &self.router) {
+            let sample = self.workdir.join("language.wav");
+            // Skip the first minute, where intros and music tend to be.
+            extract_audio_slice(&self.input, &sample, 60_000, 30_000)
+                .map_err(grafium_core::CoreError::Other)?;
+            if wav_data_bytes(&sample).unwrap_or(0) == 0 {
+                extract_audio_slice(&self.input, &sample, 0, 30_000)
+                    .map_err(grafium_core::CoreError::Other)?;
+            }
+            self.transcriber = Some(router.transcriber_for(&sample)?);
+            let _ = std::fs::remove_file(&sample);
+        }
+        self.transcriber
+            .clone()
+            .ok_or_else(|| grafium_core::CoreError::Other("No speech model available".into()))
+    }
 }
 
 #[cfg(not(target_os = "android"))]
@@ -841,7 +875,7 @@ impl MediaSliceTranscriber for WhisperSliceTranscriber {
     ) -> Result<Vec<grafium_core::media::TranscriptSegment>, grafium_core::CoreError> {
         let wav = self.workdir.join(format!("slice-{start_ms}.wav"));
         let transcript = self
-            .transcriber
+            .transcriber()?
             .transcribe_with_progress(&wav, &mut |_| {})
             .map_err(|e| grafium_core::CoreError::Other(e.to_string()))?;
         let _ = std::fs::remove_file(&wav);
@@ -879,7 +913,7 @@ fn media_duration_ms(input: &Path) -> Result<i64, String> {
 }
 
 #[cfg(not(target_os = "android"))]
-fn extract_audio_slice(
+pub(super) fn extract_audio_slice(
     input: &Path,
     output: &Path,
     start_ms: i64,
@@ -915,7 +949,7 @@ fn extract_audio_slice(
 }
 
 #[cfg(not(target_os = "android"))]
-fn wav_data_bytes(path: &Path) -> Option<u64> {
+pub(super) fn wav_data_bytes(path: &Path) -> Option<u64> {
     let Ok(bytes) = std::fs::read(path) else {
         return None;
     };

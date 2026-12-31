@@ -152,6 +152,7 @@ jobs:
           test -f "$ROOT/usr/share/applications/Grafium.desktop"
           find "$ROOT/usr" -type f -o -type l | tee target/deb-inventory.log
           test -f "$ROOT/usr/lib/Grafium/libllama.so.0"
+          test -x "$ROOT/usr/lib/Grafium/grafium-speech-worker"
           test -f "$ROOT/usr/lib/Grafium/libggml-vulkan.so.0"
           for LIB in target/release/bundled-libs/*.so*; do
             cmp "$LIB" "$ROOT/usr/lib/Grafium/${LIB##*/}"
@@ -204,6 +205,7 @@ jobs:
             test -x squashfs-root/AppRun
             test -x squashfs-root/usr/bin/grafium
             test -f squashfs-root/usr/lib/Grafium/libllama.so.0
+            test -x squashfs-root/usr/lib/Grafium/grafium-speech-worker
             env -u LD_LIBRARY_PATH python3 "$GITHUB_WORKSPACE/scripts/linux-private-libs.py" validate \
               squashfs-root/usr/bin/grafium squashfs-root/usr/lib/Grafium \
               --appimage-root squashfs-root

@@ -40,6 +40,7 @@ for fedora in 44 45; do
       test -x /usr/bin/grafium
       test -f /usr/share/applications/Grafium.desktop
       test -f /usr/lib/Grafium/libllama.so.0
+      test -x /usr/lib/Grafium/grafium-speech-worker
       test -f /usr/lib/Grafium/libggml-vulkan.so.0
       for library in /expected-libs/*.so*; do
         cmp "$library" "/usr/lib/Grafium/${library##*/}"

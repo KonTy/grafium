@@ -940,7 +940,7 @@ export function mediaSetConfig(payload: MediaConfigPayload): Promise<void> {
   return invoke("media_set_config", { payload });
 }
 
-export interface WhisperDownloadOption {
+export interface SpeechDownloadOption {
   file_name: string;
   label: string;
 }
@@ -949,19 +949,31 @@ export function ocrToolsStatus(): Promise<{ missing: string[] }> {
   return invoke("ocr_tools_status");
 }
 
-export function mediaWhisperDownloads(): Promise<WhisperDownloadOption[]> {
-  return invoke("media_whisper_downloads");
+export function mediaSpeechDownloads(): Promise<SpeechDownloadOption[]> {
+  return invoke("media_speech_downloads");
 }
 
 // Starts a background job; progress shows in the Jobs view.
-export function mediaDownloadWhisperModel(fileName: string, modelsDir?: string): Promise<string> {
-  return invoke("media_download_whisper_model", { fileName, modelsDir });
+export function mediaDownloadSpeechModel(fileName: string, modelsDir?: string): Promise<string> {
+  return invoke("media_download_speech_model", { fileName, modelsDir });
+}
+
+export interface SpeechTrial {
+  text: string;
+  seconds: number;
+  audio_seconds: number;
+}
+
+// Transcribes the first minutes of a local file without saving anything.
+export function mediaTrySpeechModel(path: string, model: string, modelsDir?: string, language?: string): Promise<SpeechTrial> {
+  return invoke("media_try_speech_model", { path, model, modelsDir, language });
 }
 
 // Local model library (browse locally-downloaded model files for dropdowns)
 export interface LocalModelInfo {
   file_name: string;
   size_bytes: number;
+  /** "whisper" covers every speech model, including Cohere Transcribe. */
   kind: "llm" | "whisper" | "embedding" | "reranker" | "unknown";
   /** How this model is expected to perform on the current GPU. Only
    *  meaningful for `kind: "llm"`; other kinds always report `"unknown"`. */

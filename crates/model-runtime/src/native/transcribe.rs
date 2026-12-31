@@ -16,6 +16,7 @@ use std::path::Path;
 use whisper_rs::{FullParams, SamplingStrategy, WhisperContext, WhisperContextParameters};
 
 use crate::error::{Result, RuntimeError};
+use crate::speech::SpeechEngine;
 use crate::transcription::{Transcript, TranscriptSegment};
 
 pub use crate::transcription::{TranscribeProgress, Transcriber};
@@ -348,9 +349,9 @@ impl Transcriber for WhisperTranscriber {
         params.set_print_progress(false);
         params.set_print_realtime(false);
         params.set_print_timestamps(false);
-        if let Some(lang) = &self.language {
-            params.set_language(Some(lang.as_str()));
-        }
+        // whisper.cpp assumes English unless told otherwise; no language asks
+        // it to detect one.
+        params.set_language(self.language.as_deref());
 
         // whisper.cpp calls this callback with an integer percent
         // (0-100) at regular intervals during inference. Without it,
@@ -416,7 +417,9 @@ impl Transcriber for WhisperTranscriber {
                 continue;
             };
             let text = segment
-                .to_str()
+                // A segment can end inside a multi-byte character, common in
+                // Cyrillic speech; that must not fail the whole recording.
+                .to_str_lossy()
                 .map_err(|e| RuntimeError::Other(format!("failed to get segment text: {e}")))?
                 .trim()
                 .to_string();
@@ -431,7 +434,10 @@ impl Transcriber for WhisperTranscriber {
             });
         }
 
-        Ok(Transcript::from_segments(segments))
+        let mut transcript = Transcript::from_segments(segments);
+        transcript.language =
+            whisper_rs::get_lang_str(state.full_lang_id_from_state()).map(str::to_string);
+        Ok(transcript)
     }
 }
 
@@ -591,7 +597,8 @@ fn read_wav_as_f32_mono(path: &Path) -> Result<Vec<f32>> {
     Ok(floats)
 }
 
-/// A [`Transcriber`] that runs whisper in the isolated worker process.
+/// A [`Transcriber`] that runs in an isolated worker process: whisper.cpp in the
+/// application's own worker, or a Cohere model in the separate speech worker.
 ///
 /// Holds only a path and a language: the model itself is never loaded in this
 /// process, so a fault inside whisper.cpp ends the worker rather than the
@@ -614,6 +621,10 @@ impl WorkerTranscriber {
 }
 
 impl Transcriber for WorkerTranscriber {
+    fn engine(&self) -> SpeechEngine {
+        SpeechEngine::for_model(&self.model_path)
+    }
+
     fn transcribe_with_progress(
         &self,
         wav_path: &Path,
@@ -624,16 +635,30 @@ impl Transcriber for WorkerTranscriber {
         // so a long file that is visibly advancing is never cut off.
         const WHISPER_TIMEOUT: std::time::Duration = std::time::Duration::from_secs(1800);
 
-        match crate::native::worker::execute_with_progress(
-            crate::native::worker::WorkerRequest::Whisper {
+        let request = match self.engine() {
+            SpeechEngine::Whisper => crate::native::worker::WorkerRequest::Whisper {
                 model_path: self.model_path.clone(),
                 language: self.language.clone(),
                 wav_path: wav_path.to_path_buf(),
             },
+            SpeechEngine::Cohere => {
+                crate::native::policy::validate_audio_buffer(wav_path)?;
+                crate::native::worker::WorkerRequest::Speech(crate::speech::SpeechRequest {
+                    model_path: self.model_path.clone(),
+                    language: self.language.clone(),
+                    wav_path: wav_path.to_path_buf(),
+                    threads: crate::native::policy::inference_thread_count(),
+                })
+            }
+        };
+
+        match crate::native::worker::execute_with_progress(
+            request,
             WHISPER_TIMEOUT,
             on_progress,
         )? {
-            crate::native::worker::WorkerOutput::Whisper(transcript) => Ok(transcript),
+            crate::native::worker::WorkerOutput::Whisper(transcript)
+            | crate::native::worker::WorkerOutput::Speech(transcript) => Ok(transcript),
             #[cfg(feature = "llm-local")]
             _ => Err(RuntimeError::Other(
                 "transcription worker returned an unexpected response".to_string(),

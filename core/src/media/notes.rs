@@ -345,6 +345,7 @@ mod tests {
         let transcript = Transcript {
             segments: vec![],
             full_text: "Just some text, no timing info.".to_string(),
+            language: None,
         };
         let md = transcript_to_markdown(
             "https://youtu.be/abc123",

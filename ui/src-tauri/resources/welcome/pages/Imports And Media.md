@@ -51,6 +51,6 @@ them and Chat. Start as many as you like: later ones wait in **Jobs** as
 *Queued*, start in the order you added them, and can be cancelled while they
 wait. Library indexing also pauses its transcription while an import runs.
 
-Audio notes can keep transcripts so spoken material becomes searchable. Transcription requires a Whisper model and suitable local resources; audio/video import may also need external conversion or download tools. Follow the app's setup and dependency messages rather than assuming every format works on a fresh install.
+Audio notes can keep transcripts so spoken material becomes searchable. Transcription requires a Whisper or Cohere Transcribe model and suitable local resources; audio/video import may also need external conversion or download tools. Follow the app's setup and dependency messages rather than assuming every format works on a fresh install.
 
 [[Learning/Flashcards]] shows the shipped image card and explains Anki `.apkg` imports. [[Learning/Reading Shelf]] demonstrates organizing the resulting notes as a collection. See [[Your Files]] before moving assets or originals.

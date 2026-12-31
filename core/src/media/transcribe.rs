@@ -7,10 +7,14 @@ use model_runtime::transcription::Transcriber as RuntimeTranscriber;
 use std::path::Path;
 
 pub use model_runtime::native::transcribe::WhisperBackend;
+pub use model_runtime::speech::SpeechEngine;
 pub use model_runtime::transcription::TranscribeProgress;
 
 /// Retains CoreError-based contracts for Grafium consumers and test doubles.
 pub trait Transcriber {
+    fn engine(&self) -> SpeechEngine {
+        SpeechEngine::Whisper
+    }
     fn transcribe(&self, path: &Path) -> Result<Transcript> {
         self.transcribe_with_progress(path, &mut |_| {})
     }
@@ -79,6 +83,9 @@ impl WorkerTranscriber {
 }
 
 impl Transcriber for WorkerTranscriber {
+    fn engine(&self) -> SpeechEngine {
+        self.0.engine()
+    }
     fn transcribe_with_progress(
         &self,
         path: &Path,

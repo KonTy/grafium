@@ -60,6 +60,7 @@ class RelocationTest(unittest.TestCase):
                     with self.subTest(direct_jxl=direct):
                         bundle = root / f"installed-{direct}"
                         bundle.mkdir()
+                        (bundle / private_libs.SPEECH_WORKER).write_text("worker")
                         expression = "answer() + webkit()" + (" + jxl()" if direct else "")
                         expected = 126 if direct else 84
                         compile_source(
@@ -77,6 +78,7 @@ class RelocationTest(unittest.TestCase):
                             set(copied),
                             {"libllama.so.0", "libjxl.so.999"} if direct else {"libllama.so.0"},
                         )
+                        self.assertTrue((bundle / private_libs.SPEECH_WORKER).is_file())
                         shutil.copy2(build / "grafium", bundle / "grafium")
                         private_libs.validate_files(bundle / "grafium", bundle)
                         subprocess.run(

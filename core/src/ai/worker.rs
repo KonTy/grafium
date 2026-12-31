@@ -58,6 +58,7 @@ pub fn configure_current_executable_with_state(state_dir: &Path) -> Result<()> {
 
 fn configure(state_dir: Option<&Path>) -> Result<()> {
     let mut options = NativeHostConfig::new(std::env::current_exe()?, WORKER_ARGUMENT);
+    options.speech_executable = model_runtime::speech::find_executable(&options.executable);
     options.recovery_state_dir = state_dir.map(Path::to_path_buf);
     options.force_cpu = std::env::var_os("GRAFIUM_DISABLE_GPU_OFFLOAD").is_some()
         || std::env::var_os("GRAFIUM_NATIVE_FORCE_CPU").is_some();
