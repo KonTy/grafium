@@ -6,7 +6,7 @@ use std::fs::{self, Metadata, OpenOptions};
 use std::io::{self, Write};
 use std::path::{Component, Path};
 
-const SEED_VERSION: u8 = 136;
+const SEED_VERSION: u8 = 137;
 
 struct Resource {
     path: &'static str,

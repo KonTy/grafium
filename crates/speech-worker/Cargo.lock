@@ -588,7 +588,7 @@ dependencies = [
 
 [[package]]
 name = "model-runtime"
-version = "0.0.273"
+version = "0.0.274"
 dependencies = [
  "fs2",
  "libc",

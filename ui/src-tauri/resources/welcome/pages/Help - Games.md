@@ -232,6 +232,17 @@ fall, **Skip**, or more than 12 seconds on one note lowers it by 0.5. When notes
 from memory, **Hear the note** is help: that hop earns no points and leaves the level
 alone.
 
+**Practice** has no score, clock or levels. Your voice is a moving line across the
+notes, with the note name, its pitch and how far off you are. Sing freely, or choose
+**One note** or **Interval**, listen, and sing it back: the bar fills while you are
+within 35 cents, and the next note lights up. Repeat it as often as you like, change
+the notes yourself, or press **Surprise me**. Tap any line on the graph to hear it.
+
+Work through its three steps: **See it** shows the line and hints. **By ear** plays the
+notes but hides the line until you have sung them, then shows how close you were.
+**Memory** plays only the first note (or Do, for a single note). Watching the line
+helps many people learn, but the aim is to sing in tune without it.
+
 **Exercises & songs** are fixed and can be repeated: long notes, scales, an arpeggio,
 thirds, every jump up or down, semitones, and eight traditional tunes. You get three
 stars for an average of 15 cents off or better, two up to 30, otherwise one; skipping

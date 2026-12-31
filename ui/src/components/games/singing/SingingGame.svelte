@@ -6,6 +6,7 @@
   import { chooseDo, HOLD_MS, holdNote, levelRules, nextPhrase, noteName, PHRASE, EXERCISES, songRules, SONGS, songStars, steadyNote, type SingingLevel, type Song } from "./singing";
   import Grasshopper from "./Grasshopper.svelte";
   import PitchMaster from "./PitchMaster.svelte";
+  import PitchPractice from "./PitchPractice.svelte";
   import SingingScene, { type SingingAction } from "./SingingScene.svelte";
   let { host }: { host: SingingHost } = $props();
   const DO_KEY = "grafium.games.singing.do", STARS_KEY = "grafium.games.singing.stars";
@@ -14,10 +15,10 @@
   /** Longer than this without a time limit means the note was too hard. */
   const STRUGGLE_MS = 12_000;
 
-  let mode = $state<"adventure" | "tunes" | "pitch">("adventure");
+  let mode = $state<"adventure" | "practice" | "tunes" | "pitch">("adventure");
   const adventure = $derived(mode === "adventure");
   let song = $state.raw<Song | null>(null);
-  let phase = $state<"ready" | "tuning" | "playing" | "over" | "listening">("ready");
+  let phase = $state<"ready" | "tuning" | "playing" | "over" | "listening" | "practice">("ready");
   let home = $state<number | null>(savedDo()), stars = $state.raw<Readonly<Record<string, number>>>(savedStars());
   let opening = $state(false), problem = $state("");
   let level = $state(1), score = $state(0), hops = $state(0), runBest = $state(0);
@@ -29,7 +30,8 @@
   let held = $state(0), waited = $state(0), camera = $state(0), message = $state("");
   let helped = false, streak = 0, offs: number[] = [], hold: number[] = [], accuracy = $state(0);
   let actionStart = 0, cueEnd = 0, lastFrame = 0, lastRead = 0, frame = 0;
-  let microphone: Microphone | undefined, readings: number[] = [];
+  let microphone = $state.raw<Microphone>();
+  let readings: number[] = [];
   let request = 0, awake: WakeLockSentinel | undefined;
   const smoother = pitchSmoother();
 
@@ -139,6 +141,7 @@
   }
   function begin() {
     cancelAnimationFrame(frame);
+    if (mode === "practice") { phase = "practice"; return; }
     runBest = host.records[recordId] ?? 0;
     score = 0; hops = 0; streak = 0; offs = []; at = 0; camera = 0; message = "";
     level = adventure ? host.levels.start("singing") : 1;
@@ -240,7 +243,7 @@
   }
   /** A microphone left on in the background would be a nasty surprise. */
   function hide() {
-    if (!document.hidden || (phase !== "playing" && phase !== "tuning")) return;
+    if (!document.hidden || (phase !== "playing" && phase !== "tuning" && phase !== "practice")) return;
     if (phase === "playing" && adventure) finish(); else { silence(); phase = "ready"; }
   }
 </script>
@@ -248,19 +251,21 @@
 <svelte:document onvisibilitychange={hide} />
 
 <div class="arcade-panel singing-panel">
-  <div class="game-heading"><div><p class="eyebrow">DO RE MI</p><h2>Singing Grasshopper</h2></div><div class="best-badge">{mode === "tunes" ? "Stars" : "Previous best"} <strong>{best}</strong></div></div>
+  <div class="game-heading"><div><p class="eyebrow">DO RE MI</p><h2>Singing Grasshopper</h2></div>{#if mode !== "practice"}<div class="best-badge">{mode === "tunes" ? "Stars" : "Previous best"} <strong>{best}</strong></div>{/if}</div>
   {#if phase === "ready"}
     <div class="game-intro">
       <svg class="singing-hero" viewBox="-60 -148 120 154" aria-hidden="true"><path d="M-50 4Q0-4 50 4" stroke="#84d23c" stroke-width="5" stroke-linecap="round" fill="none" /><Grasshopper pose="cheer" /></svg>
-      <h3>{mode === "pitch" ? "Train your ear." : "Your voice makes him jump."}</h3>
+      <h3>{mode === "practice" ? "See what you sing." : mode === "pitch" ? "Train your ear." : "Your voice makes him jump."}</h3>
       <div class="game-mode-picker" role="group" aria-label="Game mode">
-        {#each [["adventure", "Adventure · endless"], ["tunes", "Exercises & songs"], ["pitch", "Pitch Master"]] as const as [id, label]}<button class="arcade-button subtle" class:active={mode === id} aria-pressed={mode === id} disabled={opening} onclick={() => { mode = id; }}>{label}</button>{/each}
+        {#each [["adventure", "Adventure · endless"], ["practice", "Practice"], ["tunes", "Exercises & songs"], ["pitch", "Pitch Master"]] as const as [id, label]}<button class="arcade-button subtle" class:active={mode === id} aria-pressed={mode === id} disabled={opening} onclick={() => { mode = id; }}>{label}</button>{/each}
       </div>
-      <p>{adventure ? "Hear a note, sing it back and hold it. Start with Do and Re; jumps, memory and sharps come as you improve." : mode === "pitch" ? "Just listen: which note is higher, which of three is lowest, which note is that? The gaps shrink as your ear sharpens. No singing needed." : `Warm up with an exercise or hop through a tune, as often as you like. Up to three stars for each. ${starTotal} of ${TUNES.length * 3} collected.`}</p>
+      <p>{adventure ? "Hear a note, sing it back and hold it. Start with Do and Re; jumps, memory and sharps come as you improve." : mode === "practice" ? "Watch your voice as a line across the notes. Pick a note or an interval, hear it, and sing it as often as you like. No score, no clock." : mode === "pitch" ? "Just listen: which note is higher, which of three is lowest, which note is that? The gaps shrink as your ear sharpens. No singing needed." : `Warm up with an exercise or hop through a tune, as often as you like. Up to three stars for each. ${starTotal} of ${TUNES.length * 3} collected.`}</p>
       {#if host.sound.muted()}<p class="singing-problem">Game sound is muted, so you will not hear the notes. Turn it on above.</p>{/if}
       {#if problem}<p class="singing-problem" role="alert">{problem}</p>{/if}
       {#if adventure}
         <button class="arcade-button primary" disabled={opening} onclick={() => start()}>Start Adventure</button>
+      {:else if mode === "practice"}
+        <button class="arcade-button primary" disabled={opening} onclick={() => start()}>Start practising</button>
       {:else if mode === "pitch"}
         <button class="arcade-button primary" onclick={() => { phase = "listening"; }}>Start listening</button>
       {:else}
@@ -272,6 +277,8 @@
       {#if home !== null && mode !== "pitch"}<button class="arcade-button subtle" disabled={opening} onclick={() => { song = null; void tuneVoice(); }}>Set my Do again</button>{/if}
       {#if mode !== "pitch"}<p class="control-hint">Your voice is only measured while you play. It is never recorded or sent.</p>{/if}
     </div>
+  {:else if phase === "practice" && microphone && home !== null}
+    <PitchPractice {host} {home} {microphone} onExit={() => { silence(); phase = "ready"; }} />
   {:else if phase === "listening"}
     <PitchMaster {host} onExit={() => { phase = "ready"; }} />
   {:else if phase === "tuning"}
@@ -282,7 +289,7 @@
         <button class="arcade-button subtle" onclick={() => { silence(); home = savedDo(); phase = "ready"; }}>Cancel</button>
       {:else}
         <h3>That is your Do.</h3><p role="status">Every other note is counted from it. You can change it at any time.</p>
-        <button class="arcade-button primary" onclick={begin}>{song ? song.title : "Start hopping"}</button> <button class="arcade-button subtle" onclick={() => { home = null; readings = []; smoother.clear(); }}>Try again</button>
+        <button class="arcade-button primary" onclick={begin}>{song ? song.title : mode === "practice" ? "Start practising" : "Start hopping"}</button> <button class="arcade-button subtle" onclick={() => { home = null; readings = []; smoother.clear(); }}>Try again</button>
       {/if}
     </div>
   {:else if phase === "over"}

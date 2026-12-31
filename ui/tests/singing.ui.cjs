@@ -127,6 +127,38 @@ const shots = process.env.GAMES_SCREENSHOT_DIR;
     assert.equal(await page.evaluate(() => JSON.parse(localStorage.getItem("test.gameRecords"))["singing-songs"]), 3);
     await button("All exercises").click();
     await page.getByRole("button", { name: /^Arpeggio.*3 stars/ }).waitFor();
+    await button("Practice").click();
+    await button("Start practising").click();
+    await page.getByText("Sing any note.").waitFor();
+    await sing(4);
+    await page.locator(".practice-note").filter({ hasText: "Mi" }).waitFor();
+    await sing(null);
+    await button("Interval").click();
+    const say = text => page.waitForFunction(text => document.querySelector(".singing-guide").textContent.includes(text), text);
+    for (const [note, name] of [[0, "Do"], [4, "Mi"]]) {
+      await say(`Sing ${name}.`);
+      await sing(note - 1.4); await say("Higher"); await page.waitForTimeout(500);
+      await sing(note); await say("In tune"); await page.waitForTimeout(500);
+      if (shots) await page.screenshot({ path: join(shots, `practice-${name}.png`) });
+      await page.waitForTimeout(400); await sing(null);
+    }
+    await page.getByText("1 sung").waitFor();
+    assert.ok(await page.locator(".games").evaluate(element => { const main = element.closest("main"); return main.scrollHeight <= main.clientHeight + 1 && element.scrollWidth <= element.clientWidth + 1; }), "Practice fits a phone screen");
+    // By ear: no hints while singing, then the truth.
+    await button("2. By ear").click();
+    await say("Sing Do.");
+    await sing(0); await say("Mi…");
+    assert.equal(await page.locator(".practice-note strong").innerText(), "?");
+    await sing(3.4); await say("Do ✓ · Mi 60 cents too low");
+    await sing(null);
+    if (shots) await page.screenshot({ path: join(shots, "practice-ear.png") });
+    await button("3. Memory").click();
+    await say("Sing Do."); await sing(0); await say("Mi…"); await sing(4); await say("Do ✓ · Mi ✓");
+    await sing(null);
+    await button("Surprise me").click();
+    await say("Listen");
+    await button("Done").click();
+    assert.equal(await page.evaluate(() => window.__micsOpen), 0, "the microphone closes with practice");
     await button("Pitch Master").click();
     await button("Start listening").click();
     await page.getByText("Is the second note higher or lower?").waitFor();
@@ -143,7 +175,7 @@ const shots = process.env.GAMES_SCREENSHOT_DIR;
     await page.getByText(/of 8 right/).waitFor();
     assert.equal(await page.evaluate(() => window.__micsOpen), 0, "listening needs no microphone");
     assert.deepEqual(errors, []);
-    console.log("PASS Singing Grasshopper: permission, tuning, wrong and right notes, levels, falls, hidden notes, exercises, microphone release, Pitch Master");
+    console.log("PASS Singing Grasshopper: permission, tuning, wrong and right notes, levels, falls, hidden notes, exercises, microphone release, Practice, Pitch Master");
   } finally {
     await browser.close();
   }

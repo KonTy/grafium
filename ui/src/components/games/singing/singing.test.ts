@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { detectPitch, hzToMidi, midiToHz, pitchSmoother } from "./pitch";
 import { EAR_LEVELS, earGap, earQuestion } from "./ear";
+import { HIGHEST, intervalName, letterName, LOWEST, rowAt, scaleName } from "./practice";
 import { chooseDo, HOLD_MS, holdNote, levelRules, nextPhrase, noteName, PHRASE, SINGING_LEVELS, EXERCISES, SONGS, songRules, songStars, steadyNote } from "./singing";
 
 const RATES = [44_100, 48_000];
@@ -37,6 +38,14 @@ it("depends on nothing outside its folder, so it can become its own app", () => 
   for (const [name, source] of Object.entries(files)) if (!name.endsWith(".test.ts")) {
     for (const [, from] of source.matchAll(/from "([^"]+)"/g)) expect(from, name).toMatch(/^(svelte|\.\/[^/]+)$/);
   }
+});
+describe("Practice", () => {
+  it("names notes and intervals, and finds the row that was tapped", () => {
+    expect([48, 66, 59].map(letterName)).toEqual(["C3", "F♯4", "B3"]);
+    expect([-5, -1, 0, 12, 14].map(scaleName)).toEqual(["Sol", "Ti", "Do", "High Do", "Re"]);
+    expect([4, 7, 12].map(intervalName)).toEqual(["Major third", "Fifth", "Octave"]);
+    expect([rowAt(0, 400), rowAt(399, 400)]).toEqual([HIGHEST, LOWEST]);
+  });
 });
 describe("Pitch Master", () => {
   it("asks answerable questions whose gaps shrink with the level", () => {

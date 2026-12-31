@@ -10,7 +10,7 @@
 /* A finger that drifts on a play control must not pan the page. The rest of the
    panel still scrolls, so a game taller than the screen stays reachable. */
 .games :is(.math-keypad, .answer-form, .memory-grid, .nback-actions, .pattern-choices, .block-board, .piece-tray, .mate-board) { touch-action: none; user-select: none; }
-main:has(.games :is(.game-stats, .mate-board)) { overscroll-behavior: none; }
+main:has(.games :is(.game-stats, .mate-board, .practice)) { overscroll-behavior: none; }
 .games button:disabled { cursor: default; opacity: .45; }
 .games button:focus-visible, .games input:focus-visible { outline: 3px solid #fbbf24; outline-offset: 4px; }
 .games .arcade-header { display: flex; justify-content: space-between; align-items: center; gap: 12px; flex-wrap: wrap; margin-bottom: 28px; color: var(--text-primary); }
@@ -194,6 +194,18 @@ main:has(.games :is(.game-stats, .mate-board)) { overscroll-behavior: none; }
 .games .pitch-answers .arcade-button { flex: 1 0 84px; max-width: 160px; font-size: 16px; }
 .games .pitch-answers .right { opacity: 1; background: #16a34a; }
 .games .pitch-answers .wrong { opacity: 1; background: #b91c1c; }
+.games .practice .game-mode-picker { display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px; margin-bottom: 8px; }
+.games .practice-graph { display: block; width: 100%; height: clamp(200px, 100dvh - 585px, 560px); border-radius: 14px; border: 1px solid #ffffff20; }
+.games .practice-note { display: flex; justify-content: center; align-items: baseline; gap: 12px; margin-top: 4px; min-height: 40px; color: var(--arcade-muted); font-variant-numeric: tabular-nums; }
+.games .practice-note strong { font-size: 32px; color: var(--arcade-ink); }
+.games .practice-note.in-tune strong { color: #3ee6a0; }
+.games .practice-stages { display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px; margin-bottom: 10px; }
+.games .practice-stages .arcade-button, .games .practice .game-mode-picker .arcade-button { padding: 6px 8px; margin: 0; font-size: 13px; }
+.games .arcade-panel .practice-stages .arcade-button.active { color: var(--arcade-ink); border-color: #ffe13b; }
+.games .practice-choices { display: flex; flex-wrap: wrap; align-items: end; justify-content: center; gap: 8px; margin: 10px 0; font-size: 12px; color: var(--arcade-muted); }
+.games .practice-choices label { display: grid; gap: 4px; }
+.games .practice-choices > span { align-self: center; }
+.games .practice-choices select { font: inherit; font-size: 15px; min-height: 44px; padding: 6px 10px; color: var(--arcade-ink); background: #1b2747; border: 1px solid #ffffff30; border-radius: 12px; }
 .games .singing-actions { display: flex; flex-wrap: wrap; justify-content: center; gap: 8px; }
 .games .singing-actions .arcade-button { padding: 10px 14px; }
 .games .porter-defs { position: absolute; width: 0; height: 0; }
@@ -234,10 +246,10 @@ main:has(.games :is(.game-stats, .mate-board)) { overscroll-behavior: none; }
 .games .porter-actions button { padding: 8px 12px; }
 /* During play the controls matter more than the titles: fit both on one screen. */
 @media (max-height: 1000px) {
-  .games:has(.game-stats, .mate-board) { padding-top: 10px; padding-bottom: 10px; }
-  .games:has(.game-stats, .mate-board) .arcade-header { justify-content: flex-end; margin-bottom: 10px; }
-  .games:has(.game-stats, .mate-board) :is(.arcade-header > :first-child, .game-heading) { display: none; }
-  .games:has(.game-stats, .mate-board) .arcade-panel { padding-top: 14px; padding-bottom: 12px; }
+  .games:has(.game-stats, .mate-board, .practice) { padding-top: 10px; padding-bottom: 10px; }
+  .games:has(.game-stats, .mate-board, .practice) .arcade-header { justify-content: flex-end; margin-bottom: 10px; }
+  .games:has(.game-stats, .mate-board, .practice) :is(.arcade-header > :first-child, .game-heading) { display: none; }
+  .games:has(.game-stats, .mate-board, .practice) .arcade-panel { padding-top: 14px; padding-bottom: 12px; }
   .games .game-stats { margin-bottom: 10px; }
   .games .game-stats strong { font-size: 22px; margin-top: 0; }
   .games .level-caption { margin: 10px 0; }
