@@ -21,6 +21,16 @@ allowed-tools:
 
 Transform code reviews from gatekeeping to knowledge sharing through constructive feedback, systematic analysis, and collaborative improvement.
 
+## Priorities for This Project
+
+Check these in this order, in every review, and report findings in the same order. This order overrides the order of the lists and phases below.
+
+1. **Performance** - speed, responsiveness, memory and battery use, including on phones and tablets. Always consult the [Performance Review Guide](reference/performance-review-guide.md).
+2. **Modular design** - small units with one responsibility, clear boundaries, low coupling, and reuse of existing code.
+3. **Security** - input validation, injection, XSS, and protection of user data.
+
+Correctness still applies: report any bug that loses data or breaks a feature as blocking, whatever its category.
+
 ## When to Use This Skill
 
 - Reviewing pull requests and code changes
